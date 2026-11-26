@@ -8,7 +8,7 @@ SRC_ROOT = Path(__file__).resolve().parents[3]
 if str(SRC_ROOT) not in sys.path:
     sys.path.append(str(SRC_ROOT))
 
-from tradingplatform.backend.database import engine
+from database import engine
 
 # Read CSV
 df = pd.read_csv("docs/BTCUSD_1.csv")

@@ -3,7 +3,7 @@ from datetime import date, datetime
 import json
 from typing import Any
 
-from schemas.strategy import StrategyPrinciple
+from modules.strategy.schemas.strategy import StrategyPrinciple
 
 
 @dataclass

@@ -1,4 +1,4 @@
-from schemas.strategy import (
+from modules.strategy.schemas.strategy import (
     StrategyPrinciple,
     MeanReversionParameters,
     TrendFollowingParameters,

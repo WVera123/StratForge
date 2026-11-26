@@ -1,0 +1,498 @@
+
+from __future__ import annotations
+
+import json
+from contextlib import contextmanager
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import text
+
+from database import engine
+
+
+class PaperTradingRepository:
+
+    @staticmethod
+    def _json(value: Any) -> str:
+        return json.dumps(value or {}, default=str, allow_nan=False)
+
+    @staticmethod
+    def _mapping(row):
+        return dict(row._mapping) if row is not None else None
+
+    @contextmanager
+    def transaction(self):
+        with engine.begin() as conn:
+            yield conn
+
+    def get_instrument_id(self, symbol: str) -> int | None:
+        query = text(
+            "SELECT id FROM instruments WHERE symbol = :symbol LIMIT 1"
+        )
+        with engine.connect() as conn:
+            row = conn.execute(query, {"symbol": symbol}).fetchone()
+
+        return int(row.id) if row else None
+
+    def create_session(
+        self,
+        *,
+        user_id: int,
+        strategy: dict,
+        settings: dict,
+    ) -> dict:
+        query = text("""
+            INSERT INTO paper_sessions (
+                user_id, strategy_id, status, timeframe, instrument_id, instrument2_id,
+                principle, parameters, settings, initial_capital, cash, equity
+            ) VALUES (
+                :user_id, :strategy_id, 'running', :timeframe, :instrument_id, :instrument2_id,
+                :principle, CAST(:parameters AS jsonb), CAST(:settings AS jsonb),
+                :initial_capital, :initial_capital, :initial_capital
+            ) RETURNING *
+        """)
+
+        params = {
+            "user_id": user_id,
+            "strategy_id": strategy["id"],
+            "timeframe": strategy["timeframe"],
+            "instrument_id": strategy["crypto1"],
+            "instrument2_id": strategy.get("crypto2"),
+            "principle": strategy["principle"],
+            "parameters": self._json(strategy.get("parameters")),
+            "settings": self._json(settings),
+            "initial_capital": float(
+                settings.get("initialCapital", settings.get("initial_capital", 10000))
+            ),
+        }
+
+        with engine.begin() as conn:
+            row = conn.execute(query, params).fetchone()
+
+        return self._mapping(row)
+
+    def get_session(
+        self,
+        session_id: int,
+        user_id: int | None = None,
+        conn=None,
+    ) -> dict | None:
+        sql = """
+            SELECT *
+            FROM paper_sessions
+            WHERE id = :session_id
+        """
+        params = {"session_id": session_id}
+
+        if user_id is not None:
+            sql += " AND user_id = :user_id"
+            params["user_id"] = user_id
+
+        if conn is not None:
+            row = conn.execute(text(sql), params).fetchone()
+        else:
+            with engine.connect() as connection:
+                row = connection.execute(text(sql), params).fetchone()
+
+        return self._mapping(row)
+
+    def list_sessions(
+        self,
+        user_id: int,
+        status: str | None = None,
+    ) -> list[dict]:
+        sql = "SELECT * FROM paper_sessions WHERE user_id = :user_id"
+        params = {"user_id": user_id}
+
+        if status:
+            sql += " AND status = :status"
+            params["status"] = status
+
+        sql += " ORDER BY created_at DESC, id DESC"
+
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(text(sql), params)
+            ]
+
+    def list_running_sessions(self) -> list[dict]:
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(text("""
+                    SELECT *
+                    FROM paper_sessions
+                    WHERE status = 'running'
+                    ORDER BY id
+                """))
+            ]
+
+    def update_session_status(
+        self,
+        session_id: int,
+        status: str,
+    ) -> dict | None:
+        if status not in {"running", "paused", "stopped"}:
+            raise ValueError("Invalid paper session status.")
+
+        query = text("""
+            UPDATE paper_sessions
+            SET status = :status,
+                started_at = CASE
+                    WHEN :status = 'running' AND started_at IS NULL
+                    THEN NOW()
+                    ELSE started_at
+                END,
+                paused_at = CASE
+                    WHEN :status = 'paused' THEN NOW()
+                    ELSE paused_at
+                END,
+                stopped_at = CASE
+                    WHEN :status = 'stopped' THEN NOW()
+                    ELSE stopped_at
+                END,
+                updated_at = NOW()
+            WHERE id = :session_id
+            RETURNING *
+        """)
+
+        with engine.begin() as conn:
+            row = conn.execute(
+                query,
+                {"session_id": session_id, "status": status},
+            ).fetchone()
+
+        return self._mapping(row)
+
+    def update_session_portfolio(
+        self,
+        session_id: int,
+        *,
+        cash: float,
+        realized_pnl: float,
+        unrealized_pnl: float,
+        equity: float,
+        timestamp: datetime | None = None,
+        conn=None,
+    ):
+        query = text("""
+            UPDATE paper_sessions
+            SET cash = :cash,
+                realized_pnl = :realized_pnl,
+                unrealized_pnl = :unrealized_pnl,
+                equity = :equity,
+                last_processed_at = COALESCE(:timestamp, last_processed_at),
+                updated_at = NOW()
+            WHERE id = :session_id
+        """)
+
+        params = {
+            "session_id": session_id,
+            "cash": cash,
+            "realized_pnl": realized_pnl,
+            "unrealized_pnl": unrealized_pnl,
+            "equity": equity,
+            "timestamp": timestamp,
+        }
+
+        if conn is not None:
+            conn.execute(query, params)
+        else:
+            with engine.begin() as connection:
+                connection.execute(query, params)
+
+    def claim_candle(
+        self,
+        session_id: int,
+        timeframe: str,
+        candle_timestamp: datetime,
+    ) -> bool:
+        query = text("""
+            INSERT INTO paper_candle_executions (
+                session_id, timeframe, candle_timestamp
+            )
+            VALUES (
+                :session_id, :timeframe, :candle_timestamp
+            )
+            ON CONFLICT (session_id, timeframe, candle_timestamp)
+            DO NOTHING
+            RETURNING id
+        """)
+
+        with engine.begin() as conn:
+            row = conn.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "timeframe": timeframe,
+                    "candle_timestamp": candle_timestamp,
+                },
+            ).fetchone()
+
+        return row is not None
+
+    def upsert_position(
+        self,
+        *,
+        session_id: int,
+        instrument_id: int,
+        quantity: float,
+        average_entry_price: float,
+        current_price: float,
+        realized_pnl: float,
+        unrealized_pnl: float,
+        side: str,
+        entry_timestamp: datetime | None = None,
+        entry_fees: float = 0.0,
+        conn=None,
+    ):
+        query = text("""
+            INSERT INTO paper_positions (
+                session_id, instrument_id, quantity, side, average_entry_price,
+                current_price, realized_pnl, unrealized_pnl, entry_timestamp, entry_fees
+            ) VALUES (
+                :session_id, :instrument_id, :quantity, :side, :average_entry_price,
+                :current_price, :realized_pnl, :unrealized_pnl, :entry_timestamp, :entry_fees
+            )
+            ON CONFLICT (session_id, instrument_id) DO UPDATE SET
+                quantity = EXCLUDED.quantity,
+                side = EXCLUDED.side,
+                average_entry_price = EXCLUDED.average_entry_price,
+                current_price = EXCLUDED.current_price,
+                realized_pnl = EXCLUDED.realized_pnl,
+                unrealized_pnl = EXCLUDED.unrealized_pnl,
+                entry_timestamp = EXCLUDED.entry_timestamp,
+                entry_fees = EXCLUDED.entry_fees,
+                updated_at = NOW()
+        """)
+
+        params = {
+            "session_id": session_id,
+            "instrument_id": instrument_id,
+            "quantity": quantity,
+            "side": side,
+            "average_entry_price": average_entry_price,
+            "current_price": current_price,
+            "realized_pnl": realized_pnl,
+            "unrealized_pnl": unrealized_pnl,
+            "entry_timestamp": entry_timestamp,
+            "entry_fees": entry_fees,
+        }
+
+        if conn is not None:
+            conn.execute(query, params)
+        else:
+            with engine.begin() as connection:
+                connection.execute(query, params)
+
+    def get_positions(
+        self,
+        session_id: int,
+        conn=None,
+    ) -> list[dict]:
+        query = text("""
+            SELECT *
+            FROM paper_positions
+            WHERE session_id = :session_id
+            ORDER BY instrument_id
+        """)
+        params = {"session_id": session_id}
+
+        if conn is not None:
+            rows = conn.execute(query, params)
+        else:
+            with engine.connect() as connection:
+                rows = connection.execute(query, params).all()
+
+        return [dict(row._mapping) for row in rows]
+
+    def create_order(
+        self,
+        *,
+        session_id: int,
+        instrument_id: int,
+        candle_timestamp: datetime,
+        side: str,
+        quantity: float,
+        signal: str,
+        reference_price: float,
+        fill_price: float,
+        fee: float,
+        slippage: float,
+        status: str = "filled",
+        conn=None,
+    ) -> dict:
+        query = text("""
+            INSERT INTO paper_orders (
+                session_id, instrument_id, candle_timestamp, side, order_type, quantity,
+                signal, reference_price, fill_price, fee, slippage, status
+            ) VALUES (
+                :session_id, :instrument_id, :candle_timestamp, :side, 'market', :quantity,
+                :signal, :reference_price, :fill_price, :fee, :slippage, :status
+            )
+            RETURNING *
+        """)
+
+        params = {
+            "session_id": session_id,
+            "instrument_id": instrument_id,
+            "candle_timestamp": candle_timestamp,
+            "side": side,
+            "quantity": quantity,
+            "signal": signal,
+            "reference_price": reference_price,
+            "fill_price": fill_price,
+            "fee": fee,
+            "slippage": slippage,
+            "status": status,
+        }
+
+        if conn is not None:
+            row = conn.execute(query, params).fetchone()
+        else:
+            with engine.begin() as connection:
+                row = connection.execute(query, params).fetchone()
+
+        return self._mapping(row)
+
+    def create_trade(
+        self,
+        *,
+        session_id: int,
+        instrument_id: int,
+        side: str,
+        quantity: float,
+        entry_price: float,
+        exit_price: float,
+        entry_timestamp: datetime,
+        exit_timestamp: datetime,
+        gross_pnl: float,
+        fees: float,
+        net_pnl: float,
+        exit_reason: str | None = None,
+        conn=None,
+    ) -> dict:
+        query = text("""
+            INSERT INTO paper_trades (
+                session_id, instrument_id, side, quantity, entry_price, exit_price,
+                entry_timestamp, exit_timestamp, gross_pnl, fees, net_pnl, exit_reason
+            ) VALUES (
+                :session_id, :instrument_id, :side, :quantity, :entry_price, :exit_price,
+                :entry_timestamp, :exit_timestamp, :gross_pnl, :fees, :net_pnl, :exit_reason
+            )
+            RETURNING *
+        """)
+
+        params = {
+            "session_id": session_id,
+            "instrument_id": instrument_id,
+            "side": side,
+            "quantity": quantity,
+            "entry_price": entry_price,
+            "exit_price": exit_price,
+            "entry_timestamp": entry_timestamp,
+            "exit_timestamp": exit_timestamp,
+            "gross_pnl": gross_pnl,
+            "fees": fees,
+            "net_pnl": net_pnl,
+            "exit_reason": exit_reason,
+        }
+
+        if conn is not None:
+            row = conn.execute(query, params).fetchone()
+        else:
+            with engine.begin() as connection:
+                row = connection.execute(query, params).fetchone()
+
+        return self._mapping(row)
+
+    def list_orders(
+        self,
+        session_id: int,
+        limit: int = 200,
+    ) -> list[dict]:
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(text("""
+                    SELECT *
+                    FROM paper_orders
+                    WHERE session_id = :session_id
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT :limit
+                """), {"session_id": session_id, "limit": limit})
+            ]
+
+    def list_trades(
+        self,
+        session_id: int,
+        limit: int = 200,
+    ) -> list[dict]:
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(text("""
+                    SELECT *
+                    FROM paper_trades
+                    WHERE session_id = :session_id
+                    ORDER BY exit_timestamp DESC, id DESC
+                    LIMIT :limit
+                """), {"session_id": session_id, "limit": limit})
+            ]
+
+    def get_latest_market_candle(
+        self,
+        instrument_id: int,
+        timeframe: str,
+        at_or_before: datetime | None = None,
+    ):
+        sql = """
+            SELECT timestamp, open, high, low, close, volume
+            FROM candles
+            WHERE instrument_id = :instrument_id
+              AND timeframe = :timeframe
+        """
+        params = {
+            "instrument_id": instrument_id,
+            "timeframe": timeframe,
+        }
+
+        if at_or_before is not None:
+            sql += " AND timestamp <= :at_or_before"
+            params["at_or_before"] = at_or_before
+
+        sql += " ORDER BY timestamp DESC LIMIT 1"
+
+        with engine.connect() as conn:
+            row = conn.execute(text(sql), params).fetchone()
+
+        return self._mapping(row)
+
+    def get_market_candle(
+        self,
+        instrument_id: int,
+        timeframe: str,
+        timestamp: datetime,
+    ):
+        query = text("""
+            SELECT timestamp, open, high, low, close, volume
+            FROM candles
+            WHERE instrument_id = :instrument_id
+              AND timeframe = :timeframe
+              AND timestamp = :timestamp
+            LIMIT 1
+        """)
+
+        with engine.connect() as conn:
+            row = conn.execute(
+                query,
+                {
+                    "instrument_id": instrument_id,
+                    "timeframe": timeframe,
+                    "timestamp": timestamp,
+                },
+            ).fetchone()
+
+        return self._mapping(row)
