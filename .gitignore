@@ -8,5 +8,6 @@ wheels/
 
 # Virtual environments
 .venv
+.env
 src/tradingplatform/backend/.env
 src/tradingplatform/prototype1/charts-backend/.env

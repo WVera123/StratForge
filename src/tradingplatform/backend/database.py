@@ -1,13 +1,16 @@
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
 
-load_dotenv()
+ENV_FILE = Path(__file__).resolve().parent / ".env"
 
-DATABASE_URL = os.getenv("DATABASE_URL")
+load_dotenv(ENV_FILE, override=True)
+
+DATABASE_URL = os.environ.get("DATABASE_URL")
 
 if not DATABASE_URL:
-    raise ValueError("DATABASE_URL is not set in the .env file")
+    raise ValueError(f"DATABASE_URL not found in {ENV_FILE}")
 
 engine = create_engine(DATABASE_URL)

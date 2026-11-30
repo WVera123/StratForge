@@ -1,53 +1,33 @@
-import pandas as pd
-from sqlalchemy import create_engine, text
+
 import sys
 from pathlib import Path
 
-# Allow running this file directly while keeping package-style imports.
+import pandas as pd
+from sqlalchemy import text
+
 SRC_ROOT = Path(__file__).resolve().parents[3]
+
 if str(SRC_ROOT) not in sys.path:
     sys.path.append(str(SRC_ROOT))
 
-from database import engine
+from tradingplatform.backend.database import engine
 
-# Read CSV
-df = pd.read_csv("docs/BTCUSD_1.csv")
+CSV_PATH = Path("docs/XBTUSD_1Q3.csv")
 
-# Make column names lowercase
-df.columns = df.columns.str.lower()
+INSTRUMENT_SYMBOL = "BTC"
+TIMEFRAME = "1m"
 
-# Convert Unix timestamp (seconds) to UTC datetime
-df["timestamp"] = pd.to_datetime(
-    df["timestamp"],
-    unit="s",
-    utc=True
-)
+CHUNK_SIZE = 5000
 
-# Add the timeframe
-df["timeframe"] = "1m"
+def prepare_dataframe():
 
+    print(f"Reading CSV: {CSV_PATH}")
 
-# Get the BTC instrument ID
-with engine.connect() as connection:
-    result = connection.execute(
-        text("""
-            SELECT id
-            FROM instruments
-            WHERE symbol = 'BTC'
-        """)
-    )
+    df = pd.read_csv(CSV_PATH)
 
-    btc_id = result.scalar_one()
+    df.columns = df.columns.str.lower().str.strip()
 
-# Add instrument ID to every row
-df["instrument_id"] = btc_id
-
-
-# Keep only the columns needed by PostgreSQL
-df = df[
-    [
-        "instrument_id",
-        "timeframe",
+    required_columns = [
         "timestamp",
         "open",
         "high",
@@ -55,16 +35,178 @@ df = df[
         "close",
         "volume"
     ]
-]
+
+    missing_columns = [
+        column for column in required_columns
+        if column not in df.columns
+    ]
+
+    if missing_columns:
+        raise ValueError(
+            f"Missing CSV columns: {missing_columns}"
+        )
+
+    df["timestamp"] = pd.to_datetime(
+        pd.to_numeric(df["timestamp"], errors="raise"),
+        unit="s",
+        utc=True
+    )
+
+    numeric_columns = [
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume"
+    ]
+
+    for column in numeric_columns:
+        df[column] = pd.to_numeric(
+            df[column],
+            errors="raise"
+        )
+
+    df = df.dropna(
+        subset=required_columns
+    )
+
+    # Remove duplicates inside the CSV itself.
+    before = len(df)
+
+    df = df.drop_duplicates(
+        subset=["timestamp"],
+        keep="last"
+    )
+
+    duplicates_removed = before - len(df)
+
+    df["timeframe"] = TIMEFRAME
+
+    print(f"CSV rows: {before}")
+    print(f"Duplicates inside CSV removed: {duplicates_removed}")
+
+    return df
+
+def get_instrument_id(connection):
+
+    result = connection.execute(
+        text("""
+            SELECT id
+            FROM instruments
+            WHERE symbol = :symbol
+        """),
+        {
+            "symbol": INSTRUMENT_SYMBOL
+        }
+    )
+
+    instrument_id = result.scalar_one_or_none()
+
+    if instrument_id is None:
+        raise ValueError(
+            f"Instrument {INSTRUMENT_SYMBOL} not found in database."
+        )
+
+    return instrument_id
+
+def import_candles():
+
+    df = prepare_dataframe()
+
+    if df.empty:
+        print("No candles to import.")
+        return
+
+    inserted_count = 0
+
+    print("Starting database import...")
+
+    with engine.begin() as connection:
+
+        instrument_id = get_instrument_id(connection)
+
+        df["instrument_id"] = instrument_id
+
+        df = df[
+            [
+                "instrument_id",
+                "timeframe",
+                "timestamp",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume"
+            ]
+        ]
+
+        # Create a temporary staging table.
+        # It is automatically dropped when the transaction commits.
+        connection.execute(
+            text("""
+                CREATE TEMP TABLE candle_import_staging
+                (LIKE candles INCLUDING DEFAULTS)
+                ON COMMIT DROP
+            """)
+        )
+
+        # Insert CSV data into the staging table.
+        df.to_sql(
+            "candle_import_staging",
+            connection,
+            if_exists="append",
+            index=False,
+            chunksize=CHUNK_SIZE,
+            method="multi"
+        )
+
+        # Insert only candles that do not already exist.
+        result = connection.execute(
+            text("""
+                INSERT INTO candles (
+                    instrument_id,
+                    timeframe,
+                    timestamp,
+                    open,
+                    high,
+                    low,
+                    close,
+                    volume
+                )
+
+                SELECT
+                    instrument_id,
+                    timeframe,
+                    timestamp,
+                    open,
+                    high,
+                    low,
+                    close,
+                    volume
+
+                FROM candle_import_staging
+
+                ON CONFLICT (
+                    instrument_id,
+                    timeframe,
+                    timestamp
+                )
+
+                DO NOTHING
+            """)
+        )
+
+        inserted_count = result.rowcount
+
+    skipped_count = len(df) - inserted_count
+
+    print()
+    print("Import completed successfully.")
+    print(f"Rows in CSV: {len(df)}")
+    print(f"New candles inserted: {inserted_count}")
+    print(f"Existing candles skipped: {skipped_count}")
 
 
-# Insert into PostgreSQL
-df.to_sql(
-    "candles",
-    engine,
-    if_exists="append",
-    index=False,
-    method="multi"
-)
+if __name__ == "__main__":
 
-print(f"Successfully imported {len(df)} BTC 1-minute candles.")
+    import_candles()

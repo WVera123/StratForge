@@ -1,14 +1,15 @@
+
 import sys
 from pathlib import Path
 
 from sqlalchemy import text
 
-# Allow running this file directly while keeping package-style imports.
 SRC_ROOT = Path(__file__).resolve().parents[3]
+
 if str(SRC_ROOT) not in sys.path:
     sys.path.append(str(SRC_ROOT))
 
-from database import engine
+from tradingplatform.backend.database import engine
 
 TARGET_TIMEFRAMES = {
     "1h": "hour",
@@ -16,17 +17,14 @@ TARGET_TIMEFRAMES = {
 }
 
 def generate_timeframe(timeframe: str, trunc_unit: str):
-    """
-    Generate a higher timeframe from existing 1-minute candles.
-
-    Example:
-        1m -> 1h
-        1m -> 1d
-
-    The generated candles are stored in the same candles table.
-    """
 
     print(f"Generating {timeframe} candles...")
+
+    # UTC-based grouping.
+    utc_timestamp = (
+        f"date_trunc('{trunc_unit}', "
+        "timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+    )
 
     query = text(f"""
         INSERT INTO candles (
@@ -42,12 +40,10 @@ def generate_timeframe(timeframe: str, trunc_unit: str):
 
         SELECT
             instrument_id,
+
             :timeframe AS timeframe,
 
-            date_trunc(
-                '{trunc_unit}',
-                timestamp
-            ) AS timestamp,
+            {utc_timestamp} AS timestamp,
 
             (
                 array_agg(
@@ -75,10 +71,7 @@ def generate_timeframe(timeframe: str, trunc_unit: str):
 
         GROUP BY
             instrument_id,
-            date_trunc(
-                '{trunc_unit}',
-                timestamp
-            )
+            {utc_timestamp}
 
         ON CONFLICT (
             instrument_id,
@@ -87,6 +80,7 @@ def generate_timeframe(timeframe: str, trunc_unit: str):
         )
 
         DO UPDATE SET
+
             open = EXCLUDED.open,
             high = EXCLUDED.high,
             low = EXCLUDED.low,
@@ -114,6 +108,7 @@ def main():
     print("Starting candle timeframe generation...")
     print("Source timeframe: 1m")
     print("Target timeframes: 1h, 1d")
+    print("Timezone: UTC")
     print()
 
     for timeframe, trunc_unit in TARGET_TIMEFRAMES.items():
