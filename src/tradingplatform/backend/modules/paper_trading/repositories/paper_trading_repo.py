@@ -44,13 +44,35 @@ class PaperTradingRepository:
     ) -> dict:
         query = text("""
             INSERT INTO paper_sessions (
-                user_id, strategy_id, status, timeframe, instrument_id, instrument2_id,
-                principle, parameters, settings, initial_capital, cash, equity
+                user_id,
+                strategy_id,
+                status,
+                timeframe,
+                instrument_id,
+                instrument2_id,
+                principle,
+                parameters,
+                settings,
+                initial_capital,
+                cash,
+                equity,
+                started_at
             ) VALUES (
-                :user_id, :strategy_id, 'running', :timeframe, :instrument_id, :instrument2_id,
-                :principle, CAST(:parameters AS jsonb), CAST(:settings AS jsonb),
-                :initial_capital, :initial_capital, :initial_capital
-            ) RETURNING *
+                :user_id,
+                :strategy_id,
+                'running',
+                :timeframe,
+                :instrument_id,
+                :instrument2_id,
+                :principle,
+                CAST(:parameters AS jsonb),
+                CAST(:settings AS jsonb),
+                :initial_capital,
+                :initial_capital,
+                :initial_capital,
+                NOW()
+            )
+            RETURNING *
         """)
 
         params = {
@@ -63,14 +85,37 @@ class PaperTradingRepository:
             "parameters": self._json(strategy.get("parameters")),
             "settings": self._json(settings),
             "initial_capital": float(
-                settings.get("initialCapital", settings.get("initial_capital", 10000))
+                settings.get(
+                    "initialCapital",
+                    settings.get("initial_capital", 10000),
+                )
             ),
         }
 
         with engine.begin() as conn:
             row = conn.execute(query, params).fetchone()
+            session = self._mapping(row)
 
-        return self._mapping(row)
+            conn.execute(
+                text("""
+                    INSERT INTO paper_session_activity (
+                        session_id,
+                        event_type,
+                        description
+                    )
+                    VALUES (
+                        :session_id,
+                        'started',
+                        :description
+                    )
+                """),
+                {
+                    "session_id": session["id"],
+                    "description": "Paper trading engine started.",
+                },
+            )
+
+        return session
 
     def get_session(
         self,
@@ -129,6 +174,35 @@ class PaperTradingRepository:
                 """))
             ]
 
+    def get_session_activity(
+        self,
+        session_id: int,
+        limit: int = 10,
+    ) -> list[dict]:
+        query = text("""
+            SELECT
+                id,
+                session_id,
+                event_type,
+                description,
+                created_at
+            FROM paper_session_activity
+            WHERE session_id = :session_id
+            ORDER BY created_at DESC, id DESC
+            LIMIT :limit
+        """)
+
+        with engine.connect() as conn:
+            rows = conn.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "limit": limit,
+                },
+            ).fetchall()
+
+        return [dict(row._mapping) for row in rows]
+
     def update_session_status(
         self,
         session_id: int,
@@ -137,35 +211,103 @@ class PaperTradingRepository:
         if status not in {"running", "paused", "stopped"}:
             raise ValueError("Invalid paper session status.")
 
-        query = text("""
-            UPDATE paper_sessions
-            SET status = :status,
-                started_at = CASE
-                    WHEN :status = 'running' AND started_at IS NULL
-                    THEN NOW()
-                    ELSE started_at
-                END,
-                paused_at = CASE
-                    WHEN :status = 'paused' THEN NOW()
-                    ELSE paused_at
-                END,
-                stopped_at = CASE
-                    WHEN :status = 'stopped' THEN NOW()
-                    ELSE stopped_at
-                END,
-                updated_at = NOW()
-            WHERE id = :session_id
-            RETURNING *
-        """)
+        event_mapping = {
+            ("running", "paused"): (
+                "paused",
+                "Paper trading engine paused.",
+            ),
+            ("paused", "running"): (
+                "resumed",
+                "Paper trading engine resumed.",
+            ),
+            ("running", "stopped"): (
+                "stopped",
+                "Paper trading engine stopped.",
+            ),
+            ("paused", "stopped"): (
+                "stopped",
+                "Paper trading engine stopped.",
+            ),
+        }
 
         with engine.begin() as conn:
-            row = conn.execute(
-                query,
-                {"session_id": session_id, "status": status},
+            # Lock the session row to prevent concurrent status changes from creating inconsistent activity events.
+            current = conn.execute(
+                text("""
+                    SELECT status
+                    FROM paper_sessions
+                    WHERE id = :session_id
+                    FOR UPDATE
+                """),
+                {"session_id": session_id},
             ).fetchone()
 
-        return self._mapping(row)
+            if current is None:
+                return None
 
+            previous_status = current.status
+
+            if previous_status == status:
+                return self.get_session(session_id, conn=conn)
+
+            query = text("""
+                UPDATE paper_sessions
+                SET status = :status,
+                    started_at = CASE
+                        WHEN :status = 'running' AND started_at IS NULL
+                        THEN NOW()
+                        ELSE started_at
+                    END,
+                    paused_at = CASE
+                        WHEN :status = 'paused' THEN NOW()
+                        ELSE paused_at
+                    END,
+                    stopped_at = CASE
+                        WHEN :status = 'stopped' THEN NOW()
+                        ELSE stopped_at
+                    END,
+                    updated_at = NOW()
+                WHERE id = :session_id
+                RETURNING *
+            """)
+
+            row = conn.execute(
+                query,
+                {
+                    "session_id": session_id,
+                    "status": status,
+                },
+            ).fetchone()
+
+            session = self._mapping(row)
+
+            event = event_mapping.get((previous_status, status))
+
+            if event:
+                event_type, description = event
+
+                conn.execute(
+                    text("""
+                        INSERT INTO paper_session_activity (
+                            session_id,
+                            event_type,
+                            description
+                        )
+                        VALUES (
+                            :session_id,
+                            :event_type,
+                            :description
+                        )
+                    """),
+                    {
+                        "session_id": session_id,
+                        "event_type": event_type,
+                        "description": description,
+                    },
+                )
+
+            return session
+    
     def update_session_portfolio(
         self,
         session_id: int,

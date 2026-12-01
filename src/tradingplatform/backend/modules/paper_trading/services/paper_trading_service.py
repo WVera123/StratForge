@@ -91,6 +91,315 @@ class PaperTradingService:
                 1.0 if position_allocation is None else position_allocation / 100
             ),
         }
+        
+    def get_session_chart_data(
+        self,
+        session_id: int,
+        user_id: int,
+    ) -> dict:
+
+        session = self.get_session(session_id, user_id)
+
+        created_at = session.get("created_at")
+
+        if not created_at:
+            raise ValueError(
+                "This paper-trading session has no creation timestamp."
+            )
+
+        created_at = self._utc(created_at)
+        timeframe = session["timeframe"]
+
+        if timeframe not in TIMEFRAME_DELTAS:
+            raise ValueError(
+                "Unsupported timeframe. Use 1m, 1h or 1d."
+            )
+
+        principle = StrategyPrinciple(session["principle"])
+
+        # Validate the parameters stored with the session.
+        parameters = StrategyFactory.validate_parameters(
+            principle,
+            session.get("parameters") or {},
+        )
+
+        strategy = StrategyFactory.get_strategy(principle)
+
+        # Indicators need historical candles to calculate their initial values.
+        # These candles are used for calculations but will not be displayed.
+        lookback = int(
+            StrategyFactory.get_max_lookback(parameters) or 0
+        )
+
+        warmup_candles = max(50, lookback * 3)
+        warmup_start = (
+            created_at
+            - TIMEFRAME_DELTAS[timeframe] * warmup_candles
+        )
+
+        end_date = datetime.now(timezone.utc)
+
+        instrument1 = int(session["instrument_id"])
+        instrument2 = session.get("instrument2_id")
+
+        def load_market_data(instrument_id: int) -> pd.DataFrame:
+            rows = (
+                self.market_data_repository.get_market_data_one_currency(
+                    crypto=instrument_id,
+                    timeframe=timeframe,
+                    start_date=warmup_start,
+                    end_date=end_date,
+                )
+            )
+
+            if not rows:
+                return pd.DataFrame()
+
+            frame = pd.DataFrame(rows)
+
+            frame["timestamp"] = pd.to_datetime(
+                frame["timestamp"],
+                utc=True,
+            )
+
+            for column in (
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+            ):
+                if column in frame.columns:
+                    frame[column] = pd.to_numeric(
+                        frame[column],
+                        errors="coerce",
+                    )
+
+            required_columns = [
+                "timestamp",
+                "open",
+                "high",
+                "low",
+                "close",
+                "volume",
+            ]
+
+            frame = frame.dropna(
+                subset=required_columns
+            )
+
+            return (
+                frame.sort_values("timestamp")
+                .drop_duplicates(
+                    subset=["timestamp"],
+                    keep="last",
+                )
+                .reset_index(drop=True)
+            )
+
+        # Single-asset strategies
+
+        if principle != StrategyPrinciple.PAIRS_TRADING:
+            frame = load_market_data(instrument1)
+
+            if frame.empty:
+                return {
+                    "session_id": session_id,
+                    "created_at": created_at.isoformat(),
+                    "principle": principle.value,
+                    "timeframe": timeframe,
+                    "data": [],
+                }
+
+            result = strategy.run(frame, parameters)
+
+            if result is None or result.empty:
+                chart_data = pd.DataFrame()
+            else:
+                chart_data = result.copy()
+
+        # Pairs Trading
+
+        else:
+            if instrument2 is None:
+                raise ValueError(
+                    "Pairs Trading requires two instruments."
+                )
+
+            instrument2 = int(instrument2)
+
+            data_a = load_market_data(instrument1)
+            data_b = load_market_data(instrument2)
+
+            if data_a.empty or data_b.empty:
+                return {
+                    "session_id": session_id,
+                    "created_at": created_at.isoformat(),
+                    "principle": principle.value,
+                    "timeframe": timeframe,
+                    "data": [],
+                }
+
+            # Keep the primary instrument's OHLCV data for the candlestick chart, while using both close prices for the strategy.
+            primary_data = data_a[
+                [
+                    "timestamp",
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                ]
+            ].copy()
+
+            pair_frame = pd.merge(
+                data_a[["timestamp", "close"]],
+                data_b[["timestamp", "close"]],
+                on="timestamp",
+                how="inner",
+                suffixes=("_a", "_b"),
+            )
+
+            pair_frame = (
+                pair_frame.sort_values("timestamp")
+                .dropna()
+                .reset_index(drop=True)
+            )
+
+            if pair_frame.empty:
+                return {
+                    "session_id": session_id,
+                    "created_at": created_at.isoformat(),
+                    "principle": principle.value,
+                    "timeframe": timeframe,
+                    "data": [],
+                }
+
+            strategy_result = strategy.run(
+                pair_frame,
+                parameters,
+            )
+
+            if isinstance(strategy_result, tuple):
+                result, hedge_ratio, intercept = strategy_result
+            else:
+                result = strategy_result
+                hedge_ratio = None
+                intercept = None
+
+            if result is None or result.empty:
+                chart_data = pd.DataFrame()
+            else:
+                # Add the primary instrument's OHLCV columns to the strategy result. This lets the chart display normal candlesticks alongside the strategy indicators.
+                chart_data = pd.merge(
+                    primary_data,
+                    result,
+                    on="timestamp",
+                    how="inner",
+                    suffixes=("", "_strategy"),
+                )
+
+                # Avoid duplicate OHLCV columns if the strategy result already contains them.
+                for column in (
+                    "open",
+                    "high",
+                    "low",
+                    "close",
+                    "volume",
+                ):
+                    strategy_column = f"{column}_strategy"
+
+                    if strategy_column in chart_data.columns:
+                        chart_data = chart_data.drop(
+                            columns=[strategy_column]
+                        )
+
+                if hedge_ratio is not None:
+                    chart_data["hedge_ratio"] = float(
+                        hedge_ratio
+                    )
+
+                if intercept is not None:
+                    chart_data["intercept"] = float(
+                        intercept
+                    )
+
+        # Filter to the actual session start
+
+        if chart_data.empty:
+            filtered_data = chart_data
+        else:
+            chart_data["timestamp"] = pd.to_datetime(
+                chart_data["timestamp"],
+                utc=True,
+            )
+
+            filtered_data = chart_data[
+                chart_data["timestamp"] >= pd.Timestamp(created_at)
+            ].copy()
+
+            filtered_data = (
+                filtered_data.sort_values("timestamp")
+                .reset_index(drop=True)
+            )
+            
+        # Convert DataFrame values into JSON-safe values
+
+        def serialize_value(value):
+            if value is None:
+                return None
+
+            if isinstance(value, pd.Timestamp):
+                if pd.isna(value):
+                    return None
+
+                return value.isoformat()
+
+            if hasattr(value, "item"):
+                value = value.item()
+
+            if isinstance(value, datetime):
+                return self._utc(value).isoformat()
+
+            if pd.isna(value):
+                return None
+
+            if isinstance(value, float):
+                if not pd.notna(value):
+                    return None
+
+            return value
+
+        records = []
+
+        for record in filtered_data.to_dict(orient="records"):
+            serialized_record = {
+                key: serialize_value(value)
+                for key, value in record.items()
+            }
+
+            # Ensure the timestamp is consistently UTC ISO format.
+            if serialized_record.get("timestamp") is not None:
+                serialized_record["timestamp"] = (
+                    pd.Timestamp(
+                        serialized_record["timestamp"]
+                    )
+                    .tz_convert("UTC")
+                    .isoformat()
+                )
+
+            records.append(serialized_record)
+
+        return {
+            "session_id": session_id,
+            "created_at": created_at.isoformat(),
+            "principle": principle.value,
+            "timeframe": timeframe,
+            "instrument_id": instrument1,
+            "instrument2_id": instrument2,
+            "parameters": session.get("parameters") or {},
+            "data": records,
+        }
 
     def create_session(self, user_id: int, strategy_id: int) -> dict:
         strategy = self.strategy_repository.get_strategy_by_id(strategy_id)
@@ -180,6 +489,7 @@ class PaperTradingService:
             "positions": self.repository.get_positions(session_id),
             "orders": self.repository.list_orders(session_id),
             "trades": self.repository.list_trades(session_id),
+            "activity": self.repository.get_session_activity(session_id),
         }
 
     def pause_session(

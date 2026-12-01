@@ -17,7 +17,7 @@ class MarketDataRepository:
             raise ValueError("Unsupported timeframe. Use 1m, 1h or 1d.")
         params = {"crypto": crypto, "timeframe": timeframe}
         if start_date is not None:
-            params["start_date"] = datetime.strptime(start_date, "%Y-%m-%d") if isinstance(start_date, str) and len(start_date) == 10 else start_date
+            params["created_at"] = datetime.strptime(start_date, "%Y-%m-%d") if isinstance(start_date, str) and len(start_date) == 10 else start_date
         if end_date is not None:
             if isinstance(end_date, str) and len(end_date) == 10:
                 end_exclusive = datetime.strptime(end_date, "%Y-%m-%d") + timedelta(days=1)
@@ -26,9 +26,9 @@ class MarketDataRepository:
             else:
                 end_exclusive = end_date
             params["end_date_exclusive"] = end_exclusive
-        query = "SELECT timestamp, open, high, low, close, volume FROM candles WHERE instrument_id = :crypto AND timeframe = :timeframe"
+        query = "SELECT instrument_id, timeframe, timestamp, open, high, low, close, volume FROM candles WHERE instrument_id = :crypto AND timeframe = :timeframe"
         if start_date is not None:
-            query += " AND timestamp >= :start_date"
+            query += " AND timestamp >= :created_at"
         if end_date is not None:
             query += " AND timestamp < :end_date_exclusive"
         query += " ORDER BY timestamp ASC"

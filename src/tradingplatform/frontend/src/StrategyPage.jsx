@@ -13,7 +13,7 @@ import PairsTradingChart from "./components/charts/PairsTradingChart";
 import RuleBasedChart from "./components/charts/RuleBasedChart";
 import StrategyLogicSummary, { ChartLegend, DataRangeSummary } from "./components/StrategyLogicSummary";
 import BacktestHistory from "./components/BacktestHistory";
-import ErrorModal from "./components/ErrorModal";
+import ErrorModal from "./helpers/ErrorModal";
 import "./css/strategy-workspace.css";
 
 // Integrated Backtest Components

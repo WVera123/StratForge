@@ -1,3 +1,5 @@
+from datetime import timezone, datetime
+
 from fastapi import APIRouter, HTTPException, Header
 
 from modules.paper_trading.services.paper_trading_service import paper_trading_service
@@ -5,6 +7,7 @@ from modules.paper_trading.schemas.paper_session import PaperSession
 from modules.paper_trading.schemas.paper_position import PaperPosition
 from modules.paper_trading.schemas.paper_order import PaperOrder
 from modules.paper_trading.schemas.paper_trade import PaperTrade
+from modules.paper_trading.services.paper_trading_aggregation import build_portfolio_summary, calculate_session_metrics
 
 router = APIRouter(prefix="/paper-trading", tags=["Paper Trading"])
 
@@ -18,22 +21,58 @@ def handle_error(error: Exception):
 
     raise HTTPException(status_code=500, detail="An unexpected error occurred.")
 
-
 @router.get("/sessions/get", response_model=list[PaperSession])
 def get_paper_trading_sessions(user_id: int = Header(...)):
     try:
         return paper_trading_service.list_sessions(user_id)
     except Exception as error:
         handle_error(error)
-
+        
+@router.get("/portfolio/get")
+def get_combined_portfolio(user_id: int = Header(...)):
+    try:
+        sessions = paper_trading_service.list_sessions(user_id)
+        return build_portfolio_summary(sessions, paper_trading_service.repository)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
 
 @router.get("/sessions/get_details/{session_id}")
-def get_paper_trading_session_details(session_id: int, user_id: int = Header(...)):
+def get_paper_trading_session_details(
+    session_id: int,
+    user_id: int = Header(...)
+):
     try:
-        return paper_trading_service.get_session_details(session_id, user_id)
+        details = paper_trading_service.get_session_details(
+            session_id,
+            user_id
+        )
+
+        details["performance"] = {
+            "metrics": calculate_session_metrics(
+                details["session"],
+                details["trades"]
+            ),
+            "currency": "USD",
+            "updated_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+        return details
+
     except Exception as error:
         handle_error(error)
 
+@router.get("/sessions/{session_id}/chart")
+def get_paper_trading_session_chart(
+    session_id: int,
+    user_id: int = Header(...)
+):
+    try:
+        return paper_trading_service.get_session_chart_data(
+            session_id=session_id,
+            user_id=user_id
+        )
+    except Exception as error:
+        handle_error(error)
 
 @router.get("/sessions/{session_id}/positions", response_model=list[PaperPosition])
 def get_positions(session_id: int, user_id: int = Header(...)):
@@ -92,3 +131,4 @@ def stop_paper_trading_session(session_id: int, user_id: int = Header(...)):
         return paper_trading_service.stop_session(session_id, user_id)
     except Exception as error:
         handle_error(error)
+        

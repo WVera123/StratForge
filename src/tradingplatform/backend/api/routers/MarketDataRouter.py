@@ -11,16 +11,46 @@ def get_currencies():
     return market_data_service.get_currencies()
 
 
+import logging
+
+logger = logging.getLogger(__name__)
+
+
 @router.get("/market-data/{crypto}", response_model=list[MarketData])
 def get_market_data(crypto: int, timeframe: str):
     try:
-        return market_data_service.get_market_data_one_currency(
-            crypto=crypto,
-            timeframe=timeframe
+        logger.info(
+            "Fetching market data: crypto=%s, timeframe=%s",
+            crypto,
+            timeframe,
         )
+
+        result = market_data_service.get_market_data_one_currency(
+            crypto=crypto,
+            timeframe=timeframe,
+        )
+
+        logger.info(
+            "Market data retrieved: %s candles",
+            len(result) if result else 0,
+        )
+
+        return result or []
+
     except ValueError as error:
+        logger.warning("Market data validation error: %s", error)
         raise HTTPException(status_code=400, detail=str(error))
 
+    except Exception:
+        logger.exception(
+            "Unexpected error retrieving market data: crypto=%s, timeframe=%s",
+            crypto,
+            timeframe,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="An unexpected error occurred while retrieving market data. Check backend logs.",
+        )
 
 @router.get("/market-data/{crypto}/range")
 def get_market_data_range(crypto: int, timeframe: str):

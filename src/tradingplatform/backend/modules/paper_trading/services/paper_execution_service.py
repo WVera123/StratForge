@@ -11,11 +11,23 @@ class PaperExecutionService:
 
     @staticmethod
     def _setting(settings: dict, camel: str, snake: str, default=0.0) -> float:
-        return float(settings.get(camel, settings.get(snake, default)) or 0.0)
+        value = settings.get(camel)
+        if value is None:
+            value = settings.get(snake, default)
+        return float(value or 0.0)
 
     @staticmethod
     def _rate(value: float) -> float:
-        return value / 100.0
+        # Settings are expressed as percentages:
+        # 0.045 means 0.045%, not 4.5%.
+        return float(value) / 100.0
+
+    @staticmethod
+    def _session_number(session: dict, key: str, fallback_key: str) -> float:
+        value = session.get(key)
+        if value is None:
+            value = session.get(fallback_key, 0)
+        return float(value or 0.0)
 
     def _execution_costs(
         self,
@@ -24,8 +36,12 @@ class PaperExecutionService:
         quantity: float,
         side: str,
     ):
-        maker = self._rate(self._setting(settings, "makerFee", "maker_fee"))
-        taker = self._rate(self._setting(settings, "takerFee", "taker_fee"))
+        # All orders created by this service are market orders.
+        # Therefore, charge the taker fee only.
+        taker_rate = self._rate(
+            self._setting(settings, "takerFee", "taker_fee")
+        )
+
         slippage_rate = self._rate(
             self._setting(settings, "slippage", "slippage_rate")
         )
@@ -33,8 +49,9 @@ class PaperExecutionService:
         fill = reference_price * (
             1 + slippage_rate if side == "buy" else 1 - slippage_rate
         )
+
         notional = abs(fill * quantity)
-        fee = notional * (maker + taker)
+        fee = notional * taker_rate
         slippage_cost = abs(fill - reference_price) * abs(quantity)
 
         return fill, fee, slippage_cost
@@ -50,13 +67,113 @@ class PaperExecutionService:
                 return position
 
         return {
+            "instrument_id": instrument_id,
             "quantity": 0.0,
+            "side": "flat",
             "average_entry_price": 0.0,
             "current_price": 0.0,
             "realized_pnl": 0.0,
             "unrealized_pnl": 0.0,
             "entry_timestamp": None,
             "entry_fees": 0.0,
+        }
+
+    def _recalculate_portfolio(
+        self,
+        session: dict,
+        candle_timestamp: datetime,
+        cash: float,
+        realized_total: float,
+        is_spot_account: bool,
+        conn=None,
+    ) -> dict:
+        """
+        Recalculate portfolio values using the latest stored position prices.
+
+        Position quantities are signed:
+            positive = long
+            negative = short
+
+        unrealized_pnl stored on positions and the session is net of
+        the entry fee already paid on the still-open position.
+
+        Equity uses gross unrealized PnL because entry fees have already
+        been deducted from cash.
+        """
+        session_id = int(session["id"])
+        positions = self.repository.get_positions(session_id, conn=conn)
+
+        gross_unrealized = 0.0
+        net_unrealized = 0.0
+        market_value = 0.0
+
+        for position in positions:
+            quantity = float(position.get("quantity") or 0.0)
+            average_entry = float(
+                position.get("average_entry_price") or 0.0
+            )
+            mark_price = float(position.get("current_price") or 0.0)
+            entry_fees = float(position.get("entry_fees") or 0.0)
+
+            gross_position_pnl = (
+                (mark_price - average_entry) * quantity
+                if quantity != 0
+                else 0.0
+            )
+
+            # Entry fees have already been paid, but are included here
+            # so the displayed unrealised PnL reflects their cost.
+            net_position_pnl = (
+                gross_position_pnl - entry_fees
+                if quantity != 0
+                else 0.0
+            )
+
+            gross_unrealized += gross_position_pnl
+            net_unrealized += net_position_pnl
+            market_value += quantity * mark_price
+
+            side = (
+                "long" if quantity > 0
+                else "short" if quantity < 0
+                else "flat"
+            )
+
+            self.repository.upsert_position(
+                session_id=session_id,
+                instrument_id=int(position["instrument_id"]),
+                quantity=quantity,
+                side=side,
+                average_entry_price=average_entry,
+                current_price=mark_price,
+                realized_pnl=float(position.get("realized_pnl") or 0.0),
+                unrealized_pnl=net_position_pnl,
+                entry_timestamp=position.get("entry_timestamp"),
+                entry_fees=entry_fees,
+                conn=conn,
+            )
+
+        if is_spot_account:
+            equity = cash + market_value
+        else:
+            equity = cash + gross_unrealized
+
+        self.repository.update_session_portfolio(
+            session_id,
+            cash=cash,
+            realized_pnl=realized_total,
+            unrealized_pnl=net_unrealized,
+            equity=equity,
+            timestamp=candle_timestamp,
+            conn=conn,
+        )
+
+        return {
+            "cash": cash,
+            "realized_pnl": realized_total,
+            "unrealized_pnl": net_unrealized,
+            "gross_unrealized_pnl": gross_unrealized,
+            "equity": equity,
         }
 
     def _execute_target(
@@ -79,38 +196,73 @@ class PaperExecutionService:
         settings = session.get("settings") or {}
         is_spot_account = str(session.get("principle", "")) == "rule_based"
 
-        position = self._current_position(session_id, instrument_id, conn)
-        old_qty = float(position.get("quantity") or 0)
-        old_direction = 1 if old_qty > 0 else -1 if old_qty < 0 else 0
+        position = self._current_position(
+            session_id,
+            instrument_id,
+            conn=conn,
+        )
 
-        cash = float(session.get("cash") or session.get("initial_capital") or 0)
-        realized_total = float(session.get("realized_pnl") or 0)
+        old_qty = float(position.get("quantity") or 0.0)
+        old_direction = (
+            1 if old_qty > 0
+            else -1 if old_qty < 0
+            else 0
+        )
 
-        # Preserve the position's cumulative realised PnL when it is closed and reopened in the opposite direction.
-        position_realized_pnl = float(position.get("realized_pnl") or 0)
+        cash = self._session_number(
+            session,
+            "cash",
+            "initial_capital",
+        )
+        realized_total = float(session.get("realized_pnl") or 0.0)
 
+        position_realized_pnl = float(
+            position.get("realized_pnl") or 0.0
+        )
+
+        average_entry_price = float(
+            position.get("average_entry_price") or 0.0
+        )
+        entry_fees = float(position.get("entry_fees") or 0.0)
+
+        # A repeated signal in the same direction does not open another
+        # position. It updates the latest market price and PnL.
         if old_direction == target:
             self.repository.upsert_position(
                 session_id=session_id,
                 instrument_id=instrument_id,
                 quantity=old_qty,
-                side="long" if old_qty > 0 else "short" if old_qty < 0 else "flat",
-                average_entry_price=float(
-                    position.get("average_entry_price") or 0
+                side=(
+                    "long" if old_qty > 0
+                    else "short" if old_qty < 0
+                    else "flat"
                 ),
+                average_entry_price=average_entry_price,
                 current_price=reference_price,
                 realized_pnl=position_realized_pnl,
                 unrealized_pnl=(
-                    reference_price
-                    - float(position.get("average_entry_price") or 0)
-                ) * old_qty,
+                    (reference_price - average_entry_price) * old_qty
+                    - entry_fees
+                    if old_qty != 0
+                    else 0.0
+                ),
                 entry_timestamp=position.get("entry_timestamp"),
-                entry_fees=float(position.get("entry_fees") or 0),
+                entry_fees=entry_fees,
+                conn=conn,
+            )
+
+            self._recalculate_portfolio(
+                session=session,
+                candle_timestamp=candle_timestamp,
+                cash=cash,
+                realized_total=realized_total,
+                is_spot_account=is_spot_account,
                 conn=conn,
             )
             return None
 
-        # Close an existing position first, including when reversing direction.
+        # Close the existing position before opening a position in the
+        # opposite direction.
         if old_direction != 0:
             close_side = "sell" if old_qty > 0 else "buy"
 
@@ -121,20 +273,20 @@ class PaperExecutionService:
                 close_side,
             )
 
-            gross_pnl = (
-                fill - float(position["average_entry_price"])
-            ) * old_qty
+            gross_pnl = (fill - average_entry_price) * old_qty
 
-            entry_fees = float(position.get("entry_fees") or 0)
+            # Both entry and exit fees are included in the realised PnL.
+            net_realized_pnl = gross_pnl - entry_fees - exit_fee
 
-            # Slippage is already reflected in the simulated fill price. Do not deduct it a second time.
             if is_spot_account:
+                # Spot: return the sale proceeds to cash.
                 cash += fill * abs(old_qty) - exit_fee
             else:
+                # Derivatives/paper shorting: settle the position's PnL.
                 cash += gross_pnl - exit_fee
 
-            realized_total += gross_pnl
-            position_realized_pnl += gross_pnl
+            realized_total += net_realized_pnl
+            position_realized_pnl += net_realized_pnl
 
             self.repository.create_order(
                 session_id=session_id,
@@ -151,24 +303,27 @@ class PaperExecutionService:
                 conn=conn,
             )
 
-            entry_ts = position.get("entry_timestamp") or candle_timestamp
+            entry_timestamp = (
+                position.get("entry_timestamp") or candle_timestamp
+            )
 
             self.repository.create_trade(
                 session_id=session_id,
                 instrument_id=instrument_id,
                 side="long" if old_qty > 0 else "short",
                 quantity=abs(old_qty),
-                entry_price=float(position["average_entry_price"]),
+                entry_price=average_entry_price,
                 exit_price=fill,
-                entry_timestamp=entry_ts,
+                entry_timestamp=entry_timestamp,
                 exit_timestamp=candle_timestamp,
                 gross_pnl=gross_pnl,
                 fees=entry_fees + exit_fee,
-                net_pnl=gross_pnl - entry_fees - exit_fee,
+                net_pnl=net_realized_pnl,
                 exit_reason=signal,
                 conn=conn,
             )
 
+            # The old position is now fully closed.
             self.repository.upsert_position(
                 session_id=session_id,
                 instrument_id=instrument_id,
@@ -183,6 +338,7 @@ class PaperExecutionService:
                 conn=conn,
             )
 
+        # Open a new position if the target is long or short.
         if target != 0:
             if is_spot_account and sizing == "compounding":
                 base = cash
@@ -198,9 +354,6 @@ class PaperExecutionService:
 
             # Rule-based strategies use long-only spot positions.
             if is_spot_account:
-                maker_rate = self._rate(
-                    self._setting(settings, "makerFee", "maker_fee")
-                )
                 taker_rate = self._rate(
                     self._setting(settings, "takerFee", "taker_fee")
                 )
@@ -209,17 +362,33 @@ class PaperExecutionService:
                 )
 
                 max_affordable = (
-                    cash
-                    / (
+                    cash / (
                         (1.0 + slippage_rate)
-                        * (1.0 + maker_rate + taker_rate)
+                        * (1.0 + taker_rate)
                     )
                     if cash > 0
                     else 0.0
                 )
+
                 notional = min(notional, max_affordable)
 
-            quantity = notional / reference_price if reference_price > 0 else 0.0
+            quantity = (
+                notional / reference_price
+                if reference_price > 0
+                else 0.0
+            )
+
+            if quantity <= 0:
+                # If an existing position was closed immediately before this
+                # attempted reversal, persist the updated portfolio as well.
+                return self._recalculate_portfolio(
+                    session=session,
+                    candle_timestamp=candle_timestamp,
+                    cash=cash,
+                    realized_total=realized_total,
+                    is_spot_account=is_spot_account,
+                    conn=conn,
+                )
 
             fill, fee, slippage_cost = self._execution_costs(
                 settings,
@@ -228,11 +397,7 @@ class PaperExecutionService:
                 open_side,
             )
 
-            if quantity <= 0:
-                return None
-
             if is_spot_account:
-                # Fill value includes slippage; deduct the explicit fee separately.
                 cash -= fill * quantity + fee
             else:
                 cash -= fee
@@ -254,6 +419,9 @@ class PaperExecutionService:
                 conn=conn,
             )
 
+            # A new position starts at the actual execution price.
+            # If this is a reversal, the old position's realised PnL
+            # is retained while its entry details are reset.
             self.repository.upsert_position(
                 session_id=session_id,
                 instrument_id=instrument_id,
@@ -262,47 +430,20 @@ class PaperExecutionService:
                 average_entry_price=fill,
                 current_price=fill,
                 realized_pnl=position_realized_pnl,
-                unrealized_pnl=0.0,
+                unrealized_pnl=-fee,
                 entry_timestamp=candle_timestamp,
                 entry_fees=fee,
                 conn=conn,
             )
 
-        # Recalculate the portfolio using the updated positions.
-        positions = self.repository.get_positions(session_id, conn=conn)
-        unrealized = 0.0
-
-        for p in positions:
-            qty = float(p.get("quantity") or 0)
-            mark = float(p.get("current_price") or 0)
-            avg = float(p.get("average_entry_price") or 0)
-            unrealized += (mark - avg) * qty
-
-        if is_spot_account:
-            market_value = sum(
-                float(p.get("quantity") or 0)
-                * float(p.get("current_price") or 0)
-                for p in positions
-            )
-            equity = cash + market_value
-        else:
-            equity = cash + unrealized
-
-        self.repository.update_session_portfolio(
-            session_id,
+        return self._recalculate_portfolio(
+            session=session,
+            candle_timestamp=candle_timestamp,
             cash=cash,
-            realized_pnl=realized_total,
-            unrealized_pnl=unrealized,
-            equity=equity,
-            timestamp=candle_timestamp,
+            realized_total=realized_total,
+            is_spot_account=is_spot_account,
             conn=conn,
         )
-
-        return {
-            "cash": cash,
-            "realized_pnl": realized_total,
-            "equity": equity,
-        }
 
     def execute_signal(
         self,
@@ -335,8 +476,12 @@ class PaperExecutionService:
             return None
 
         settings = session.get("settings") or {}
+
         sizing = str(
-            settings.get("positionSizing", settings.get("position_sizing", "fixed"))
+            settings.get(
+                "positionSizing",
+                settings.get("position_sizing", "fixed"),
+            )
         )
 
         allocation = allocation_fraction
@@ -348,17 +493,23 @@ class PaperExecutionService:
                 1.0,
             )
 
-        return self._execute_target(
-            session,
-            instrument_id,
-            target,
-            float(reference_price),
-            candle_timestamp,
-            signal,
-            float(session.get("equity") or session.get("initial_capital") or 0),
-            float(allocation),
-            sizing,
-        )
+        with self.repository.transaction() as conn:
+            return self._execute_target(
+                session=session,
+                instrument_id=instrument_id,
+                target=target,
+                reference_price=float(reference_price),
+                candle_timestamp=candle_timestamp,
+                signal=signal,
+                allocation_base=self._session_number(
+                    session,
+                    "equity",
+                    "initial_capital",
+                ),
+                allocation_fraction=float(allocation),
+                sizing=sizing,
+                conn=conn,
+            )
 
     def execute_pair_signal(
         self,
@@ -389,7 +540,9 @@ class PaperExecutionService:
 
         hedge_ratio = float(hedge_ratio)
         if hedge_ratio == 0:
-            raise ValueError("The pair-trading hedge ratio cannot be zero.")
+            raise ValueError(
+                "The pair-trading hedge ratio cannot be zero."
+            )
 
         settings = dict(session.get("settings") or {})
         pair_session = dict(session)
@@ -401,19 +554,26 @@ class PaperExecutionService:
             "position_allocation",
             1.0,
         )
+
         sizing = str(
-            settings.get("positionSizing", settings.get("position_sizing", "fixed"))
+            settings.get(
+                "positionSizing",
+                settings.get("position_sizing", "fixed"),
+            )
         )
-        base = float(
-            session.get("equity") or session.get("initial_capital") or 0
+
+        base = self._session_number(
+            session,
+            "equity",
+            "initial_capital",
         )
 
         denominator = 1.0 + abs(hedge_ratio)
         leg1_fraction = allocation / denominator
-        leg2_fraction = allocation * abs(hedge_ratio) / denominator
+        leg2_fraction = (
+            allocation * abs(hedge_ratio) / denominator
+        )
 
-        # No fee/slippage multiplication here. Each leg incurs its own normal execution costs, so the combined pair naturally incurs two legs' costs.
-        # All writes for both legs and the portfolio update share this transaction.
         with self.repository.transaction() as conn:
             first = self._execute_target(
                 pair_session,
@@ -428,7 +588,6 @@ class PaperExecutionService:
                 conn=conn,
             )
 
-            # Read the updated session from the same transaction. The second leg must use the cash/equity changes made by the first leg.
             fresh_session = self.repository.get_session(
                 int(session["id"]),
                 conn=conn,
@@ -455,6 +614,7 @@ class PaperExecutionService:
             )
 
             return [
-                item for item in (first, second)
+                item
+                for item in (first, second)
                 if item is not None
             ]

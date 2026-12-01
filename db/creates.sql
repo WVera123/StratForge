@@ -135,6 +135,24 @@ CREATE TABLE IF NOT EXISTS paper_sessions (
 CREATE INDEX IF NOT EXISTS ix_paper_sessions_user_status ON paper_sessions(user_id, status);
 CREATE INDEX IF NOT EXISTS ix_paper_sessions_instruments ON paper_sessions(instrument_id, instrument2_id, timeframe) WHERE status = 'running';
 
+CREATE TABLE IF NOT EXISTS paper_session_activity (
+    id BIGSERIAL PRIMARY KEY,
+    session_id BIGINT NOT NULL REFERENCES paper_sessions(id) ON DELETE CASCADE,
+    event_type VARCHAR(32) NOT NULL CHECK (
+        event_type IN (
+            'started',
+            'paused',
+            'resumed',
+            'stopped'
+        )
+    ),
+    description VARCHAR NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_paper_session_activity_session
+ON paper_session_activity(session_id, created_at DESC);
+
 CREATE TABLE IF NOT EXISTS paper_candle_executions (
     id BIGSERIAL PRIMARY KEY,
     session_id BIGINT NOT NULL REFERENCES paper_sessions(id) ON DELETE CASCADE,
@@ -195,3 +213,4 @@ CREATE TABLE IF NOT EXISTS paper_trades (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS ix_paper_trades_session ON paper_trades(session_id, exit_timestamp DESC);
+

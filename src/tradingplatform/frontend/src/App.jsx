@@ -17,10 +17,12 @@ import HomePage from "./HomePage";
 import StrategyPage from "./StrategyPage";
 import SettingsPage from "./SettingsPage";
 import WikiPage from "./WikiPage";
+import PaperTradePage from "./PaperTradePage";
 
 const BASE_URL = "http://localhost:8001";
 
 export default function App() {
+  localStorage.setItem("user-id", "1"); // Temporary user ID
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -212,6 +214,10 @@ export default function App() {
     navigate("/wiki");
   }
 
+  function handleOpenPaperTrading() {
+    navigate("/paper-trading");
+  }
+
   function handleCloseWorkspace() {
     setBuilderMode(null);
     navigate("/");
@@ -261,6 +267,15 @@ export default function App() {
               }
             >
               Strategy workspace
+            </NavLink>
+
+            <NavLink
+              to="/paper-trading"
+              className={({ isActive }) =>
+                `main-navigation-item ${isActive ? "active" : ""}`
+              }
+            >
+              Paper Trading
             </NavLink>
 
             <NavLink
@@ -328,6 +343,7 @@ export default function App() {
                 onBacktestStrategy={handleBacktestStrategy}
                 onRunBacktest={handleBacktestSpecificStrategy}
                 onOpenWiki={handleOpenWiki}
+                onOpenPaperTrading={handleOpenPaperTrading}
               />
             }
           />
@@ -367,10 +383,20 @@ export default function App() {
           />
 
           <Route
+            path="/paper-trading"
+            element={
+              <PaperTradePage
+                BASE_URL={BASE_URL}
+                strategies={strategies}
+                currencies={currencies}
+              />
+            }
+          />
+
+          <Route
             path="/wiki"
             element={<WikiPage />}
           />
-
           <Route
             path="/settings"
             element={
