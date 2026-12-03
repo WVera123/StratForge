@@ -1,5 +1,5 @@
 import React from 'react';
-import { calculateBacktestMetrics } from './../helpers/metricsHelper';
+import { calculateBacktestMetrics } from './../helpers/MetricsHelper';
 
 function BacktestMetrics({ metrics, trades = [], bnhReturnPct = 0, bnhReturnAbs = 0 }) {
     if (!metrics) return null;

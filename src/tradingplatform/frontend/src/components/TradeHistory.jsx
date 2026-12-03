@@ -1,8 +1,14 @@
 
-import React, { useState, useEffect } from "react";
+import React from "react";
+import usePagination from "../hooks/usePagination";
+import Pagination from "../helpers/Pagination";
+
+const ITEMS_PER_PAGE = 10;
 
 const money = (value, currency = "USD") => {
-  if (value === null || value === undefined || value === "") return "—";
+  if (value === null || value === undefined || value === "") {
+    return "—";
+  }
 
   const n = Number(value);
 
@@ -21,7 +27,10 @@ const formatDate = (value) => {
   let dateValue = value;
 
   // Support Unix timestamps in seconds and milliseconds.
-  if (typeof value === "number" || /^\d+(\.\d+)?$/.test(String(value))) {
+  if (
+    typeof value === "number" ||
+    /^\d+(\.\d+)?$/.test(String(value))
+  ) {
     const numeric = Number(value);
     dateValue = numeric < 1e12 ? numeric * 1000 : numeric;
   }
@@ -53,7 +62,9 @@ const getInstrumentName = (trade, currencies) => {
     (item) => String(item.id) === String(instrumentId)
   );
 
-  if (!currency) return `Unknown (${instrumentId})`;
+  if (!currency) {
+    return `Unknown (${instrumentId})`;
+  }
 
   if (currency.base_asset && currency.quote_asset) {
     return `${currency.base_asset}${currency.quote_asset}`;
@@ -67,38 +78,29 @@ export default function TradeHistory({
   currencies = [],
   onSelect,
 }) {
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const itemsPerPage = 10;
-
-  // Reset pagination when the selected session's trades change.
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [trades]);
+  const {
+    currentPage,
+    totalPages,
+    paginatedItems,
+    startIndex,
+    endIndex,
+    totalItems,
+    goToPage,
+  } = usePagination({
+    items: trades,
+    pageSize: ITEMS_PER_PAGE,
+  });
 
   if (!trades.length) {
     return (
       <div className="sf-empty">
         <strong>No completed trades yet</strong>
-        <span>Executed and closed trades will be listed here.</span>
+        <span>
+          Executed and closed trades will be listed here.
+        </span>
       </div>
     );
   }
-
-  const totalPages = Math.ceil(trades.length / itemsPerPage);
-
-  const currentTrades = trades.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
-
-  const handlePrevPage = () => {
-    setCurrentPage((page) => Math.max(1, page - 1));
-  };
-
-  const handleNextPage = () => {
-    setCurrentPage((page) => Math.min(totalPages, page + 1));
-  };
 
   return (
     <div>
@@ -118,7 +120,7 @@ export default function TradeHistory({
           </thead>
 
           <tbody>
-            {currentTrades.map((trade, index) => {
+            {paginatedItems.map((trade, index) => {
               const pnl = Number(
                 trade.net_pnl ??
                 trade.pnl ??
@@ -156,11 +158,27 @@ export default function TradeHistory({
                 trade.close_timestamp ??
                 trade.timestamp;
 
+              const currency = trade.currency ?? "USD";
+
+              const pnlValue =
+                trade.net_pnl ??
+                trade.pnl ??
+                trade.realized_pnl ??
+                trade.realised_pnl;
+
               return (
                 <tr
-                  key={trade.id ?? trade.trade_id ?? index}
+                  key={
+                    trade.id ??
+                    trade.trade_id ??
+                    `${startIndex}-${index}`
+                  }
                   onClick={() => onSelect?.(trade)}
-                  className={onSelect ? "sf-table-row--clickable" : ""}
+                  className={
+                    onSelect
+                      ? "sf-table-row--clickable"
+                      : ""
+                  }
                 >
                   <td className="sf-table__primary">
                     {getInstrumentName(trade, currencies)}
@@ -168,7 +186,8 @@ export default function TradeHistory({
 
                   <td>
                     <span
-                      className={`sf-side sf-side--${action === "sell" || action === "short"
+                      className={`sf-side sf-side--${action === "sell" ||
+                          action === "short"
                           ? "short"
                           : "long"
                         }`}
@@ -181,11 +200,11 @@ export default function TradeHistory({
                     {trade.quantity ?? trade.size ?? "—"}
                   </td>
 
-                  <td>{money(entryPrice, trade.currency ?? "USD")}</td>
+                  <td>{money(entryPrice, currency)}</td>
 
-                  <td>{money(exitPrice, trade.currency ?? "USD")}</td>
+                  <td>{money(exitPrice, currency)}</td>
 
-                  <td>{money(fees, trade.currency ?? "USD")}</td>
+                  <td>{money(fees, currency)}</td>
 
                   <td
                     className={
@@ -198,13 +217,7 @@ export default function TradeHistory({
                         : ""
                     }
                   >
-                    {money(
-                      trade.net_pnl ??
-                      trade.pnl ??
-                      trade.realized_pnl ??
-                      trade.realised_pnl,
-                      trade.currency ?? "USD"
-                    )}
+                    {money(pnlValue, currency)}
                   </td>
 
                   <td>{formatDate(closedAt)}</td>
@@ -215,39 +228,15 @@ export default function TradeHistory({
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="pagination-container">
-          <div>
-            Showing{" "}
-            {(currentPage - 1) * itemsPerPage + 1}
-            {" "}to{" "}
-            {Math.min(currentPage * itemsPerPage, trades.length)}
-            {" "}of {trades.length} trades
-          </div>
-
-          <div className="pagination-controls">
-            <button
-              className="button button-outline btn-small"
-              onClick={handlePrevPage}
-              disabled={currentPage === 1}
-            >
-              Previous
-            </button>
-
-            <span className="pagination-text">
-              Page {currentPage} of {totalPages}
-            </span>
-
-            <button
-              className="button button-outline btn-small"
-              onClick={handleNextPage}
-              disabled={currentPage === totalPages}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      <Pagination
+        currentPage={currentPage}
+        totalPages={totalPages}
+        startIndex={startIndex}
+        endIndex={endIndex}
+        totalItems={totalItems}
+        onPageChange={goToPage}
+        itemLabel="trades"
+      />
     </div>
   );
 }
