@@ -7,23 +7,31 @@ LAYOUT_TOP_DOWN()
 title StratForge - Backend Component Diagram
 
 Container(frontend, "Frontend", "React 19, JavaScript, Vite", "Gebruikersinterface voor strategiebeheer, previews, backtests, wiki en instellingen.")
-ContainerDb_Ext(db, "PostgreSQL Database", "PostgreSQL", "Slaat historical data, strategies, instellingen, backtests en trades op.")
 ContainerDb_Ext(exchange, "Exchange API", "REST API, WebSocket", "Externe exchange-API voor het ophalen van live marktdata.")
+System_Boundary(local, "Local Development Environment") {
+    Container_Boundary(backend, "Backend") {
+        Component(api, "API Layer", "FastAPI", "Exposeert REST-endpoints en valideert requests via Pydantic-schemas.")
 
-Container_Boundary(backend, "Backend") {
-    Component(api, "API Layer", "FastAPI", "Exposeert REST-endpoints en valideert requests via Pydantic-schemas.")
+        Component(strategy, "Strategy Module", "Python/SQL", "Beheert strategiën, parameters en strategy previews.")
 
-    Component(strategy, "Strategy Module", "Python/SQL", "Beheert strategiën, parameters en strategy previews.")
+        Component(backtest, "Backtest Module", "Python/SQL", "Voert train/test-backtests uit en berekent performance en tradegeschiedenis.")
 
-    Component(backtest, "Backtest Module", "Python/SQL", "Voert train/test-backtests uit en berekent performance en tradegeschiedenis.")
+        Component(data, "Market Data Module", "Python/SQL", "Levert real-time candles, currencies en datumbereiken aan andere modules.")
 
-    Component(data, "Market Data Module", "Python/SQL", "Levert real-time candles, currencies en datumbereiken aan andere modules.")
+        Component(paper, "Paper Trading Module", "Python/SQL", "Zal dezelfde strategy-logica gebruiken voor realtime signaal- en virtual order-execution.")
 
-    Component(paper, "Paper Trading Module", "Python/SQL", "Zal dezelfde strategy-logica gebruiken voor realtime signaal- en virtual order-execution.")
+        Component(portfolio, "Portfolio Module", "Python/SQL", "Zal de huidige paper trading portfolio en openstaande posities bijhouden.")
 
-    Component(portfolio, "Portfolio Module", "Python/SQL", "Zal de huidige paper trading portfolio en openstaande posities bijhouden.")
+        Component(settings, "Settings Module", "Python/SQL", "Beheert tradinginstellingen zoals capital, fees, slippage en position sizing.")
+    }
+}
 
-    Component(settings, "Settings Module", "Python/SQL", "Beheert tradinginstellingen zoals capital, fees, slippage en position sizing.")
+System_Boundary(cloud, "Oracle Cloud VM") {
+    Container_Boundary(worker, "Market Data Worker") {
+        Component(ws, "Kraken WebSocket Client", "Python", "Behoudt een persistente WebSocket connectie en ontvangt live marktdata")
+        Component(marketService, "Market Data Service", "Python", "Verwerkt verkregen marktdata en slaat deze op in de database.")
+    }
+    ContainerDb(db, "PostgreSQL Database", "PostgreSQL", "Slaat historical data, strategies, instellingen, backtests en trades op.")
 }
 
 Rel(frontend, api, "Stuurt HTTP-requests", "JSON / REST API")
@@ -46,6 +54,8 @@ Rel(settings, db, "Leest/schrijft instellingen", "SQL")
 Rel(paper, db, "Schrijft orders en portfolio", "SQL")
 Rel(portfolio, db, "Leest/schrijft paper trading informatie", "SQL")
 
-Rel(data, exchange, "Haalt live marktdata op", "REST API / WebSocket")
+Rel(ws, exchange, "Haalt live marktdata op", "WebSocket")
+Rel(ws, marketService, "Stuurt live marktdata door")
+Rel(marketService, db, "Schrijft/updatet marktdata", "SQL")
 
 @enduml

@@ -1,7 +1,7 @@
 # Haalbaarheid van het integreren van Paper Trading binnen StratForge
 
 **Onderzoeksdocument – StratForge**  
-**Onderzoeksdatum:** 17 november 2026  
+**Onderzoeksdatum:** 03 december 2026  
 **Onderzoeksgebied:** Technische haalbaarheid en architectuur van Paper Trading
 
 ---
@@ -16,57 +16,19 @@ Paper Trading kan een waardevolle aanvulling zijn op backtesting. Een strategie 
 
 Dit onderzoek richt zich op de technische en functionele haalbaarheid van deze uitbreiding binnen StratForge.
 
-## 2. Huidige situatie
-
-### 2.1 Bestaande applicatie
-
-De huidige versie van StratForge bestaat uit:
-
-- **Strategy Module:** beheert strategieprincipes en strategieconfiguraties.
-- **Backtesting Module:** functionaliteit voor het configureren en uitvoeren van strategieën op historische marktdata.
-- **PostgreSQL Database:** slaat onder andere historische marktdata en strategieconfiguraties op.
-
-De historische marktdata is verzameld en in de PostgreSQL database geplaatst met behulp van eenmalig uitgevoerde scripts. Er is momenteel geen doorlopende service die automatisch nieuwe marktdata ophaalt of verwerkt.
-
-### 2.2 Onderdelen die nog niet bestaan
-
-Het is belangrijk onderscheid te maken tussen de bestaande implementatie en eerder ontworpen architectuurconcepten.
-
-De volgende onderdelen zijn nog niet geïmplementeerd:
-
-**Market Data Module**
-
-Een Market Data Module is eerder als concept opgenomen in het contextmodel. Deze module zou verantwoordelijk zijn voor het verzamelen van historische en realtime marktdata via een exchange-API. In de huidige applicatie bestaat deze module echter nog niet. De historische data is uitsluitend via eenmalige scripts geïmporteerd.
-
-**Automated Trading Module**
-
-Ook de Automated Trading Module was onderdeel van een eerder conceptueel contextmodel. Deze module zou verantwoordelijk zijn voor het uitvoeren van strategieën op actuele marktdata en het plaatsen van orders. Deze functionaliteit is nog niet gerealiseerd.
-
-Het eerdere contextmodel moet daarom niet worden geïnterpreteerd als een weergave van de huidige softwarearchitectuur. Het beschrijft mogelijke toekomstige functionaliteit.
-
-### 2.3 Aanleiding voor de uitbreiding
-
-De huidige backtestingfunctionaliteit maakt het mogelijk om strategieën te evalueren op basis van historische marktdata. Een volgende stap is onderzoeken hoe gebruikers deze strategieën kunnen testen op actuele marktdata.
-
-Paper Trading biedt hiervoor een geschikte tussenstap. Het moet het mogelijk maken om:
-
-- Strategieën te testen op actuele marktbewegingen.
-- De gegenereerde BUY- en SELL-signalen te observeren.
-- De gesimuleerde uitvoering van orders te beoordelen.
-- De ontwikkeling van een virtuele portfolio te volgen.
-- Backtestresultaten te vergelijken met resultaten uit Paper Trading.
-
-Hierbij worden geen echte orders naar een exchange verstuurd.
-
-## 3. Probleemstelling
+## 2. Probleemstelling
 
 StratForge biedt momenteel alleen de mogelijkheid om tradingstrategieën te evalueren op historische marktdata. Hierdoor ontbreekt de mogelijkheid om te onderzoeken hoe dezelfde strategieën zich gedragen wanneer ze worden toegepast op actuele marktdata.
 
-Er moet worden onderzocht hoe realtime marktdata kan worden geïntegreerd, hoe strategieën continu kunnen worden uitgevoerd en hoe orders en portfolioveranderingen realistisch kunnen worden gesimuleerd.
+Hierdoor kan de technische werking van een automatisch handelssysteem worden onderzocht en getest, zonder de financiële risico's die bij echt handelen komen kijken. Eventuele fouten in de strategie-uitvoering, orderverwerking of risicobeheersing kunnen worden ontdekt voordat echte transacties mogelijk worden gemaakt. Daarnaast biedt Paper Trading de mogelijkheid om te onderzoeken hoe het systeem zich gedraagt onder actuele marktomstandigheden, die niet altijd volledig overeenkomen met historische backtestresultaten.
+
+Ook voor gebruikers vormt Paper Trading een waardevolle toevoeging. Zij kunnen hun zelf samengestelde strategieën in de praktijk testen en ervaren hoe deze reageren op veranderende marktomstandigheden, zonder kapitaal te riskeren. Dit geeft gebruikers meer inzicht en vertrouwen in de werking en prestaties van hun strategie voordat zij eventueel overstappen naar automatisch handelen met echt geld.
+
+Om dit te kunnen realiseren moet onderzocht worden hoe realtime marktdata kan worden geïntegreerd, hoe strategieën continu kunnen worden uitgevoerd en hoe orders en portfolioveranderingen realistisch kunnen worden gesimuleerd.
 
 Daarnaast moet worden bepaald welke exchange geschikt is voor het leveren van realtime marktdata. Hierbij zijn onder andere de beschikbare handelsparen, API-functionaliteit, WebSocket-ondersteuning, toegankelijkheid vanuit Nederland en eventuele kosten relevant.
 
-## 4. Onderzoeksdoel
+## 3. Onderzoeksdoel
 
 Het doel van dit onderzoek is om vast te stellen hoe Paper Trading technisch en functioneel kan worden geïntegreerd binnen StratForge.
 
@@ -76,9 +38,9 @@ Het onderzoek moet leiden tot:
 2. Een onderbouwde keuze voor een geschikte exchange en bijbehorende API.
 3. Inzicht in de benodigde architectuur voor realtime marktdata en Paper Trading.
 4. Een ontwerp voor het simuleren van orders, transacties en portfolioveranderingen.
-5. Een Proof of Concept waarmee de haalbaarheid van Paper Trading wordt aangetoond.
+5. Inzicht in de technische haalbaarheid op basis van een gerichte WebSocket-verkenning met de gekozen API, uitgevoerd binnen de bestaande StratForge-applicatie.
 
-## 5. Onderzoeksvraag
+## 4. Onderzoeksvraag
 
 **Hoofdvraag**
 
@@ -92,113 +54,29 @@ Hoe kan Paper Trading worden geïntegreerd binnen StratForge, zodat gebruikers h
 4. Hoe kan de bestaande strategiefunctionaliteit worden hergebruikt voor het continu verwerken van realtime marktdata?
 5. Hoe kunnen orders, transacties, kosten en portfolioveranderingen realistisch worden gesimuleerd?
 6. Welke aanpassingen zijn nodig aan de bestaande softwarearchitectuur en database?
-7. Hoe kan met een Proof of Concept worden aangetoond dat de gekozen oplossing correct functioneert?
+7. Hoe kan de WebSocket-integratie met de gekozen exchange technisch worden onderzocht en binnen de bestaande applicatie worden toegepast?
 
-## 6. Onderzoeksafbakening
+## 5. Onderzoeksafbakening
 
-Om het onderzoek beheersbaar te houden, wordt de eerste implementatie beperkt tot een Proof of Concept.
+Om het onderzoek beheersbaar te houden, richt de technische uitwerking zich op het onderzoeken en integreren van een WebSocket-verbinding met één exchange binnen de bestaande StratForge-applicatie.
 
 | Onderdeel              | Afbakening                                          |
 | ---------------------- | --------------------------------------------------- |
 | Cryptocurrency         | Bitcoin (BTC)                                       |
-| Strategy principle     | Principes o.b.v. één currency e.g.: Trend Following |
 | Market data            | Realtime marktdata                                  |
 | Exchange Platform      | Eén geselecteerde exchange platform                 |
 | Trading                | Uitsluitend Paper Trading                           |
-| Ordertype              | Market orders                                       |
 | Kapitaal               | Virtueel startkapitaal                              |
-| Portfolio              | Eén virtuele portfolio                              |
 | Uitvoering             | Interne simulatie, geen echte orders                |
-| Pairs Trading          | Buiten scope                                        |
-| Multi-exchange support | Buiten scope                                        |
-| Live trading           | Buiten scope                                        |
 
-De keuze voor Bitcoin en principes o.b.v. één currency zorgt ervoor dat de Proof of Concept zich richt op het realiseren van de benodigde infrastructuur en het realtime uitvoeren van een bestaande strategie, zonder dat meerdere cryptocurrencies of complexe strategieprincipes de scope vergroten.
+De keuze voor Bitcoin beperkt de technische verkenning tot een concrete markt. De nadruk ligt op het tot stand brengen van de realtime dataverbinding en het bepalen van een passende plaats voor deze verbinding binnen de bestaande architectuur. Het onderzoek beschrijft daarnaast de benodigde architectuur en requirements voor Paper Trading, maar de volledige Paper Trading-functionaliteit is niet als onderdeel van deze technische verkenning gerealiseerd.
 
 ---
 
-## 7. Huidige en voorgestelde architectuur
-
-### 7.1 Huidige architectuur
-
-De huidige architectuur bestaat uit een React-frontend, een FastAPI-backend en een PostgreSQL-database.
-
-De backend verwerkt onder andere strategieconfiguraties en backtestverzoeken. De historische marktdata wordt uit PostgreSQL opgehaald en gebruikt voor het uitvoeren van backtests.
-
-De huidige gegevensstroom kan als volgt worden weergegeven:
-
-1. De gebruiker configureert een strategie in de React-frontend.
-2. De frontend verstuurt de configuratie naar de FastAPI-backend.
-3. De backend verwerkt het verzoek en haalt de benodigde historische marktdata uit PostgreSQL.
-4. De backtestingfunctionaliteit voert de strategie uit op de historische data.
-5. De resultaten worden teruggestuurd naar de frontend en gevisualiseerd.
-
-Er is geen realtime dataverzameling aanwezig. Ook bestaat er nog geen afzonderlijke Paper Trading- of Automated Trading-module.
-![context-diagram](context-diagram.svg)
-![container-diagram](container-diagram.svg)
-![initial component-diagram](initial-component-diagram.svg)
-
-### 7.2 Voorgestelde architectuur
-
-Voor de uitbreiding met Paper Trading zijn nieuwe componenten nodig. De bestaande functionaliteit voor strategieconfiguratie en backtesting blijft behouden.
-
-De voorgestelde architectuur bestaat uit:
-**Container Frontend**
-
-De frontend wordt uitgebreid met een Paper Trading-interface. Gebruikers kunnen een strategie starten, pauzeren en stoppen en de resultaten van de virtuele portfolio bekijken.
-
-**Container Backend**
-
-De bestaande backend wordt uitgebreid met API-endpoints en services voor Paper Trading, realtime marktdata en portfolio-informatie.
-
-**Component Strategy Module (bestaand, uit te breiden waar nodig)**
-
-De bestaande strategiefunctionaliteit wordt hergebruikt. De strategie moet niet alleen historische candles kunnen verwerken, maar ook nieuwe marktdata ontvangen en op basis daarvan signalen genereren.
-
-**Component Backtesting Module (bestaand)**
-
-De bestaande backtestingfunctionaliteit blijft verantwoordelijk voor het uitvoeren van strategieën op historische marktdata.
-
-**Extern container PostgreSQL (bestaand, uit te breiden)**
-
-De bestaande database wordt uitgebreid met tabellen voor Paper Trading-accounts, orders, fills, posities en portfoliohistorie.
-
-**Component Market Data Module (nieuw)**
-
-Deze module wordt verantwoordelijk voor het ophalen en verwerken van realtime marktdata via de API van de geselecteerde exchange. Voor realtime updates kan gebruik worden gemaakt van WebSockets.
-
-**Component Paper Trading Module (nieuw)**
-
-Deze module ontvangt realtime signalen en verwerkt deze via een interne execution simulator. Er worden geen echte orders naar de exchange verstuurd.
-
-### 7.3 Architectuurdiagram
-
-Het volgende diagram beschrijft de voorgestelde situatie na implementatie. De nieuwe componenten zijn dus onderdelen die nog ontwikkeld moeten worden.
-
-![pt implemented component-diagram](pt-implemented-component-diagram.svg)
-
-### 7.4 Belangrijk architectuurprincipe: gedeelde strategie, gescheiden uitvoering
-
-Een belangrijk uitgangspunt is dat de bestaande strategiefunctionaliteit zoveel mogelijk hergebruikt wordt.
-
-De logica die bepaalt wanneer een strategie een BUY- of SELL-signaal genereert, moet onafhankelijk zijn van de manier waarop een order wordt uitgevoerd.
-
-Daarom wordt onderscheid gemaakt tussen:
-
-- **Strategy Module:** bepaalt op basis van marktdata welke signalen worden gegenereerd.
-- **Backtesting Module:** simuleert de uitvoering van signalen op historische data.
-- **Paper Trading Module:** simuleert de uitvoering van signalen op realtime marktdata.
-
-Hiermee kan dezelfden strategie in beide omgevingen worden gebruikt. Alleen de marktdata en de executionomgeving verschillen.
-
-Dit voorkomt dat dezelfde strategielogica op twee verschillende plaatsen moet worden onderhouden.
-
----
-
-## 8. Onderzoeksmethode
+## 6. Onderzoeksmethode
 
 Voor het onderzoek worden verschillende CMD- en ICT-onderzoeksmethoden gecombineerd.
-### 8.1 Expert Interview
+### 6.1 Expert Interview
 
 Het Expert Interview wordt gebruikt om kennis te verzamelen van iemand met relevante ervaring op het gebied van cryptocurrency trading, quantitative modeling, machine learning en backtesting.
 
@@ -218,12 +96,12 @@ Het interview is gestructureerd uitgevoerd. De vragen zijn vooraf opgesteld en v
 
 De onderzoeksvragen en volledige antwoorden zijn te vinden in [Bijlage A](./interviewpt).
 
-### 8.3 Requirements list
+### 6.2 Requirements list
 De Requirements List wordt gebruikt om de functionele en niet-functionele eisen voor de Paper Trading-uitbreiding systematisch vast te leggen.
 
 **Doel**
 
-Het doel is om duidelijk te bepalen welke functionaliteit noodzakelijk is voor Paper Trading, welke kwaliteitseisen gelden en welke onderdelen binnen de Proof of Concept moeten worden gerealiseerd.
+Het doel is om duidelijk te bepalen welke functionaliteit noodzakelijk is voor Paper Trading, welke kwaliteitseisen gelden en welke onderdelen binnen de eerste implementatie moeten worden gerealiseerd.
 
 **Input voor requirements**
 
@@ -256,7 +134,7 @@ Voor de prioritering wordt gebruikgemaakt van de volgende indeling:
 
 Om te kunnen controleren waar requirements vandaan komen en hoe ze worden getest, wordt iedere requirement gekoppeld aan een bron en een acceptatiecriterium. Hierdoor kan tijdens de evaluatie worden vastgesteld of de oorspronkelijke onderzoeksbevindingen daadwerkelijk zijn vertaald naar werkende functionaliteit.
 
-### 8.3 Available Product Analysis
+### 6.3 Available Product Analysis
 
 De technische mogelijkheden van de verschillende exchanges worden onderzocht aan de hand van officiële API-documentatie (Library onderzoek).
 
@@ -274,22 +152,29 @@ Hierbij wordt onder andere gekeken naar:
 
 De vergelijking is bedoeld om een geschikte databron voor de applicatie te kiezen. Het feit dat een exchange een API aanbiedt, betekent niet automatisch dat alle functionaliteit of accountdiensten in Nederland beschikbaar zijn.
 
-### 8.4 Proof of Concept
+### 6.4 Technische verkenning en integratie in de bestaande applicatie
 
-De laatste stap is het realiseren van een beperkte Paper Trading-implementatie voor BTC en Trend Following.
+De gekozen exchange API  wordt onderzocht en er wordt binnen de bestaande StratForge-applicatie verkend hoe een WebSocket-verbinding tot stand kan worden gebracht.
 
-In plaats van verschillende losse technische experimenten uit te voeren, worden de benodigde onderdelen samengebracht in één werkende implementatie. Hiermee wordt de volledige gegevensstroom onderzocht: vanaf het ontvangen van realtime marktdata tot het genereren van een strategiesignaal en het verwerken van een virtuele order.
+De technische verkenning richtte zich op de volgende onderdelen:
+- Het bestuderen van de officiële exchange WebSocket-documentatie.
+- Het onderzoeken van de benodigde stappen om een WebSocket-verbinding op te zetten.
+- Het bekijken welke realtime marktdata via de verbinding beschikbaar kan worden gemaakt.
+- Het onderzoeken waar de verbinding binnen de bestaande architectuur het beste kan draaien.
+- Het verwerken van de bevindingen in de bestaande applicatie.
 
-De Proof of Concept wordt gebruikt om zowel de technische integratie als de belangrijkste functionele en niet-functionele requirements te valideren.
+De verkenning wordt uitgevoerd binnen de bestaande StratForge-applicatie. Er wordt dus geen nieuw, losstaand product of afzonderlijke Proof of Concept ontwikkeld. De technische bevindingen zijn gebruikt om de architectuurkeuzes voor de verdere ontwikkeling van Paper Trading te onderbouwen.
+
+De verkenning toont specifiek inzicht in de WebSocket-integratie en de gewenste uitvoeringsomgeving. Zij bewijst op zichzelf nog niet dat de volledige Paper Trading-keten, inclusief strategie-uitvoering, order simulatie, portfolio-opslag en foutafhandeling, volledig is gerealiseerd of gevalideerd.
 
 ---
 
-## 9. Resultaten expert interview
+## 7. Resultaten expert interview
 Het Expert Interview is uitgevoerd met een expert met een achtergrond in econometrie, quantitative modeling, machine learning en statistiek. De expert heeft ervaring met cryptocurrency trading-systemen, het verzamelen van grote hoeveelheden marktdata en het ontwikkelen van backtesting-systemen.
 
 De antwoorden zijn thematisch geanalyseerd. Hierbij zijn de belangrijkste inzichten gegroepeerd en vertaald naar aandachtspunten voor de ontwikkeling van Paper Trading binnen StratForge.
 
-### 9.1 Realtime marktdata en strategie-uitvoering
+### 7.1 Realtime marktdata en strategie-uitvoering
 
 De expert geeft aan dat de benodigde frequentie van marktdata afhankelijk is van de gebruikte strategie en timeframe. Wanneer een strategie bijvoorbeeld gebaseerd is op de marktbewegingen van de afgelopen twee uur, hoeft de data niet noodzakelijk iedere seconde opnieuw te worden verwerkt. Bij strategieën met een lager timeframe kan een hogere updatefrequentie wel noodzakelijk zijn.
 
@@ -297,11 +182,11 @@ Daarnaast geeft de expert aan dat candledata voor relatief eenvoudige strategie�
 
 **Betekenis voor StratForge**
 
-De Proof of Concept wordt gericht op één bestaande Trend Following-strategie. De verwerking van marktdata moet aansluiten op de timeframe en de manier waarop deze strategie signalen genereert. Het is belangrijk om onderscheid te maken tussen de marktdata die nodig is voor de strategie en de prijsinformatie die nodig is voor de orderuitvoering.
+De technische verkenning gebruikt Bitcoin als marktvoorbeeld. De bestaande strategiefunctionaliteit vormt de context voor de toekomstige verwerking van realtime marktdata; het onderzoek claimt niet dat een volledige strategie-uitvoering als afzonderlijk prototype is gerealiseerd. De verwerking van marktdata moet aansluiten op de timeframe en de manier waarop deze strategie signalen genereert. Het is belangrijk om onderscheid te maken tussen de marktdata die nodig is voor de strategie en de prijsinformatie die nodig is voor de orderuitvoering.
 
-De expert heeft niet alle technische vragen over WebSocket-verbindingen en verbindingsproblemen kunnen beantwoorden. Deze onderwerpen worden daarom verder onderzocht aan de hand van de officiële exchange-documentatie en tijdens de Proof of Concept.
+De expert heeft niet alle technische vragen over WebSocket-verbindingen en verbindingsproblemen kunnen beantwoorden. Deze onderwerpen worden daarom verder onderzocht aan de hand van de officiële exchange-documentatie en tijdens de implementatie en testfase.
 
-### 9.2 Realistische orderuitvoering
+### 7.2 Realistische orderuitvoering
 
 Een belangrijk onderdeel van het interview ging over het simuleren van orders. Volgens de expert zijn de volgende factoren relevant:
 
@@ -320,11 +205,11 @@ Order-book depth en partial fills zijn volgens de expert vooral belangrijk bij m
 
 **Betekenis voor StratForge**
 
-Voor de eerste Proof of Concept wordt gekozen voor een beheersbare execution simulation. Hierbij worden minimaal de bid-ask spread, trading fees en een instelbare slippage-aanname meegenomen.
+Voor een eerste volledige implementatie wordt gekozen voor een beheersbare execution simulation. Hierbij worden minimaal de bid-ask spread, trading fees en een instelbare slippage-aanname meegenomen.
 
 Een uitgebreidere simulatie op basis van orderboekdiepte en partial fills kan later worden toegevoegd. Dit voorkomt dat de eerste implementatie onnodig complex wordt, terwijl de belangrijkste uitvoeringskosten wel worden meegenomen.
 
-### 9.3 Beperkingen van Paper Trading en validatie
+### 7.3 Beperkingen van Paper Trading en validatie
 
 De expert benadrukt dat een interne simulatie nooit volledig kan voorspellen hoe een echte order op een exchange zou worden uitgevoerd. De simulator heeft bijvoorbeeld geen volledige kennis van de marktimpact van een virtuele order.
 
@@ -336,9 +221,9 @@ Als mogelijke validatiemethode stelt de expert voor om gesimuleerde trades te ve
 
 De resultaten van Paper Trading moeten worden geïnterpreteerd als een simulatie en niet als een garantie voor toekomstige handelsresultaten. De aannames voor fees, spread en slippage moeten inzichtelijk zijn.
 
-De voorgestelde vergelijking met micro-tickdata is een mogelijke uitbreiding voor een latere, uitgebreidere validatie. Dit valt buiten de eerste Proof of Concept.
+De voorgestelde vergelijking met micro-tickdata is een mogelijke uitbreiding voor een latere, uitgebreidere validatie. Dit valt buiten de eerste implementatiefase.
 
-### 9.4 Architectuur: gedeelde strategie en gescheiden uitvoering
+### 7.4 Architectuur: gedeelde strategie en gescheiden uitvoering
 
 Een belangrijk advies van de expert is om exact dezelfde strategielogica te gebruiken voor backtesting en Paper Trading.
 
@@ -351,11 +236,11 @@ Volgens de expert moet de Paper Trading-module verantwoordelijk zijn voor het be
 
 **Betekenis voor StratForge**
 
-Dit bevestigt het architectuurprincipe uit hoofdstuk 7. De bestaande Strategy Module moet zoveel mogelijk worden hergebruikt. De uitvoering van signalen wordt ondergebracht in een afzonderlijke Paper Trading Module.
+Dit bevestigt dat de bestaande Strategy Module moet zoveel mogelijk worden hergebruikt. De uitvoering van signalen wordt ondergebracht in een afzonderlijke Paper Trading Module.
 
 Hierdoor kan dezelfde strategie in de bestaande Backtesting Module en de nieuwe Paper Trading Module worden uitgevoerd, zonder dat de strategielogica dubbel wordt geïmplementeerd.
 
-### 9.5 Portfolio-opslag en betrouwbaarheid
+### 7.5 Portfolio-opslag en betrouwbaarheid
 
 De expert geeft aan dat de actuele portfolio-status persistent moet worden opgeslagen. Hierbij gaat het onder andere om:
 
@@ -375,9 +260,9 @@ Ook execution logs en monitoring van datagaten en latency worden genoemd als bel
 
 De database moet worden uitgebreid met tabellen voor virtuele accounts, strategieën, orders, fills, posities en transacties. Daarnaast moet het systeem unieke signal IDs gebruiken om dubbele orderuitvoering te voorkomen.
 
-De Proof of Concept moet aantonen dat portfolio- en transactiedata correct worden opgeslagen en dat een onderbroken verbinding niet leidt tot inconsistente gegevens.
+Voor een volledige implementatie moet worden getest of portfolio- en transactiedata correct worden opgeslagen en of een onderbroken verbinding niet leidt tot inconsistente gegevens. Deze validatie valt buiten de WebSocket-verkenning.
 
-### 9.6 Prioriteiten voor de eerste versie
+### 7.6 Prioriteiten voor de eerste versie
 
 De expert adviseert om de eerste versie overzichtelijk te houden. De volgende onderdelen worden als belangrijk voor een eerste implementatie genoemd:
 
@@ -397,11 +282,11 @@ De expert adviseert daarnaast om *event-driven backtesting* te bestuderen.
 
 **Betekenis voor StratForge**
 
-De eerste Proof of Concept wordt beperkt tot realtime BTC-marktdata, één Trend Following-strategie, virtuele market orders, een eenvoudige maar onderbouwde execution simulation en persistent portfolio management.
+Voor een eerste volledige implementatie adviseert het expertinterview een beperkte scope: realtime BTC-marktdata, één strategie, virtuele market orders, een onderbouwde execution simulation en persistent portfolio management. Dit beschrijft een mogelijke vervolgstap en niet de omvang van de uitgevoerde technische verkenning.
 
 Event-driven verwerking is een relevant architectuuronderwerp voor de verdere uitwerking. De complexere ordertypes en uitgebreide orderboeksimulatie worden niet opgenomen in de eerste versie.
 
-### 9.7 Conclusie expertinterview
+### 7.7 Conclusie expertinterview
 
 Het Expert Interview bevestigt dat Paper Trading technisch haalbaar is, mits de architectuur duidelijk onderscheid maakt tussen het genereren van strategiesignalen en het uitvoeren van orders.
 
@@ -414,13 +299,13 @@ De belangrijkste aandachtspunten zijn:
 - Portfolio- en transactiedata persistent opslaan.
 - Rekening houden met beperkingen van een interne simulatie.
 
-De antwoorden vormen een belangrijke basis voor de requirements en voor de afbakening van de Proof of Concept.
+De antwoorden vormen een belangrijke basis voor de requirements en voor de afbakening van de technische uitwerking en een toekomstige implementatie.
 
-Het interview vertegenwoordigt één expertperspectief. De bevindingen worden daarom gecombineerd met officiële documentatie, de analyse van de bestaande applicatie en de resultaten van de Proof of Concept.
+Het interview vertegenwoordigt één expertperspectief. De bevindingen worden daarom gecombineerd met officiële documentatie, de analyse van de bestaande applicatie en de resultaten van de WebSocket-verkenning.
 
-## 10. Requirements
+## 8. Requirements
 
-## 10.1 Functionele requirements
+### 8.1 Functionele requirements
 
 De functionele requirements zijn opgesteld op basis van de bevindingen uit het Expert Interview en analyse van de huidige architectuur. Hierbij is rekening gehouden met de benodigde realtime marktdata, het hergebruik van bestaande strategieën, het simuleren van orderuitvoering en het beheren van de virtuele portfolio.
 
@@ -448,7 +333,7 @@ De functionele requirements zijn opgesteld op basis van de bevindingen uit het E
 | FR-20 | Het systeem moet gedeeltelijke orderuitvoeringen (partial fills) kunnen simuleren.                                                                   | Could      |
 | FR-21 | Het systeem moet op termijn limit orders kunnen ondersteunen.                                                                                        | Could      |
 
-## 10.2 Niet-functionele requirements
+### 8.2 Niet-functionele requirements
 
 De niet-functionele requirements zijn gericht op de betrouwbaarheid, consistentie en uitbreidbaarheid van Paper Trading. Hierbij zijn met name de aandachtspunten uit het Expert Interview rondom latency, dubbele signalen, dataverwerking en persistentie meegenomen.
 
@@ -467,13 +352,188 @@ De niet-functionele requirements zijn gericht op de betrouwbaarheid, consistenti
 | NFR-11 | De aannames voor trading fees en slippage moeten inzichtelijk en aanpasbaar zijn.                                                       | Should     |
 | NFR-12 | De architectuur moet uitbreidbaar blijven naar andere cryptocurrencies en strategy principles.                                          | Should     |
 
-## 11. Vergelijking van cryptocurrency exchanges
 
-Voor Paper Trading is een exchange nodig die betrouwbare realtime marktdata beschikbaar stelt. Omdat er geen echte orders worden geplaatst, is het in eerste instantie voldoende om toegang te hebben tot publieke marktdata.
+## 9. Aanvankelijke en voorgestelde architectuur
 
-De exchange hoeft voor deze Proof of Concept dus niet noodzakelijk een account te bieden waarmee daadwerkelijk gehandeld kan worden. Wel moet de benodigde marktdata toegankelijk zijn.
+### 9.1 Aanvankelijke architectuur
 
-### 11.1 Kraken
+De historische marktdata is verzameld en in de PostgreSQL database geplaatst met behulp van eenmalig uitgevoerde scripts. Er is momenteel geen doorlopende service die automatisch nieuwe marktdata ophaalt of verwerkt.
+
+De huidige architectuur bestaat uit een frontend, backend en database container. De frontend dient als gebruikersinterface en de backend verwerkt onder andere strategieconfiguraties en backtestverzoeken. De historische marktdata wordt uit de database opgehaald en gebruikt voor het uitvoeren van backtests.
+
+De huidige gegevensstroom kan als volgt worden weergegeven:
+
+1. De gebruiker configureert een strategie in de React-frontend.
+2. De frontend verstuurt de configuratie d.m.v. REST naar de Python-backend.
+3. De backend verwerkt het verzoek en haalt de benodigde historische marktdata uit de PostgreSQL database.
+4. De backtestingfunctionaliteit voert de strategie uit op de historische data.
+5. De resultaten worden teruggestuurd naar de frontend en gevisualiseerd.
+
+Er is geen realtime dataverzameling aanwezig. Ook bestaat er nog geen afzonderlijke Paper Trading- of Automated Trading-module.
+![context-diagram](context-diagram.svg)
+![container-diagram](container-diagram.svg)
+![initial component-diagram](initial-component-diagram.svg)
+
+### 9.2 Voorgestelde architectuur
+
+Voor de uitbreiding met Paper Trading zijn nieuwe componenten nodig. De bestaande functionaliteit voor strategieconfiguratie en backtesting blijft behouden.
+
+De voorgestelde architectuur bestaat uit:
+
+**Container Frontend (bestaand)**
+
+De frontend wordt uitgebreid met een Paper Trading-interface. Gebruikers kunnen een strategie starten, pauzeren en stoppen en de resultaten van de virtuele portfolio bekijken.
+
+**Container Backend (bestaand)**
+
+De bestaande backend wordt uitgebreid met API-endpoints en services voor Paper Trading, realtime marktdata en portfolio-informatie.
+
+**Container PostgreSQL (bestaand, uit te breiden)**
+
+De bestaande database wordt uitgebreid met relevante tabellen voor Paper Trading, zoals actieve sessies en geplaatste orders.
+
+**Component Strategy Module (bestaand, uit te breiden waar nodig)**
+
+De bestaande strategiefunctionaliteit wordt hergebruikt. De strategie moet niet alleen historische candles kunnen verwerken, maar ook nieuwe marktdata ontvangen en op basis daarvan signalen genereren.
+
+**Component Backtesting Module (bestaand)**
+
+De bestaande backtestingfunctionaliteit blijft verantwoordelijk voor het uitvoeren van strategieën op historische marktdata.
+
+**Component Market Data Module (nieuw)**
+
+Deze module wordt verantwoordelijk voor het ophalen en verwerken van realtime marktdata via een exchange-API. Voor realtime updates kan gebruik worden gemaakt van WebSockets.
+
+**Component Paper Trading Module (nieuw)**
+
+Deze module ontvangt realtime signalen en verwerkt deze via een interne execution simulator. Er worden geen echte orders naar de exchange verstuurd.
+
+### 9.3 Architectuurdiagram
+
+Het volgende diagram beschrijft de voorgestelde situatie na implementatie van de paper trading module en de daarvoor benodigde market data module. De nieuwe componenten zijn dus onderdelen die nog ontwikkeld moeten worden.
+
+![pt implemented component-diagram](pt-implemented-component-diagram.svg)
+
+### 9.4 Belangrijk architectuurprincipe: gedeelde strategie, gescheiden uitvoering
+
+Een belangrijk uitgangspunt is dat de bestaande strategiefunctionaliteit zoveel mogelijk hergebruikt wordt.
+
+De logica die bepaalt wanneer een strategie een BUY- of SELL-signaal genereert, moet onafhankelijk zijn van de manier waarop een order wordt uitgevoerd.
+
+Daarom wordt onderscheid gemaakt tussen:
+
+- **Strategy Module:** bepaalt op basis van marktdata welke signalen worden gegenereerd.
+- **Backtesting Module:** simuleert de uitvoering van signalen op historische data.
+- **Paper Trading Module:** simuleert de uitvoering van signalen op realtime marktdata.
+
+Hiermee kan dezelfden strategie in beide omgevingen worden gebruikt. Alleen de marktdata en de executionomgeving verschillen.
+
+Dit voorkomt dat dezelfde strategielogica op twee verschillende plaatsen moet worden onderhouden.
+
+### 9.5 Verbetering architectuur
+Tijdens de technische verkenning werd duidelijk dat het niet wenselijk is om de WebSocket-verbinding afhankelijk te maken van een lokale ontwikkelcomputer. Wanneer de verbinding lokaal draait, is de beschikbaarheid van de datastroom afhankelijk van het apparaat en de actieve ontwikkelsessie. Voor een applicatie die continu realtime marktdata moet ontvangen en in de toekomst meerdere gebruikers moet ondersteunen, is het daarom logischer om de verbinding als backendproces op een server te laten draaien. Daarom is de conclusie dat de WebSocket-verbinding bij voorkeur als backendproces op een server moet draaien. 
+
+![pt implemented component diagram revised](pt-implemented-component-diagram-revised.svg)
+
+### 9.6 Technische werking van Paper trading
+
+### 9.6.1 Verwerking van realtime marktdata
+
+De Market Data Module moet realtime marktdata ontvangen via een WebSocket-verbinding met de geselecteerde exchange. Een WebSocket-verbinding maakt het mogelijk om continu updates te ontvangen zonder telkens nieuwe HTTP-verzoeken te hoeven versturen, waardoor de latency laag is.
+
+Voor de eerste implementatie is minimaal de volgende informatie nodig:
+
+- Currency
+- Laatst verhandelde prijs
+- Best bid
+- Best ask
+- Tijdstip van de update
+- Eventueel recente trades
+
+De ontvangen data wordt verwerkt en aangeboden aan de Paper Trading Module.
+
+### 9.6.2 Strategy execution
+
+De bestaande strategie moet continu kunnen worden uitgevoerd wanneer nieuwe marktdata beschikbaar komt.
+
+Het proces ziet er als volgt uit:
+
+1. De Market Data Module ontvangt een nieuwe marktdata-update.
+2. De data wordt verwerkt tot de benodigde prijsinformatie en indicatoren.
+3. De Strategy Engine berekent de relevante indicatoren.
+4. De strategie bepaalt of een BUY- of SELL-signaal wordt gegenereerd.
+5. Het signaal wordt doorgestuurd naar de Paper Trading Module.
+6. De Paper Trading Module bepaalt hoe de order virtueel wordt uitgevoerd.
+7. De portfolio wordt bijgewerkt.
+
+Hierbij moet worden voorkomen dat hetzelfde signaal meerdere keren tot een order leidt. Ook moet worden bepaald op welk moment de strategie een signaal genereert. Als de strategie bijvoorbeeld op candle-close werkt, moet de realtime marktdata worden verwerkt tot candles voordat de strategie wordt uitgevoerd.
+
+### 9.6.3 Execution simulation
+
+Een belangrijk onderdeel van Paper Trading is het simuleren van orderuitvoering.
+
+Het simuleren van een order tegen uitsluitend de laatst bekende prijs is eenvoudig, maar geeft niet altijd een realistisch beeld van de daadwerkelijke uitvoering.
+
+Voor een betere simulatie moeten verschillende factoren worden meegenomen.
+
+**Bid-ask spread**
+
+De bid-ask spread is het verschil tussen de hoogste koopprijs en de laagste verkoopprijs. Bij een market buy wordt de ask-prijs gebruikt en bij een market sell de bid-prijs. Hierdoor wordt het verschil tussen koop- en verkoopprijzen meegenomen.
+
+**Trading fees**
+
+Exchanges rekenen handelskosten. Deze kosten moeten worden verwerkt in de virtuele portfolio. Voor nu worden de kosten gerekend van de gekozen exchange die wordt gebruikt voor het ophalen van de real-time marktdata.
+
+**Slippage**
+
+Slippage ontstaat wanneer een order tegen een andere prijs wordt uitgevoerd dan de verwachte prijs.  Voor een eerste simulatie kan een vaste of percentagegebaseerde slippage worden toegepast. Een uitgebreidere versie kan rekening houden met de beschikbare liquiditeit in het orderboek.
+
+**Order book depth**
+
+Het orderboek geeft inzicht in de beschikbare hoeveelheid cryptocurrency op verschillende prijsniveaus.
+
+Wanneer een order groter is dan de beschikbare hoeveelheid op het beste prijsniveau, kan deze over meerdere prijsniveaus worden uitgevoerd.
+
+**Partial fills**
+
+Een order hoeft niet altijd volledig tegen één prijs uitgevoerd te worden. De simulator moet eventueel gedeeltelijke uitvoeringen kunnen verwerken.
+
+### 9.6.4 Niveaus van execution simulation
+
+| Niveau | Beschrijving                                                   | Complexiteit |
+| ------ | -------------------------------------------------------------- | ------------ |
+| 1      | Laatst bekende marktprijs                                      | Laag         |
+| 2      | Bid/ask, fees en eenvoudige slippage                           | Gemiddeld    |
+| 3      | Orderboekdiepte en slippage op basis van liquiditeit           | Hoog         |
+| 4      | Orderboek, partial fills, latency en volledige order lifecycle | Zeer hoog    |
+
+Voor een eerste volledige implementatie is niveau 2 een realistisch startpunt. Hiermee kunnen de belangrijkste kosten van een market order worden meegenomen zonder dat direct een volledige matching engine hoeft te worden ontwikkeld.
+
+Niveau 3 kan als vervolgstap worden onderzocht wanneer blijkt dat dit noodzakelijk is voor een voldoende realistische simulatie.
+
+### 9.6.5 Portfolio management
+
+De Paper Trading Module moet een virtuele portfolio beheren.
+
+De portfolio bevat onder andere:
+
+- Startkapitaal.
+- Beschikbaar saldo.
+- Open posities.
+- Uitgevoerde transacties.
+- Gerealiseerde winst en verlies.
+- Ongerealiseerde winst en verlies.
+- Totale portfoliowaarde.
+
+Wanneer een BUY-order wordt uitgevoerd, wordt het virtuele saldo verlaagd en ontstaat een positie in BTC. Wanneer een SELL-order wordt uitgevoerd, wordt de positie geheel of gedeeltelijk gesloten en wordt het saldo bijgewerkt. De berekeningen moeten rekening houden met de handelskosten en de gebruikte uitvoeringsprijzen.
+
+---
+
+## 10. Vergelijking van cryptocurrency exchanges
+
+Voor Paper Trading is een exchange nodig die betrouwbare realtime marktdata beschikbaar stelt. Daarnaast kan de keuze voor een exchange relevant zijn voor de toekomstige commerciële mogelijkheden van StratForge. Omdat de uitgevoerde verkenning zich richt op het ontvangen van marktdata en Paper Trading geen echte orders verstuurt, is publieke marktdata voldoende voor deze technische stap. Voor een toekomstige commerciële integratie kunnen aanvullende account- en partnervereisten gelden.
+
+### 10.1 Kraken
 
 Kraken biedt REST- en WebSocket-API's.
 
@@ -487,9 +547,9 @@ De publieke WebSocket-API ondersteunt onder andere:
 
 Een belangrijk voordeel is dat de publieke WebSocket-marktdata zonder authenticatie toegankelijk is (Kraken Developers, 2026). De REST API kan daarnaast worden gebruikt voor historische marktgegevens.
 
-**Beoordeling:** Kraken is een sterke kandidaat wanneer BTC/USD als markt gewenst is.
+**Beoordeling:** Kraken is technisch geschikt voor de realtime marktdata-integratie en sluit aan op het BTC/USD-handelspaar. Het API Partner Program vormt daarnaast een mogelijke commerciële meerwaarde voor een toekomstige handelsintegratie(Kraken, z.d.).
 
-### 11.2 Bitvavo
+### 10.2 Bitvavo
 
 Bitvavo biedt REST- en WebSocket-API's voor marktdata en tradingfunctionaliteit.
 
@@ -509,7 +569,7 @@ Bitvavo hanteert ook een betaalde WebSocket API, waarbij de prijsgevoeligheid ni
 
 **Beoordeling:** Bitvavo is een sterke kandidaat wanneer BTC-EUR de voorkeur heeft.
 
-### 11.3 Coinbase
+### 10.3 Coinbase
 
 Coinbase biedt een WebSocket-feed voor realtime marktdata.
 
@@ -525,7 +585,7 @@ Coinbase heeft limieten op het aantal requests per seconde, per IP, en op het aa
 
 **Beoordeling:** Coinbase is een relevante kandidaat vanwege de beschikbare realtime marktdata en orderboekfunctionaliteit, maar heeft websocket limieten.
 
-### 11.4 Hyperliquid
+### 10.4 Hyperliquid
 
 Hyperliquid biedt API-functionaliteit voor spotmarkten en perpetual futures (Hyperliquid 101 For Non-crypto Audiences | Hyperliquid Docs, z.d.).
 
@@ -537,13 +597,13 @@ Voor Bitcoin geldt:
 - Intern wordt de spotmarkt op HyperCore aangeduid met het tokenpaar `UBTC/USDC`.
 - De perpetualmarkt gebruikt BTC als instrument en USDC als onderpand.
 
-Hyperliquid biedt dus wel Bitcoin-marktdata, maar geen conventioneel BTC/USD fiat-spotpaar zoals Kraken.
+Hyperliquid biedt dus wel Bitcoin-marktdata, maar geen conventioneel BTC/USD fiat-spotpaar.
 
 Voor een Paper Trading-systeem moet bovendien duidelijk worden bepaald of de applicatie een spotstrategie of een perpetualstrategie simuleert. Deze hebben verschillende eigenschappen, bijvoorbeeld door het gebruik van funding payments bij perpetual futures.
 
 **Beoordeling:** Hyperliquid is een interessante kandidaat wanneer BTC/USDC of BTC-perpetuals gewenst zijn, maar minder geschikt wanneer de Proof of Concept specifiek op BTC/USD-spot gericht is.
 
-### 11.5 Vergelijking
+### 10.5 Vergelijking
 
 | Exchange    | BTC-markt                                              | API       | Realtime data             | Relevantie                           |
 | ----------- | ------------------------------------------------------ | --------- | ------------------------- | ------------------------------------ |
@@ -552,124 +612,20 @@ Voor een Paper Trading-systeem moet bovendien duidelijk worden bepaald of de app
 | Coinbase    | BTC-markten, exacte productbeschikbaarheid controleren | REST + WS | Ticker, Level 2           | Geschikt                             |
 | Hyperliquid | BTC/USDC spot en BTC perpetual                         | REST + WS | Marktdata en orderboek    | Geschikt voor crypto-quote/perpetual |
 
-*Deze vergelijking is een eerste technische beoordeling op basis van de beschikbare documentatie.*
+*Deze vergelijking is een beoordeling op basis van de beschikbare documentatie.*
 
-### 11.6 Conclusie exchangekeuze
+### 10.6 Conclusie exchangekeuze
 
-Op basis van de huidige vergelijking zijn Kraken en Bitvavo de meest voor de hand liggende kandidaten voor de Proof of Concept.
+Op basis van de huidige vergelijking zijn Kraken en Bitvavo de meest voor de hand liggende kandidaten voor de technische verkenning.
 
-- Kraken is interessant vanwege het BTC/USD-handelspaar en de publieke WebSocket-marktdata.
-- Bitvavo is interessant vanwege BTC-EUR, de Nederlandse context en de beschikbare realtime API-functionaliteit, maar BTC-EUR wordt momenteel nog niet ondersteund op StratForge, gezien StratForge zich richt op internationale handelaars.
+- Kraken is interessant vanwege het BTC/USD-handelspaar, de publieke WebSocket-marktdata en het API Partner Program, dat voor geschikte platformen een mogelijke commerciële samenwerking biedt.
+- Bitvavo is interessant vanwege BTC-EUR, de Nederlandse context en de beschikbare realtime API-functionaliteit. Het BTC-EUR-handelspaar wordt momenteel echter niet ondersteund binnen de bestaande selectie van StratForge.
 - Coinbase is een alternatief vanwege de realtime ticker- en Level 2-functionaliteit.
 - Hyperliquid is vooral relevant wanneer BTC/USDC of perpetual futures onderdeel worden van de scope.
 
 ---
 
-## 12. Technische werking van Paper Trading
-
-### 12.1 Realtime marktdata
-
-De Market Data Module moet realtime marktdata ontvangen via een WebSocket-verbinding met de geselecteerde exchange. Een WebSocket-verbinding maakt het mogelijk om continu updates te ontvangen zonder telkens nieuwe HTTP-verzoeken te hoeven versturen, waardoor de latency laag is.
-
-Voor de Proof of Concept is minimaal de volgende informatie nodig:
-
-- Currency
-- Laatst verhandelde prijs
-- Best bid
-- Best ask
-- Tijdstip van de update
-- Eventueel recente trades
-
-De ontvangen data wordt verwerkt en aangeboden aan de Paper Trading Module.
-
-### 12.2 Strategy execution
-
-De bestaande Trend Following-strategie moet continu kunnen worden uitgevoerd wanneer nieuwe marktdata beschikbaar komt.
-
-Het proces ziet er als volgt uit:
-
-1. De Market Data Module ontvangt een nieuwe marktdata-update.
-2. De data wordt verwerkt tot de benodigde prijsinformatie en indicatoren.
-3. De Strategy Engine berekent de relevante indicatoren.
-4. De strategie bepaalt of een BUY- of SELL-signaal wordt gegenereerd.
-5. Het signaal wordt doorgestuurd naar de Paper Trading Module.
-6. De Paper Trading Module bepaalt hoe de order virtueel wordt uitgevoerd.
-7. De portfolio wordt bijgewerkt.
-
-Hierbij moet worden voorkomen dat hetzelfde signaal meerdere keren tot een order leidt.
-
-Ook moet worden bepaald op welk moment de Trend Following-strategie een signaal genereert. Als de strategie bijvoorbeeld op candle-close werkt, moet de realtime marktdata worden verwerkt tot candles voordat de strategie wordt uitgevoerd.
-
-### 12.3 Execution simulation
-
-Een belangrijk onderdeel van Paper Trading is het simuleren van orderuitvoering.
-
-Het simuleren van een order tegen uitsluitend de laatst bekende prijs is eenvoudig, maar geeft niet altijd een realistisch beeld van de daadwerkelijke uitvoering.
-
-Voor een betere simulatie moeten verschillende factoren worden meegenomen.
-
-**Bid-ask spread**
-
-De bid-ask spread is het verschil tussen de hoogste koopprijs en de laagste verkoopprijs.
-
-Bij een market buy wordt de ask-prijs gebruikt en bij een market sell de bid-prijs. Hierdoor wordt het verschil tussen koop- en verkoopprijzen meegenomen.
-
-**Trading fees**
-
-Exchanges rekenen handelskosten. Deze kosten moeten worden verwerkt in de virtuele portfolio. Voor nu worden de kosten gerekend van de gekozen exchange die wordt gebruikt voor het ophalen van de real-time marktdata.
-
-**Slippage**
-
-Slippage ontstaat wanneer een order tegen een andere prijs wordt uitgevoerd dan de verwachte prijs.
-
-Voor een eerste simulatie kan een vaste of percentagegebaseerde slippage worden toegepast. Een uitgebreidere versie kan rekening houden met de beschikbare liquiditeit in het orderboek.
-
-**Order book depth**
-
-Het orderboek geeft inzicht in de beschikbare hoeveelheid cryptocurrency op verschillende prijsniveaus.
-
-Wanneer een order groter is dan de beschikbare hoeveelheid op het beste prijsniveau, kan deze over meerdere prijsniveaus worden uitgevoerd.
-
-**Partial fills**
-
-Een order hoeft niet altijd volledig tegen één prijs uitgevoerd te worden. De simulator moet eventueel gedeeltelijke uitvoeringen kunnen verwerken.
-
-### 12.4 Niveaus van execution simulation
-
-| Niveau | Beschrijving                                                   | Complexiteit |
-| ------ | -------------------------------------------------------------- | ------------ |
-| 1      | Laatst bekende marktprijs                                      | Laag         |
-| 2      | Bid/ask, fees en eenvoudige slippage                           | Gemiddeld    |
-| 3      | Orderboekdiepte en slippage op basis van liquiditeit           | Hoog         |
-| 4      | Orderboek, partial fills, latency en volledige order lifecycle | Zeer hoog    |
-
-Voor de eerste Proof of Concept is niveau 2 een realistisch startpunt. Hiermee kunnen de belangrijkste kosten van een market order worden meegenomen zonder dat direct een volledige matching engine hoeft te worden ontwikkeld.
-
-Niveau 3 kan als vervolgstap worden onderzocht wanneer blijkt dat dit noodzakelijk is voor een voldoende realistische simulatie.
-
-### 12.5 Portfolio management
-
-De Paper Trading Module moet een virtuele portfolio beheren.
-
-De portfolio bevat onder andere:
-
-- Startkapitaal.
-- Beschikbaar saldo.
-- Open posities.
-- Uitgevoerde transacties.
-- Gerealiseerde winst en verlies.
-- Ongerealiseerde winst en verlies.
-- Totale portfoliowaarde.
-
-Wanneer een BUY-order wordt uitgevoerd, wordt het virtuele saldo verlaagd en ontstaat een positie in BTC.
-
-Wanneer een SELL-order wordt uitgevoerd, wordt de positie geheel of gedeeltelijk gesloten en wordt het saldo bijgewerkt.
-
-De berekeningen moeten rekening houden met de handelskosten en de gebruikte uitvoeringsprijzen.
-
----
-
-## 13. Database-uitbreiding
+## 11. Database-uitbreiding
 
 De bestaande PostgreSQL-database bevat historische marktdata en gegevens die nodig zijn voor de huidige backtestingfunctionaliteit.
 
@@ -696,55 +652,52 @@ Het is belangrijk dat actieve Paper Trading-sessies na een backend-herstart kunn
 
 ---
 
-## 14. Proof of Concept
+## 12. Technische verkenning van de Kraken WebSocket-integratie
 
-De Proof of Concept richt zich op het aantonen dat een bestaande Trend Following-strategie kan worden uitgevoerd op realtime BTC-marktdata en dat de gegenereerde signalen kunnen worden verwerkt in een virtuele portfolio.
+In dit onderzoek is geen afzonderlijke Proof of Concept gebouwd. In plaats daarvan is de Kraken API onderzocht en is binnen de bestaande StratForge-applicatie gekeken hoe de WebSocket-verbinding tot stand kan worden gebracht en waar deze verbinding architectonisch het beste kan draaien.
 
-### 14.1 Scenario
+Deze aanpak sluit aan bij het doel van het onderzoek: inzicht verkrijgen in de technische haalbaarheid van realtime marktdata binnen de bestaande applicatie, zonder een tweede of losstaande applicatie te ontwikkelen.
 
-1. De gebruiker opent de Paper Trading-pagina.
-2. De gebruiker selecteert Bitcoin.
-3. De gebruiker selecteert een bestaande strategie met één cryptocurrency.
-4. De gebruiker stelt een virtueel startkapitaal in.
-5. De gebruiker start Paper Trading.
-6. De backend maakt verbinding met de exchange WebSocket.
-7. Realtime marktdata wordt ontvangen en verwerkt.
-8. De strategie wordt uitgevoerd en genereert signalen.
-9. BUY- en SELL-signalen worden verwerkt door de execution simulator.
-10. De virtuele portfolio wordt bijgewerkt.
-11. De gebruiker kan de portfolio en transacties bekijken.
-12. De gebruiker kan de sessie pauzeren of stoppen.
+### 12.1 Keuze voor Kraken
 
-### 14.2 Benodigde functionaliteit
+Kraken is geselecteerd als exchange voor de technische verkenning. De exchange biedt REST- en WebSocket-API's waarmee marktdata kan worden opgevraagd en realtime kan worden ontvangen. De publieke WebSocket-marktdata is geschikt om de ontvangst van onder andere ticker-, trade-, OHLC- en orderboekupdates te onderzoeken.
 
-De Proof of Concept moet minimaal beschikken over:
+Naast de technische mogelijkheden speelde ook een commercieel argument mee in de keuze. Kraken biedt een API Partner Program waarmee geschikte platformen hun gebruikers via Kraken-API's toegang kunnen geven tot handelsdiensten. Volgens Kraken kunnen goedgekeurde API-partners een doorlopende commissie verdienen op basis van de waarde die hun platform toevoegt en de activiteit die via de integratie wordt gegenereerd. Kraken vermeldt op de officiële partnerpagina een mogelijke commissie tot 50% lifetime commission (Kraken, z.d.).
 
-- Een werkende realtime WebSocket-verbinding.
-- Verwerking van BTC-marktdata.
-- Uitvoering van de strategie.
-- Genereren en verwerken van BUY- en SELL-signalen.
-- Simulatie van market orders.
-- Verwerking van trading fees.
-- Beheer van virtueel saldo en BTC-posities.
-- Opslag van orders en transacties.
-- Weergave van de virtuele portfolio.
+Dit is een potentiële commerciële kans voor StratForge, maar geen gegarandeerde opbrengst. Deelname vereist een aanvraag en beoordeling door Kraken. De uiteindelijke voorwaarden en commissie zijn afhankelijk van de partnerstatus, de integratie, het product en de gemaakte commerciële afspraken. Bovendien verstuurt Paper Trading zelf geen echte orders. Een commissie via het API Partner Program zou daarom pas relevant worden wanneer StratForge in een toekomstige fase een goedgekeurde handelsintegratie aanbiedt en gebruikers daadwerkelijk via die integratie handelen.
 
-### 14.3 Succescriteria
+### 12.2 Onderzoek naar het opzetten van de WebSocket-verbinding
 
-De Proof of Concept is succesvol wanneer:
+De officiële Kraken-documentatie is gebruikt om te onderzoeken hoe de WebSocket-verbinding kan worden opgezet. Daarbij is gekeken naar de verbinding met de WebSocket-server, het abonneren op relevante marktdata en het ontvangen van updates.
 
-1. Realtime BTC-marktdata zonder handmatige tussenkomst wordt ontvangen.
-2. De bestaande strategie (o.b.v. één currency) correct op de nieuwe data kan worden uitgevoerd.
-3. Signalen correct worden omgezet naar virtuele orders.
-4. Orders de virtuele balans en positie op de juiste manier aanpassen.
-5. Trading fees worden meegenomen in de berekeningen.
-6. De portfolioresultaten correct worden opgeslagen en weergegeven.
-7. Tijdelijke verbindingsproblemen niet leiden tot dubbele orders of inconsistente portfolioresultaten.
-8. Er geen echte orders naar de exchange worden verstuurd.
+Voor de beoogde Paper Trading-functionaliteit is het belangrijk dat de verbinding niet alleen eenmalig tot stand komt, maar gedurende een sessie beschikbaar blijft. De backend moet daarom verantwoordelijk zijn voor het beheren van de verbinding en het verwerken van de ontvangen berichten. Ook moet in een volledige implementatie rekening worden gehouden met verbindingsverlies, opnieuw verbinden, foutafhandeling en het voorkomen van dubbele verwerking.
 
----
+De technische verkenning en het werken met de Kraken WebSocket API zijn uitgevoerd binnen de bestaande StratForge-applicatie. Er is dus geen aparte applicatie of losstaand prototype gemaakt. Hierdoor konden de bevindingen direct worden beoordeeld in de context van de huidige React-frontend, Python-backend en PostgreSQL-database.
 
-## 15. Risico's en aandachtspunten
+### 12.3 Architectuurkeuze: WebSocket-verbinding op een server
+
+Een belangrijke uitkomst van de verkenning is dat de WebSocket-verbinding bij voorkeur op een server moet draaien en niet afhankelijk moet zijn van een lokale laptop of ontwikkelomgeving.
+
+Wanneer de verbinding lokaal wordt gestart, is de ontvangst van realtime marktdata afhankelijk van het feit dat de computer aanstaat, verbonden blijft met internet en het proces actief blijft. Dit is ongeschikt voor een applicatie die continu beschikbaar moet zijn. Het maakt de oplossing bovendien minder geschikt voor meerdere gebruikers en toekomstige schaalvergroting.
+
+Door de verbinding als onderdeel van de backend op een server uit te voeren, kan de dataverzameling onafhankelijk van de computer van de gebruiker blijven draaien. De frontend hoeft dan niet zelf rechtstreeks met Kraken verbonden te zijn. De backend kan de marktdata centraal ontvangen, verwerken en beschikbaar stellen aan actieve Paper Trading-sessies.
+
+Deze keuze betekent niet automatisch dat één WebSocket-verbinding alle toekomstige schaalbaarheidsvraagstukken oplost. Bij groei moet onder andere worden onderzocht of één gedeelde marktdata-verbinding meerdere gebruikers kan bedienen, hoe subscriptions worden beheerd en hoe de backend horizontaal kan schalen.
+
+### 12.4 Reikwijdte en beperkingen van de technische verkenning
+
+De uitgevoerde technische verkenning richtte zich op de Kraken API, het opzetten van een WebSocket-verbinding en de keuze om deze verbinding server-side te laten draaien.
+
+De volgende onderdelen zijn in dit onderzoek als benodigde onderdelen van een volledige Paper Trading-implementatie geïdentificeerd, maar mogen niet worden beschouwd als bewezen resultaten van de WebSocket-verkenning:
+- Het continu uitvoeren van bestaande strategieën op realtime marktdata.
+- Het genereren en verwerken van BUY- en SELL-signalen gedurende een volledige sessie.
+- Het simuleren van market orders met bid/ask, trading fees en slippage.
+- Het beheren en persistent opslaan van virtuele posities en portfolio's.
+- Het herstellen van sessies na een backend-herstart.
+- Het volledig afhandelen van verbindingsproblemen en dubbele marktdata- of signaalverwerking.
+Deze onderdelen vormen de vervolgstappen voor de verdere ontwikkeling en validatie van Paper Trading binnen StratForge.
+
+## 13. Risico's en aandachtspunten
 
 | Risico                          | Gevolg                                                           | Mogelijke oplossing                                                 |
 | ------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------- |
@@ -761,28 +714,43 @@ Een belangrijk aandachtspunt is dat Paper Trading geen exacte voorspelling geeft
 
 ---
 
-## 16. Evaluatie van de haalbaarheid
+## 14. Evaluatie van de haalbaarheid
 
 De haalbaarheid van Paper Trading wordt beoordeeld op basis van vier onderdelen.
 
-| Onderdeel            | Onderzoeksvraag                                                                                     | Bewijs                                   |
-| -------------------- | --------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Exchange-integratie  | Kan betrouwbare realtime BTC-marktdata worden ontvangen?                                            | API-documentatie en technisch experiment |
-| Strategie-integratie | Kan de bestaande strategie op realtime data worden uitgevoerd?                                      | Technische implementatie en tests        |
-| Execution simulation | Kunnen orders en portfolioveranderingen voldoende realistisch worden gesimuleerd?                   | Expert Interview en PoC                  |
-| Architectuur         | Kan de uitbreiding worden geïntegreerd zonder de bestaande backtestingfunctionaliteit te verstoren? | Architectuurontwerp en integratietests   |
+| Onderdeel                     | Beoordeling                                                                       | Onderbouwing                                                                                                                                                                                                                                   |
+| ----------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exchange-integratie           | Technisch haalbaar                                                                | Kraken biedt REST- en WebSocket-API's voor realtime marktdata. De WebSocket-verbinding is binnen de context van de bestaande applicatie onderzocht.                                                                                            |
+| WebSocket-uitvoeringsomgeving | Server-side aanbevolen                                                            | De verkenning heeft duidelijk gemaakt dat een lokale verbinding afhankelijk is van de beschikbaarheid van de ontwikkelcomputer. Een serverproces past beter bij continue beschikbaarheid en toekomstige ondersteuning van meerdere gebruikers. |
+| Strategie-integratie          | Nog verder te realiseren en testen                                                | De bestaande strategiefunctionaliteit kan als uitgangspunt worden hergebruikt. De volledige verwerking van realtime updates en strategie-uitvoering moet nog integraal worden gevalideerd.                                                     |
+| Execution simulation          | Ontwerp is onderbouwd, implementatie vereist verdere validatie                    | Het expertinterview benoemt bid/ask, fees, slippage, orderboekdiepte en partial fills als relevante factoren. De volledige simulatie is niet aangetoond met de WebSocket-verkenning.                                                           |
+| Portfolio management          | Vereist verdere implementatie en tests                                            | Persistent opslaan en herstellen van saldi, posities, orders en transacties is noodzakelijk voor een betrouwbare Paper Trading-omgeving.                                                                                                       |
+| Commerciële mogelijkheden     | Potentieel aanwezig, afhankelijk van goedkeuring en toekomstige handelsintegratie | Kraken biedt een API Partner Program met mogelijke lifetime commissions. Deelname en voorwaarden zijn niet gegarandeerd en vereisen goedkeuring door Kraken.                                                                                   |
+| Architectuur                  | Server-side dataverwerking is de meest passende richting                          | De bestaande React-frontend, FastAPI-backend en PostgreSQL-database kunnen worden uitgebreid. De WebSocket-verbinding hoort bij voorkeur in de backendomgeving op een server.                                                                  |
 
-De bevindingen uit het Expert Interview, de documentanalyse en het proof of concept worden gecombineerd om te bepalen of de oplossing geschikt is.
-
----
-
-## 17. Conclusie
-
-
+De technische verkenning geeft onderbouwing voor de keuze om Kraken te gebruiken en de WebSocket-verbinding server-side te laten draaien. De volledige haalbaarheid van Paper Trading hangt daarnaast af van de verdere realisatie en het testen van strategie-uitvoering, order simulatie, portfolio-opslag, foutafhandeling en schaalbaarheid.
 
 ---
 
-## 18. Bronnen
+## 15. Conclusie
+
+Dit onderzoek had als doel te bepalen hoe Paper Trading binnen StratForge kan worden geïntegreerd, zodat gebruikers hun bestaande tradingstrategieën kunnen testen op actuele cryptocurrency-marktdata zonder daadwerkelijk financiële transacties uit te voeren.
+
+Uit de analyse van de bestaande applicatie blijkt dat StratForge al beschikt over een React-frontend, een FastAPI-backend, een PostgreSQL-database en functionaliteit voor het configureren en backtesten van strategieën op historische marktdata. Deze bestaande functionaliteit vormt een goede basis voor Paper Trading. De belangrijkste uitbreiding is het toevoegen van een voorziening voor realtime marktdata en een afzonderlijke component voor het simuleren van orderuitvoering en het beheren van een virtuele portfolio.
+
+Op basis van de vergelijking van verschillende cryptocurrency exchanges is Kraken geselecteerd voor de technische verkenning. Kraken biedt publieke WebSocket-functionaliteit waarmee onder andere ticker-, trade-, OHLC- en orderboekgegevens realtime kunnen worden ontvangen. Daarnaast sluit het BTC/USD-handelspaar aan op de huidige onderzoeksafbakening. Ook het Kraken API Partner Program speelde mee in de keuze, vanwege de mogelijke commerciële kansen voor een toekomstige handelsintegratie. Deelname aan dit programma en eventuele commissies zijn echter afhankelijk van goedkeuring door Kraken en vormen geen gegarandeerde inkomstenbron.
+
+De technische verkenning van de Kraken API is uitgevoerd binnen de bestaande StratForge-applicatie. Hierbij is onderzocht hoe een WebSocket-verbinding tot stand kan worden gebracht en waar deze binnen de architectuur het beste kan draaien. Een belangrijke uitkomst is dat de verbinding bij voorkeur als backendproces op een server moet draaien. Hierdoor is de ontvangst van realtime marktdata niet afhankelijk van de computer van een gebruiker en ontstaat een betere basis voor continue verwerking en ondersteuning van meerdere gebruikers.
+
+Voor de daadwerkelijke integratie van Paper Trading wordt geadviseerd de bestaande strategielogica zoveel mogelijk te hergebruiken. De strategie moet op basis van binnenkomende marktdata BUY- en SELL-signalen kunnen genereren. Een afzonderlijke Paper Trading-component verwerkt deze signalen vervolgens door virtuele orders uit te voeren, rekening houdend met factoren zoals de bid-ask spread, trading fees en slippage. De virtuele portfolio moet daarbij worden bijgewerkt en persistent worden opgeslagen, zodat onder andere saldi, posities en transacties behouden blijven.
+
+**De hoofdvraag kan daarmee op architectuurniveau worden beantwoord:** Paper Trading kan binnen StratForge worden geïntegreerd door realtime marktdata via de Kraken WebSocket in de backend te ontvangen, de bestaande strategiefunctionaliteit te hergebruiken voor het genereren van handelssignalen en een afzonderlijke Paper Trading-component verantwoordelijk te maken voor het simuleren van orders en het beheren van een virtuele portfolio. Op deze manier kunnen gebruikers hun strategieën testen onder actuele marktomstandigheden, zonder daadwerkelijk financieel risico te lopen.
+
+De technische verkenning ondersteunt de keuze voor Kraken en de voorgestelde server-side architectuur. De volledige Paper Trading-keten is echter nog niet integraal gerealiseerd of gevalideerd. Voor een werkende implementatie moeten onder andere de continue strategie-uitvoering, de simulatie van orderuitvoering, het persistent opslaan en herstellen van portfolio's en de afhandeling van verbindingsproblemen verder worden ontwikkeld en getest.
+
+Paper Trading vormt daarmee niet alleen een waardevolle uitbreiding voor gebruikers, maar ook een logische technische tussenstap naar eventueel automatisch handelen met echt geld. De functionaliteit en betrouwbaarheid van de belangrijkste onderdelen van een handelssysteem kunnen hiermee worden onderzocht voordat echte transacties worden geïntroduceerd.
+
+## 16. Bronnen
 
 ### CMD Methods
 
@@ -796,6 +764,7 @@ De bevindingen uit het Expert Interview, de documentanalyse en het proof of conc
 
 **Kraken**
 - Kraken Developers. (2026, 13 november). Spot WebSocket Introduction. https://docs.kraken.com/exchange/guides/websockets/introduction
+- Kraken. (z.d.). Kraken Broker Program. https://www.kraken.com/institutions/api-partner
 
 **Bitvavo**
 - Introduction | BitVavo API Docs. (z.d.). https://docs.bitvavo.com/docs/ws-market-data-pro-api/introduction/
@@ -805,7 +774,3 @@ De bevindingen uit het Expert Interview, de documentanalyse en het proof of conc
 
 **Hyperliquid**
 - Hyperliquid 101 for non-crypto audiences | Hyperliquid Docs. (z.d.). Hyperliquid Docs. https://hyperliquid.gitbook.io/hyperliquid-docs/about-hyperliquid/hyperliquid-101-for-non-crypto-audiences 
-
-### Aanvullende toelichting
-
-De exchangevergelijking is een eerste verkenning van de officiële documentatie. De beschikbaarheid van handelsproducten, geografische beperkingen, API-limieten en eventuele kosten moeten bij de definitieve selectie opnieuw worden gecontroleerd.

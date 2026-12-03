@@ -1,3 +1,4 @@
+
 @startuml container diagram StratForge
 !include <C4/C4_Container>
 
@@ -7,17 +8,24 @@ title StratForge - Container Diagram
 
 Person(user, "Gebruiker", "Configureert, previewt en backtest tradingstrategieën en bekijkt resultaten.")
 
+System_Ext(api, "API Exchange", "Levert marktgegevens via REST- en WebSocket-API's.")
+
 System_Boundary(stratforge, "Software System: StratForge") {
+
     Container(frontend, "Frontend", "React 19, JavaScript, Vite", "Biedt het gebruikersinterface voor strategiebeheer, previews, backtests, wiki en instellingen.")
 
     Container(backend, "Backend", "Python, FastAPI, Pydantic", "Biedt de applicatielogica via REST API's. Bestaat uit de Strategy, Backtesting, Data Collector en voorgestelde Paper Trading modules.")
 
+    Container(worker, "Market Data Worker", "Python, WebSocket Client", "Draait onafhankelijk van de backend en verzamelt continu live marktdata via de API WebSocket-verbinding. Verwerkt marktdata en slaat deze op in de database.")
+
+    ContainerDb_Ext(db, "PostgreSQL Database", "PostgreSQL", "Slaat historische marktdata, strategieën, instellingen, backtests en trades op.")
 }
 
-ContainerDb_Ext(db, "PostgreSQL Database", "PostgreSQL", "Slaat historische candledata, strategieën, instellingen, backtests en trades op.")
-
 Rel(user, frontend, "Gebruikt", "Browser / HTTP")
-Rel(frontend, backend, "Roep functies aan", "JSON / REST API")
-Rel(backend, db, "Leest en schrijft data", "SQL")
+Rel(frontend, backend, "Roept API-functies aan", "JSON / REST API")
+
+Rel(backend, db, "Leest en schrijft data", "SQL / SQLAlchemy")
+Rel(worker, api, "Ontvangt live marktgegevens", "WebSocket")
+Rel(worker, db, "Verwerkt en schrijft marktdata", "SQL / SQLAlchemy")
 
 @enduml
