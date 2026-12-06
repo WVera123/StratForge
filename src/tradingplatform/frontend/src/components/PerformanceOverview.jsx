@@ -1,53 +1,178 @@
-import React from "react";
 
-const definitions = [
-  ["total_return_percentage", "Total return", "percent"],
-  ["win_rate", "Win rate", "percent"],
-  ["max_drawdown_percentage", "Max drawdown", "percent"],
-  ["number_of_trades", "Closed trades", "number"],
-  ["profit_factor", "Profit factor", "ratio"],
-  ["sharpe_ratio", "Sharpe ratio", "ratio"],
-];
+import React, { useMemo, useState } from "react";
+import BacktestMetrics from "./BacktestMetrics";
+import EquityCurve from "./charts/EquityCurve";
 
-function format(value, type, currency = "USD") {
-  if (value === null || value === undefined || value === "") return "—";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return String(value);
-  if (type === "percent") return `${n.toFixed(2)}%`;
-  if (type === "ratio") return n.toFixed(2);
-  if (type === "number") return new Intl.NumberFormat().format(n);
-  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(n);
-}
+export default function PerformanceOverview({ performance = {}, initialCapital }) {
+  const [activeTab, setActiveTab] = useState("overview");
 
-/**
- * Displays only supplied session metrics. No backtest-only values (such as
- * buy-and-hold return or exit-reason breakdowns) are fabricated here.
- */
-export default function PerformanceOverview({ performance = {} }) {
-  const metrics = performance.metrics ?? performance;
-  const currency = performance.currency ?? "USD";
-  const available = definitions.filter(([key]) => metrics[key] !== undefined && metrics[key] !== null);
+  const metrics =
+    performance?.metrics ??
+    performance?.performance?.metrics ??
+    performance?.performance ??
+    performance ??
+    {};
+
+  const equityCurve = useMemo(
+    () =>
+      performance?.equity_curve ??
+      performance?.equityCurve ??
+      performance?.data?.equity_curve ??
+      [],
+    [performance]
+  );
+
+  const benchmark = performance?.benchmark ?? {};
+
+  const currency = metrics.currency ?? performance.currency ?? "USD";
+
+  const netProfit =
+    metrics.total_return_abs ??
+    metrics.total_net_profit ??
+    null;
+
+  const cards = [
+    {
+      key: "net",
+      label: "Total net profit",
+      value:
+        netProfit == null
+          ? "—"
+          : new Intl.NumberFormat(undefined, {
+            style: "currency",
+            currency,
+            maximumFractionDigits: 2,
+          }).format(Number(netProfit)),
+      positive: Number(netProfit) > 0,
+      negative: Number(netProfit) < 0,
+    },
+    {
+      key: "drawdown",
+      label: "Max drawdown",
+      value:
+        metrics.max_drawdown_percentage == null
+          ? "—"
+          : `${Number(metrics.max_drawdown_percentage).toFixed(2)}%`,
+    },
+    {
+      key: "factor",
+      label: "Profit factor",
+      value:
+        metrics.profit_factor == null
+          ? "—"
+          : Number(metrics.profit_factor).toFixed(2),
+    },
+    {
+      key: "sharpe",
+      label: "Sharpe ratio",
+      value:
+        metrics.sharpe_ratio == null
+          ? "—"
+          : Number(metrics.sharpe_ratio).toFixed(2),
+    },
+  ];
 
   return (
-    <section className="paper-section">
+    <section className="paper-section paper-performance">
       <div className="paper-section__heading">
-        <div><h2>Performance</h2><p>Performance statistics calculated for this paper-trading session.</p></div>
-        {performance.updated_at && <span className="sf-updated">Updated {new Date(performance.updated_at).toLocaleTimeString()}</span>}
+        <div>
+          <h2>Performance</h2>
+          <p>
+            Session performance from creation through stop time
+            or the latest available market data.
+          </p>
+        </div>
+
+        {performance.updated_at && (
+          <span className="sf-updated">
+            Updated{" "}
+            {new Date(performance.updated_at).toLocaleTimeString()}
+          </span>
+        )}
       </div>
-      {available.length ? (
-        <div className={`sf-metric-grid ${available.length >= 6 ? "sf-metric-grid--six" : "sf-metric-grid--four"}`}>
-          {available.map(([key, label, type]) => (
-            <article className="sf-metric-card" key={key}>
-              <span className="sf-metric-card__label">{label}</span>
-              <strong>{format(metrics[key], type, currency)}</strong>
-            </article>
-          ))}
-        </div>
+
+      <div
+        className="sf-tabs paper-performance__tabs"
+        role="tablist"
+        aria-label="Performance views"
+      >
+        <button
+          type="button"
+          className={activeTab === "overview" ? "is-active" : ""}
+          onClick={() => setActiveTab("overview")}
+          role="tab"
+          aria-selected={activeTab === "overview"}
+        >
+          Overview
+        </button>
+
+        <button
+          type="button"
+          className={activeTab === "metrics" ? "is-active" : ""}
+          onClick={() => setActiveTab("metrics")}
+          role="tab"
+          aria-selected={activeTab === "metrics"}
+        >
+          Metrics
+        </button>
+      </div>
+
+      {activeTab === "overview" ? (
+        <>
+          <div className="sf-metric-grid sf-metric-grid--four">
+            {cards.map((card) => (
+              <article
+                className="sf-metric-card"
+                key={card.key}
+              >
+                <span className="sf-metric-card__label">
+                  {card.label}
+                </span>
+
+                <strong
+                  className={"sf--value"}
+                >
+                  {card.value}
+                </strong>
+              </article>
+            ))}
+          </div>
+
+          {equityCurve.length > 0 ? (
+            <EquityCurve
+              data={equityCurve}
+              benchmarkData={benchmark.data ?? []}
+              initialCapital={Number(
+                initialCapital ??
+                metrics.initial_capital ??
+                performance.initial_capital ??
+                equityCurve[0]?.equity ??
+                10000
+              )}
+              showBenchmark
+              lineColor="#5d5fef"
+            />
+          ) : (
+            <div className="sf-empty sf-empty--compact">
+              <strong>
+                Equity curve is not available yet
+              </strong>
+              <span>
+                Historical equity appears once market candles
+                are available for this session.
+              </span>
+            </div>
+          )}
+        </>
       ) : (
-        <div className="sf-empty sf-empty--compact">
-          <strong>Performance metrics will appear here</strong>
-          <span>Metrics become available when the session has generated performance data.</span>
-        </div>
+        <BacktestMetrics
+          metrics={metrics}
+          trades={performance.trades ?? []}
+          bnhReturnPct={benchmark.returnPct}
+          bnhReturnAbs={benchmark.returnAbs}
+          showBenchmark
+          isPaperTrading
+        />
       )}
     </section>
   );

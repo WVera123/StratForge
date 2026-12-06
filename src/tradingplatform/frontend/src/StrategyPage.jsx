@@ -19,6 +19,7 @@ import "./css/strategy-workspace.css";
 // Integrated Backtest Components
 import EquityCurve from "./components/charts/EquityCurve";
 import BacktestMetrics from "./components/BacktestMetrics";
+import SlippageSensitivity from "./components/SlippageSensitivity";
 import TradeLogTable from "./components/TradeLogTable";
 
 export function StrategyChart({ result, currencies, startDate, endDate }) {
@@ -1906,6 +1907,15 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       bnhReturnAbs={bnhReturnAbs}
                     />
 
+                    <SlippageSensitivity
+                      BASE_URL={BASE_URL}
+                      strategyId={selectedStrategyId}
+                      startDate={computedDates?.trainStart}
+                      endDate={computedDates?.testEnd}
+                      positionSizing={positionSizing}
+                      positionAllocation={Number(positionAllocation) / 100}
+                      initialCapital={Number(settings.initialCapital ?? 10000)}
+                    />
                   </div>
                 )}
                 {activeView === "metrics" && !combinedResult && (

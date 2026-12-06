@@ -93,3 +93,81 @@ class MarketDataRepository:
                 "close": candle["close"], "volume": candle["volume"],
             })
         return instrument_id
+
+    # ------------------------------------------------------------- quotes
+    def get_instrument_id(self, symbol: str) -> int | None:
+        # Kraken symbol such as "BTC/USD" -> instruments.id
+        base, _, quote = symbol.partition("/")
+        query = text("""
+            SELECT id FROM instruments WHERE symbol = :symbol OR
+                (base_asset = :base_asset AND quote_asset = :quote_asset) LIMIT 1
+        """)
+        with engine.connect() as connection:
+            row = connection.execute(query, {
+                "symbol": symbol, "base_asset": base, "quote_asset": quote,
+            }).fetchone()
+        return int(row.id) if row else None
+
+    def upsert_quotes(self, quotes: list[dict]) -> None:
+        # Latest best bid/ask per instrument (one row per instrument).
+        if not quotes:
+            return
+        query = text("""
+            INSERT INTO market_quotes (instrument_id, bid, ask, bid_qty, ask_qty, last, quoted_at, updated_at)
+            VALUES (:instrument_id, :bid, :ask, :bid_qty, :ask_qty, :last, :quoted_at, NOW())
+            ON CONFLICT (instrument_id) DO UPDATE SET
+                bid = EXCLUDED.bid, ask = EXCLUDED.ask,
+                bid_qty = EXCLUDED.bid_qty, ask_qty = EXCLUDED.ask_qty,
+                last = EXCLUDED.last, quoted_at = EXCLUDED.quoted_at,
+                updated_at = NOW()
+        """)
+        with engine.begin() as connection:
+            connection.execute(query, [
+                {
+                    "instrument_id": q["instrument_id"], "bid": q.get("bid"), "ask": q.get("ask"),
+                    "bid_qty": q.get("bid_qty"), "ask_qty": q.get("ask_qty"),
+                    "last": q.get("last"), "quoted_at": q["timestamp"],
+                }
+                for q in quotes
+            ])
+
+    def upsert_spread_stats(self, stats: list[dict]) -> None:
+        # One row per instrument per minute. The worker keeps the running
+        # totals for the minute, so a newer value replaces the older one.
+        if not stats:
+            return
+        query = text("""
+            INSERT INTO market_spread_stats (instrument_id, bucket_start, avg_spread_bps, max_spread_bps, samples)
+            VALUES (:instrument_id, :bucket_start, :avg_spread_bps, :max_spread_bps, :samples)
+            ON CONFLICT (instrument_id, bucket_start) DO UPDATE SET
+                avg_spread_bps = EXCLUDED.avg_spread_bps,
+                max_spread_bps = EXCLUDED.max_spread_bps,
+                samples = EXCLUDED.samples
+        """)
+        with engine.begin() as connection:
+            connection.execute(query, stats)
+
+    def get_spread_estimate(self, instrument_id: int, days: int = 30) -> dict | None:
+        # Median of the per-minute average spreads over the last `days` days.
+        query = text("""
+            SELECT
+                percentile_cont(0.5) WITHIN GROUP (ORDER BY avg_spread_bps) AS spread_bps,
+                COUNT(*) AS minutes
+            FROM market_spread_stats
+            WHERE instrument_id = :instrument_id
+              AND bucket_start >= NOW() - make_interval(days => :days)
+        """)
+        with engine.connect() as connection:
+            row = connection.execute(query, {"instrument_id": instrument_id, "days": int(days)}).fetchone()
+        if not row or row.spread_bps is None:
+            return None
+        return {"spread_bps": float(row.spread_bps), "minutes": int(row.minutes)}
+
+    def get_latest_quote(self, instrument_id: int) -> dict | None:
+        query = text("""
+            SELECT instrument_id, bid, ask, bid_qty, ask_qty, last, quoted_at AS timestamp
+            FROM market_quotes WHERE instrument_id = :instrument_id
+        """)
+        with engine.connect() as connection:
+            row = connection.execute(query, {"instrument_id": instrument_id}).fetchone()
+        return dict(row._mapping) if row else None

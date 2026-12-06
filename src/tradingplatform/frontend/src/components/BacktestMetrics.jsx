@@ -1,11 +1,28 @@
-import React from 'react';
-import { calculateBacktestMetrics } from './../helpers/MetricsHelper';
 
-function BacktestMetrics({ metrics, trades = [], bnhReturnPct = 0, bnhReturnAbs = 0 }) {
+import React from "react";
+import { calculateBacktestMetrics } from "../helpers/MetricsHelper";
+
+function BacktestMetrics({
+    metrics,
+    trades = [],
+    bnhReturnPct = null,
+    bnhReturnAbs = null,
+    showBenchmark = true,
+    isPaperTrading = false,
+}) {
     if (!metrics) return null;
 
-    // Delegate all calculation and array structuring to the helper file
-    const calculatedData = calculateBacktestMetrics(metrics, trades, bnhReturnPct, bnhReturnAbs);
+    const calculatedData = calculateBacktestMetrics(
+        metrics,
+        trades,
+        bnhReturnPct,
+        bnhReturnAbs,
+        {
+            showBenchmark,
+            isPaperTrading,
+        }
+    );
+
     if (!calculatedData) return null;
 
     const { metricItems, exitReasons } = calculatedData;
@@ -21,17 +38,7 @@ function BacktestMetrics({ metrics, trades = [], bnhReturnPct = 0, bnhReturnAbs 
                     {metricItems.map((metric) => (
                         <div key={metric.label} className="metric-row">
                             <span>{metric.label}</span>
-                            <strong className={
-                                metric.value.includes('-') &&
-                                    metric.label !== "Max Drawdown" &&
-                                    metric.label !== "Fee & Slippage Drag"
-                                    ? "text-negative"
-                                    : metric.value.includes('+')
-                                        ? "text-positive"
-                                        : ""
-                            }>
-                                {metric.value}
-                            </strong>
+                            <strong>{metric.value}</strong>
                         </div>
                     ))}
                 </div>
@@ -53,6 +60,6 @@ function BacktestMetrics({ metrics, trades = [], bnhReturnPct = 0, bnhReturnAbs 
             </div>
         </div>
     );
-};
+}
 
 export default BacktestMetrics;

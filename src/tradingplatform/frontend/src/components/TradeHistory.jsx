@@ -207,15 +207,7 @@ export default function TradeHistory({
                   <td>{money(fees, currency)}</td>
 
                   <td
-                    className={
-                      Number.isFinite(pnl)
-                        ? pnl > 0
-                          ? "sf-value--positive"
-                          : pnl < 0
-                            ? "sf-value--negative"
-                            : ""
-                        : ""
-                    }
+                    className={"sf--value"}
                   >
                     {money(pnlValue, currency)}
                   </td>

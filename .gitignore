@@ -11,3 +11,6 @@ wheels/
 .env
 src/tradingplatform/backend/.env
 src/tradingplatform/prototype1/charts-backend/.env
+/handoff
+CLAUDE.md
+*.csv

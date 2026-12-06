@@ -5,6 +5,7 @@ function PairsTradingChart({ result, currencies }) {
   const normalizedChartRef = useRef(null);
   const zscoreChartRef = useRef(null);
   const correlationChartRef = useRef(null);
+  const cointegrationChartRef = useRef(null);
 
   const signalMarkersRef = useRef(null);
 
@@ -24,7 +25,9 @@ function PairsTradingChart({ result, currencies }) {
   const useCorrelation = result.parameters?.use_correlation === true;
   const useCointegration = result.parameters?.use_cointegration === true;
 
-  const pvalue = result.metrics?.cointegration_pvalue;
+  const pvalue = result.metrics?.latest_cointegration_pvalue ?? result.metrics?.cointegration_pvalue;
+  const cointegratedPct = result.metrics?.cointegrated_percentage;
+  const hasPvalueSeries = useCointegration && result.data?.some((item) => item.cointegration_pvalue != null);
   const cointegrationThreshold = result.parameters?.cointegration_pvalue_threshold ?? 0.05;
   const isCointegrated = pvalue !== null && pvalue !== undefined && !isNaN(pvalue) && pvalue <= cointegrationThreshold;
 
@@ -143,9 +146,38 @@ function PairsTradingChart({ result, currencies }) {
       correlationChart.timeScale().fitContent();
     }
 
+    // 4. Rolling cointegration p-value (what the filter used per candle)
+    let cointegrationChart = null;
+    if (hasPvalueSeries && cointegrationChartRef.current) {
+      cointegrationChart = createChart(cointegrationChartRef.current, {
+        ...commonOptions,
+        width: cointegrationChartRef.current.clientWidth,
+        height: 220
+      });
+
+      const pvalueSeries = cointegrationChart.addSeries(LineSeries, {
+        color: "#4b5563", lineWidth: 2, title: "Cointegration p-value",
+        priceFormat: { type: "price", precision: 3, minMove: 0.001 }
+      });
+
+      pvalueSeries.setData(
+        result.data
+          .filter((item) => item.cointegration_pvalue !== null && item.cointegration_pvalue !== undefined)
+          .map((item) => ({ time: Math.floor(new Date(item.timestamp).getTime() / 1000), value: Number(item.cointegration_pvalue) }))
+      );
+
+      pvalueSeries.createPriceLine({
+        price: Number(cointegrationThreshold), color: "#dc2626", lineWidth: 1, lineStyle: 2,
+        axisLabelVisible: true, title: "Max p-value"
+      });
+
+      cointegrationChart.timeScale().fitContent();
+    }
+
     const charts = [normalizedChart];
     if (zscoreChart) charts.push(zscoreChart);
     if (correlationChart) charts.push(correlationChart);
+    if (cointegrationChart) charts.push(cointegrationChart);
 
     let isSyncing = false;
     const subscriptions = [];
@@ -169,6 +201,7 @@ function PairsTradingChart({ result, currencies }) {
     const chartContainers = [{ chart: normalizedChart, ref: normalizedChartRef.current }];
     if (zscoreChart) chartContainers.push({ chart: zscoreChart, ref: zscoreChartRef.current });
     if (correlationChart) chartContainers.push({ chart: correlationChart, ref: correlationChartRef.current });
+    if (cointegrationChart) chartContainers.push({ chart: cointegrationChart, ref: cointegrationChartRef.current });
 
     chartContainers.forEach(({ chart, ref }) => {
       if (!ref) return;
@@ -187,9 +220,10 @@ function PairsTradingChart({ result, currencies }) {
       normalizedChart.remove();
       if (zscoreChart) zscoreChart.remove();
       if (correlationChart) correlationChart.remove();
+      if (cointegrationChart) cointegrationChart.remove();
       signalMarkersRef.current = null;
     };
-  }, [result, useZscore, useCorrelation, symbolA, symbolB]);
+  }, [result, useZscore, useCorrelation, hasPvalueSeries, cointegrationThreshold, symbolA, symbolB]);
 
   // Signal markers
   useEffect(() => {
@@ -231,7 +265,8 @@ function PairsTradingChart({ result, currencies }) {
         <h3>Pairs Trading: {symbolA} / {symbolB}</h3>
         {useCointegration && (
           <div className={`cointegration-badge ${isCointegrated ? "badge-healthy" : "badge-risk"}`}>
-            {isCointegrated ? `Cointegrated (p ≤ ${cointegrationThreshold})` : "Non-Cointegrated (High Drift Risk)"}
+            {isCointegrated ? `Cointegrated now (p ≤ ${cointegrationThreshold})` : "Not cointegrated now (high drift risk)"}
+            {cointegratedPct != null && ` · ${Number(cointegratedPct).toFixed(0)}% of candles tradable`}
           </div>
         )}
       </div>
@@ -263,6 +298,16 @@ function PairsTradingChart({ result, currencies }) {
             <span className="chart-subtext">Residual mean-reversion with triggers and stop thresholds</span>
           </div>
           <div ref={zscoreChartRef} className="zscore-chart" />
+        </div>
+      )}
+
+      {hasPvalueSeries && (
+        <div className="chart-container">
+          <div className="chart-title-row">
+            <h4>Rolling Cointegration p-value</h4>
+            <span className="chart-subtext">Engle-Granger test on the trailing hedge window; new entries are blocked above the dashed line</span>
+          </div>
+          <div ref={cointegrationChartRef} className="correlation-chart" />
         </div>
       )}
 

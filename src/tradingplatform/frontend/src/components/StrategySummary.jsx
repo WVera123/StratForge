@@ -75,9 +75,18 @@ function StrategySummary({ result, currencies, principle }) {
 
           {useCointegration && (
             <div className="preview-summary-item">
-              <span>Cointegration p-value</span>
+              <span>Cointegration p-value (latest)</span>
               <strong>
-                {formatNumber(result.metrics?.cointegration_pvalue)}
+                {formatNumber(result.metrics?.latest_cointegration_pvalue ?? result.metrics?.cointegration_pvalue)}
+              </strong>
+            </div>
+          )}
+
+          {useCointegration && result.metrics?.cointegrated_percentage != null && (
+            <div className="preview-summary-item">
+              <span>Candles cointegrated</span>
+              <strong>
+                {Number(result.metrics.cointegrated_percentage).toFixed(1)}%
               </strong>
             </div>
           )}

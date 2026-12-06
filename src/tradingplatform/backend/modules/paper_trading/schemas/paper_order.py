@@ -18,4 +18,7 @@ class PaperOrder(BaseModel):
     fee: float = Field(ge=0)
     slippage: float = Field(ge=0)
     status: Literal["filled", "rejected"] = "filled"
+    bid: float | None = None
+    ask: float | None = None
+    price_source: str | None = None
     created_at: datetime | None = None

@@ -3,7 +3,7 @@ import React from "react";
 import usePagination from "../hooks/usePagination";
 import Pagination from "../helpers/Pagination";
 
-const ITEMS_PER_PAGE = 5;
+const ITEMS_PER_PAGE = 10;
 
 const formatDate = (value) => {
   if (!value) return "—";
@@ -13,6 +13,13 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime())
     ? "—"
     : date.toLocaleString();
+};
+
+const formatPrice = (value) => {
+  const number = Number(value);
+  return value == null || !Number.isFinite(number)
+    ? "—"
+    : number.toLocaleString(undefined, { maximumFractionDigits: 8 });
 };
 
 const getInstrumentName = (order, currencies) => {
@@ -82,7 +89,9 @@ export default function OpenOrders({
               <th>Type</th>
               <th>Side</th>
               <th>Quantity</th>
-              <th>Limit price</th>
+              <th>Price</th>
+              <th>Bid / Ask</th>
+              <th>Source</th>
               <th>Status</th>
               <th>Created</th>
             </tr>
@@ -120,6 +129,14 @@ export default function OpenOrders({
                     order.fill_price ??
                     "—"}
                 </td>
+
+                <td>
+                  {order.bid != null || order.ask != null
+                    ? `${formatPrice(order.bid)} / ${formatPrice(order.ask)}`
+                    : "—"}
+                </td>
+
+                <td>{order.price_source ?? "—"}</td>
 
                 <td>
                   <span className="sf-status sf-status--neutral">

@@ -315,7 +315,7 @@ export default function BacktestHistory({
                                                 </div>
                                             )}
                                         </td>
-                                        <td className={`table-text-cell ${latestMetrics?.totalReturnNum >= 0 ? "metric-positive" : "metric-negative"}`}>
+                                        <td className={`table-text-cell`}>
                                             {latestMetrics ? latestMetrics.totalReturn : "—"}
                                         </td>
                                         <td className="table-text-cell">{latestMetrics ? latestMetrics.maxDrawdown : "—"}</td>
@@ -394,7 +394,7 @@ export default function BacktestHistory({
                                                             <div className="bold-run-text">{getRunLabel(run, runs.length - index - 1)} {" · "} {getStatus(run)}</div>
                                                             <div className="sub-run-text">{index === 0 ? "Latest" : "Earlier"}</div>
                                                         </td>
-                                                        <td className={`table-text-cell ${historicalMetrics.totalReturnNum >= 0 ? "metric-positive" : "metric-negative"}`}>
+                                                        <td className={`table-text-cell`}>
                                                             {historicalMetrics.totalReturn ?? "—"}
                                                         </td>
                                                         <td className="table-text-cell">{historicalMetrics.maxDrawdown ?? "—"}</td>

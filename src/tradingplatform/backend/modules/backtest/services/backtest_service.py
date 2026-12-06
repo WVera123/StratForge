@@ -11,6 +11,13 @@ from modules.strategy.schemas.strategy import StrategyPrinciple
 from strategies.strategy_factory import StrategyFactory
 from indicators.indicator_service import IndicatorService
 
+from modules.execution.backtester import EventDrivenBacktester
+from modules.execution.metrics import annualized_sharpe, periods_per_year
+from modules.execution.backtester import INSTRUMENT_A, INSTRUMENT_B
+from modules.execution.models import CostModel
+from modules.execution.spread import resolve_spreads
+from modules.execution.signals import candles_to_frame, pair_frame, run_strategy, warmup_candles_for_lookback
+
 
 class BacktestService:
     STARTING_CAPITAL = 10_000.0
@@ -43,14 +50,15 @@ class BacktestService:
         elif isinstance(start_date, date) and not isinstance(start_date, datetime):
             start_date = datetime.combine(start_date, datetime.min.time())
 
-        warmup_candles = max(lookback * 2, 50)
+        # Same warmup rule as paper trading (modules.execution.signals.warmup_candles).
+        candles = warmup_candles_for_lookback(lookback)
 
         if timeframe == "1m":
-            return start_date - timedelta(minutes=warmup_candles)
+            return start_date - timedelta(minutes=candles)
         if timeframe == "1h":
-            return start_date - timedelta(hours=warmup_candles)
+            return start_date - timedelta(hours=candles)
         if timeframe == "1d":
-            return start_date - timedelta(days=warmup_candles)
+            return start_date - timedelta(days=candles)
 
         return start_date
 
@@ -75,529 +83,6 @@ class BacktestService:
             result = result[result["timestamp"] < end_timestamp]
 
         return result.reset_index(drop=True)
-
-    def _calculate_single_asset_equity_curve(
-        self,
-        df,
-        position_sizing="fixed",
-        position_allocation=1.0,
-        initial_capital=10000.0,
-        maker_fee=0.0,
-        taker_fee=0.0,
-        slippage_rate=0.0
-    ):
-        if df.empty:
-            return [], [], 0
-
-        result = df.copy()
-        result["timestamp"] = pd.to_datetime(result["timestamp"], utc=True)
-        result["close"] = pd.to_numeric(result["close"], errors="coerce")
-        result = result.dropna(subset=["timestamp", "close"])
-        result = result.sort_values("timestamp").reset_index(drop=True)
-
-        if result.empty:
-            return [], [], 0
-
-        records = result.to_dict(orient="records")
-
-        equity = float(initial_capital)
-        position = 0
-        equity_curve = []
-        trades = []
-        entry_equity = equity
-        active_bars = 0
-        current_qty = 0.0
-
-        total_cost = float(maker_fee + taker_fee + slippage_rate)
-
-        first_timestamp = records[0]["timestamp"]
-        equity_curve.append({
-            "timestamp": first_timestamp.isoformat(),
-            "equity": float(equity),
-            "price": float(records[0]["close"])
-        })
-
-        for i in range(len(records) - 1):
-            row = records[i]
-            next_row = records[i + 1]
-
-            signal = row.get("signal", "hold")
-            current_position = position
-            current_exit_reason = "target"
-
-            if signal == "long":
-                position = 1
-            elif signal == "short":
-                position = -1
-            elif isinstance(signal, str) and signal.startswith("exit"):
-                position = 0
-                if "_" in signal:
-                    current_exit_reason = signal.split("_", 1)[1]
-
-            if position != 0:
-                active_bars += 1
-
-            if position != current_position:
-                trade_price = float(row["close"])
-                base_val = equity if position_sizing == "compounding" else initial_capital
-                trade_value = base_val * float(position_allocation)
-
-                if current_position != 0:
-                    fee_paid = trade_value * total_cost if total_cost > 0 else 0.0
-                    equity -= fee_paid
-                    pnl = equity - entry_equity
-
-                    trades.append({
-                        "timestamp": row["timestamp"].isoformat(),
-                        "action": "exit",
-                        "exit_reason": current_exit_reason,
-                        "price": trade_price,
-                        "quantity": current_qty,
-                        "pnl": float(pnl),
-                        "fees": float(fee_paid),
-                        "equity_after": float(equity)
-                    })
-                    current_qty = 0.0
-
-                if position != 0:
-                    fee_paid = trade_value * total_cost if total_cost > 0 else 0.0
-                    equity -= fee_paid
-                    entry_equity = equity
-                    
-                    current_qty = float(trade_value / trade_price) if trade_price > 0 else 0.0
-                    if position == -1:
-                        current_qty = -current_qty
-                        
-                    action_str = "long" if position == 1 else "short"
-
-                    exposure_value = abs(current_qty) * trade_price
-                    position_percentage = (exposure_value / equity) * 100 if equity > 0 else 0.0
-                    
-                    trades.append({
-                        "timestamp": row["timestamp"].isoformat(),
-                        "action": action_str,
-                        "price": trade_price,
-                        "quantity": current_qty,
-                        "pnl": 0.0,
-                        "fees": float(fee_paid),
-                        "equity_after": float(equity),
-                        "position_percentage": float(position_percentage)
-                    })
-
-            current_price = float(row["close"])
-            next_price = float(next_row["close"])
-
-            price_return = (next_price / current_price) - 1.0 if current_price > 0 else 0.0
-            strategy_return = position * price_return * float(position_allocation)
-            
-            if position_sizing == "compounding":
-                equity *= (1.0 + strategy_return)
-            else:
-                equity += (initial_capital * strategy_return)
-
-            equity_curve.append({
-                "timestamp": next_row["timestamp"].isoformat(),
-                "equity": float(equity),
-                "price": float(next_price)
-            })
-
-        if position != 0:
-            trade_price = float(records[-1]["close"])
-            trade_value = equity if position_sizing == "compounding" else initial_capital
-            fee_paid = trade_value * total_cost if total_cost > 0 else 0.0
-            equity -= fee_paid
-            pnl = equity - entry_equity
-            trades.append({
-                "timestamp": records[-1]["timestamp"].isoformat(),
-                "action": "exit",
-                "exit_reason": "force_close",
-                "price": trade_price,
-                "quantity": current_qty,
-                "pnl": float(pnl),
-                "fees": float(fee_paid),
-                "equity_after": float(equity),
-                "position_percentage": 0.0
-            })
-
-        return equity_curve, trades, active_bars
-
-    def _calculate_pairs_equity_curve(
-        self,
-        df,
-        hedge_ratio,
-        position_sizing="fixed",
-        position_allocation=1.0,
-        initial_capital=10000.0,
-        maker_fee=0.0,
-        taker_fee=0.0,
-        slippage_rate=0.0
-    ):
-        if df.empty:
-            return [], [], 0
-
-        result = df.copy()
-        result["timestamp"] = pd.to_datetime(result["timestamp"], utc=True)
-        result["close_a"] = pd.to_numeric(result["close_a"], errors="coerce")
-        result["close_b"] = pd.to_numeric(result["close_b"], errors="coerce")
-        result = result.dropna(subset=["timestamp", "close_a", "close_b"])
-        result = result.sort_values("timestamp").reset_index(drop=True)
-
-        if result.empty:
-            return [], [], 0
-
-        records = result.to_dict(orient="records")
-
-        beta = float(hedge_ratio if hedge_ratio is not None else 1.0)
-        equity = float(initial_capital)
-        position = 0
-        equity_curve = []
-        trades = []
-        entry_equity = equity
-        active_bars = 0
-        current_qty_a = 0.0
-        current_qty_b = 0.0
-
-        total_cost = float((maker_fee + taker_fee + slippage_rate) * 2)
-
-        equity_curve.append({
-            "timestamp": records[0]["timestamp"].isoformat(),
-            "equity": float(equity),
-            "price_a": float(records[0]["close_a"]),
-            "price_b": float(records[0]["close_b"])
-        })
-
-        for i in range(len(records) - 1):
-            row = records[i]
-            next_row = records[i + 1]
-
-            signal = row.get("signal", "hold")
-            current_position = position
-            current_exit_reason = "target"
-
-            if signal == "long":
-                position = 1
-            elif signal == "short":
-                position = -1
-            elif isinstance(signal, str) and signal.startswith("exit"):
-                position = 0
-                if "_" in signal:
-                    current_exit_reason = signal.split("_", 1)[1]
-
-            if position != 0:
-                active_bars += 1
-
-            if position != current_position:
-                price_a = float(row["close_a"])
-                price_b = float(row["close_b"])
-                base_val = equity if position_sizing == "compounding" else initial_capital
-                trade_value = base_val * float(position_allocation)
-
-                if current_position != 0:
-                    fee_paid = trade_value * total_cost if total_cost > 0 else 0.0
-                    equity -= fee_paid
-                    pnl = equity - entry_equity
-
-                    trades.append({
-                        "timestamp": row["timestamp"].isoformat(),
-                        "action": "exit",
-                        "exit_reason": current_exit_reason,
-                        "price": price_a,
-                        "quantity": current_qty_a,
-                        "price_b": price_b,
-                        "quantity_b": current_qty_b,
-                        "pnl": float(pnl),
-                        "fees": float(fee_paid),
-                        "equity_after": float(equity)
-                    })
-                    current_qty_a = 0.0
-                    current_qty_b = 0.0
-
-                if position != 0:
-                    fee_paid = trade_value * total_cost if total_cost > 0 else 0.0
-                    equity -= fee_paid
-                    entry_equity = equity
-                    
-                    exposure_factor = 1.0 + abs(beta)
-                    alloc_a = trade_value * (1.0 / exposure_factor)
-                    alloc_b = trade_value * (abs(beta) / exposure_factor)
-
-                    qty_a_mag = float(alloc_a / price_a) if price_a > 0 else 0.0
-                    qty_b_mag = float(alloc_b / price_b) if price_b > 0 else 0.0
-
-                    if position == 1:
-                        current_qty_a = qty_a_mag
-                        current_qty_b = -qty_b_mag
-                    else:
-                        current_qty_a = -qty_a_mag
-                        current_qty_b = qty_b_mag
-
-                    action_str = "long" if position == 1 else "short"
-                    
-                    total_exposure_value = (abs(current_qty_a) * price_a) + (abs(current_qty_b) * price_b)
-                    position_percentage = (total_exposure_value / equity) * 100 if equity > 0 else 0.0
-                    
-                    trades.append({
-                        "timestamp": row["timestamp"].isoformat(),
-                        "action": action_str,
-                        "price": price_a,
-                        "quantity": current_qty_a,
-                        "price_b": price_b,
-                        "quantity_b": current_qty_b,
-                        "pnl": 0.0,
-                        "fees": float(fee_paid),
-                        "equity_after": float(equity),
-                        "position_percentage": float(position_percentage)
-                    })
-
-            price_a = float(row["close_a"])
-            next_price_a = float(next_row["close_a"])
-            return_a = (next_price_a / price_a) - 1.0 if price_a != 0 else 0.0
-
-            price_b = float(row["close_b"])
-            next_price_b = float(next_row["close_b"])
-            return_b = (next_price_b / price_b) - 1.0 if price_b != 0 else 0.0
-
-            spread_return = return_a - (beta * return_b)
-            total_exposure = 1.0 + abs(beta)
-
-            if total_exposure != 0:
-                spread_return /= total_exposure
-
-            strategy_return = position * spread_return * float(position_allocation)
-            
-            if position_sizing == "compounding":
-                equity *= (1.0 + strategy_return)
-            else:
-                equity += (initial_capital * strategy_return)
-
-            equity_curve.append({
-                "timestamp": next_row["timestamp"].isoformat(),
-                "equity": float(equity),
-                "price_a": float(next_price_a),
-                "price_b": float(next_price_b)
-            })
-
-        if position != 0:
-            price_a = float(records[-1]["close_a"])
-            price_b = float(records[-1]["close_b"])
-            trade_value = equity if position_sizing == "compounding" else initial_capital
-            fee_paid = trade_value * total_cost if total_cost > 0 else 0.0
-            equity -= fee_paid
-            pnl = equity - entry_equity
-            trades.append({
-                "timestamp": records[-1]["timestamp"].isoformat(),
-                "action": "exit",
-                "exit_reason": "force_close",
-                "price": price_a,
-                "quantity": current_qty_a,
-                "price_b": price_b,
-                "quantity_b": current_qty_b,
-                "pnl": float(pnl),
-                "fees": float(fee_paid),
-                "equity_after": float(equity),
-                "position_percentage": 0.0
-            })
-
-        return equity_curve, trades, active_bars
-    
-    def _calculate_rule_based_equity_curve(
-        self,
-        df,
-        initial_capital=10000.0,
-        position_allocation=1.0,
-        position_sizing="fixed",
-        maker_fee=0.0,
-        taker_fee=0.0,
-        slippage_rate=0.0
-    ):
-        if df.empty:
-            return [], [], 0
-
-        result = df.copy()
-        result["timestamp"] = pd.to_datetime(
-            result["timestamp"], utc=True, errors="coerce"
-        )
-        result["close"] = pd.to_numeric(result["close"], errors="coerce")
-
-        result = (
-            result.dropna(subset=["timestamp", "close"])
-            .sort_values("timestamp")
-            .reset_index(drop=True)
-        )
-
-        if result.empty:
-            return [], [], 0
-
-        records = result.to_dict(orient="records")
-
-        cash = float(initial_capital)
-        quantity = 0.0
-        entry_cost_total = 0.0
-
-        equity_curve = []
-        trades = []
-        sell_signal_handled = False
-
-        total_cost = max(0.0, float(maker_fee) + float(taker_fee) + float(slippage_rate))
-        allocation = max(0.0, min(1.0, float(position_allocation)))
-
-        sizing_mode = str(position_sizing or "fixed").lower()
-        if sizing_mode not in {"fixed", "compounding"}:
-            sizing_mode = "fixed"
-
-        quantity_epsilon = 1e-12
-
-        def calculate_equity(price):
-            return cash + quantity * price
-
-        def calculate_position_percentage(price):
-            equity = calculate_equity(price)
-            if equity <= 0 or quantity <= 0:
-                return 0.0
-            return (quantity * price / equity) * 100.0
-
-        def add_equity_point(timestamp, price):
-            equity_curve.append({
-                "timestamp": timestamp.isoformat(),
-                "equity": float(calculate_equity(price)),
-                "position_percentage": float(calculate_position_percentage(price)),
-                "position_active": bool(quantity > quantity_epsilon),
-                "price": float(price)
-            })
-
-        add_equity_point(records[0]["timestamp"], float(records[0]["close"]))
-
-        for i in range(len(records) - 1):
-            row = records[i]
-            next_row = records[i + 1]
-
-            price = float(row["close"])
-            signal = str(row.get("signal", "hold")).strip().lower()
-
-            if signal != "sell":
-                sell_signal_handled = False
-
-            if (signal == "buy" and price > 0 and cash > 0 and quantity <= quantity_epsilon):
-                quantity = 0.0
-                entry_cost_total = 0.0
-
-                sizing_base = cash if sizing_mode == "compounding" else float(initial_capital)
-                requested_value = sizing_base * allocation
-                max_value = cash / (1.0 + total_cost)
-                trade_value = min(requested_value, max_value)
-
-                if trade_value > 0:
-                    fee = trade_value * total_cost
-                    total_spend = trade_value + fee
-                    bought_quantity = trade_value / price
-
-                    if bought_quantity > 0:
-                        cash -= total_spend
-                        quantity = bought_quantity
-                        entry_cost_total = total_spend
-
-                        equity_after = calculate_equity(price)
-                        position_percentage = calculate_position_percentage(price)
-
-                        trades.append({
-                            "timestamp": row["timestamp"].isoformat(),
-                            "action": "buy",
-                            "price": float(price),
-                            "quantity": float(bought_quantity),
-                            "value": float(trade_value),
-                            "percentage": 100.0,
-                            "fees": float(fee),
-                            "pnl": 0.0,
-                            "position_percentage": float(position_percentage),
-                            "equity_after": float(equity_after),
-                            "position_status": "Active",
-                            "exit_reason": None,
-                        })
-
-            elif (signal == "sell" and not sell_signal_handled and price > 0 and quantity > quantity_epsilon):
-                quantity_before = quantity
-                entry_cost_before = entry_cost_total
-                sell_quantity = quantity_before
-
-                if sell_quantity > 0:
-                    gross_value = sell_quantity * price
-                    fee = gross_value * total_cost
-                    net_value = gross_value - fee
-
-                    sold_fraction = sell_quantity / quantity_before
-                    cost_basis = entry_cost_before * sold_fraction
-                    realized_pnl = net_value - cost_basis
-
-                    cash += net_value
-                    quantity = quantity_before - sell_quantity
-                    entry_cost_total = entry_cost_before - cost_basis
-
-                    if quantity <= quantity_epsilon or sell_quantity >= quantity_before:
-                        quantity = 0.0
-                        entry_cost_total = 0.0
-
-                    equity_after = calculate_equity(price)
-                    position_percentage = calculate_position_percentage(price)
-                    is_flat = quantity == 0.0
-
-                    trades.append({
-                        "timestamp": row["timestamp"].isoformat(),
-                        "action": "sell",
-                        "price": float(price),
-                        "quantity": float(sell_quantity),
-                        "quantity_before": float(quantity_before),
-                        "value": float(gross_value),
-                        "percentage": 100.0,
-                        "fees": float(fee),
-                        "pnl": float(realized_pnl),
-                        "position_percentage": float(position_percentage),
-                        "equity_after": float(equity_after),
-                        "position_status": "Flat (Cash)" if is_flat else "Active",
-                        "exit_reason": "rule",
-                    })
-                    sell_signal_handled = True
-
-            next_price = float(next_row["close"])
-            add_equity_point(next_row["timestamp"], next_price)
-
-        if quantity > quantity_epsilon:
-            final_price = float(records[-1]["close"])
-            final_quantity = quantity
-
-            gross_value = final_quantity * final_price
-            fee = gross_value * total_cost
-            net_value = gross_value - fee
-
-            cost_basis = entry_cost_total
-            realized_pnl = net_value - cost_basis
-
-            cash += net_value
-            quantity = 0.0
-            entry_cost_total = 0.0
-
-            trades.append({
-                "timestamp": records[-1]["timestamp"].isoformat(),
-                "action": "sell",
-                "price": float(final_price),
-                "quantity": float(final_quantity),
-                "quantity_before": float(final_quantity),
-                "value": float(gross_value),
-                "percentage": 100.0,
-                "fees": float(fee),
-                "pnl": float(realized_pnl),
-                "position_percentage": 0.0,
-                "equity_after": float(cash),
-                "position_status": "Flat (Cash)",
-                "exit_reason": "force_close",
-            })
-
-            if equity_curve:
-                equity_curve[-1]["equity"] = float(cash)
-                equity_curve[-1]["position_percentage"] = 0.0
-                equity_curve[-1]["position_active"] = False
-
-        active_bars = sum(1 for point in equity_curve if point.get("position_active", False))
-        return equity_curve, trades, active_bars
 
     def _filter_equity_curve(self, equity_curve, start_date, end_date):
         if not equity_curve:
@@ -628,7 +113,7 @@ class BacktestService:
 
         return result
 
-    def _calculate_equity_metrics(self, equity_curve, trades=None, initial_capital=10000.0, active_bars=0):
+    def _calculate_equity_metrics(self, equity_curve, trades=None, initial_capital=10000.0, active_bars=0, timeframe=None):
         if trades is None:
             trades = []
 
@@ -719,11 +204,12 @@ class BacktestService:
             reason = t.get("exit_reason", "target")
             exit_reasons[reason] = exit_reasons.get(reason, 0) + 1
 
+        # Annualise per candle: sqrt(525600) for 1m, sqrt(8760) for 1h,
+        # sqrt(365) for 1d (crypto trades 24/7).
+        per_year = periods_per_year(timeframe, (point.get("timestamp") for point in equity_curve))
         if len(equity_values) > 1:
             ret = equity_values.pct_change().dropna()
-            std = ret.std()
-            if std != 0: 
-                sharpe = float((ret.mean() / std) * np.sqrt(365))
+            sharpe = float(annualized_sharpe(ret.tolist(), per_year))
 
         if num_trades > 0:
             winning_trades = [t for t in closed_trades if t.get("pnl", 0) > 0]
@@ -790,6 +276,7 @@ class BacktestService:
             "total_return_percentage": float(total_return_percentage),
             "max_drawdown_percentage": float(max_drawdown_percentage),
             "sharpe_ratio": sharpe,
+            "sharpe_periods_per_year": float(per_year),
             "win_rate": win_rate,
             "profit_factor": profit_factor,
             "number_of_trades": num_trades,
@@ -799,6 +286,160 @@ class BacktestService:
             "win_loss_ratio": float(win_loss_ratio),
             "exit_reasons": exit_reasons
         }
+
+    # ------------------------------------------------------------------
+    # Simulation. Uses the shared strategy runner (modules.execution.signals)
+    # and the event-driven engine (modules.execution.backtester), i.e. the
+    # same signal interpretation, order sizing, fill model and portfolio
+    # accounting as paper trading.
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _range_start(start_date):
+        if start_date is None:
+            return None
+        timestamp = pd.Timestamp(start_date)
+        return timestamp.tz_localize("UTC") if timestamp.tzinfo is None else timestamp.tz_convert("UTC")
+
+    def _load_strategy_frame(self, principle, crypto1, crypto2, timeframe, calculation_start_date, end_date):
+        if principle == StrategyPrinciple.PAIRS_TRADING:
+            data_a, data_b = self.market_data_repository.get_pair_market_data(
+                crypto1=crypto1,
+                crypto2=crypto2,
+                timeframe=timeframe,
+                start_date=calculation_start_date,
+                end_date=end_date,
+            )
+
+            if not data_a or not data_b:
+                raise ValueError("Market data is missing for one or both assets.")
+
+            frame = pair_frame(candles_to_frame(data_a), candles_to_frame(data_b))
+
+            if len(frame) < 20:
+                raise ValueError("Not enough overlapping market data between the two pairs.")
+
+            return frame
+
+        raw_data = self.market_data_repository.get_market_data_one_currency(
+            crypto=crypto1,
+            timeframe=timeframe,
+            start_date=calculation_start_date,
+            end_date=end_date,
+        )
+
+        if not raw_data:
+            raise ValueError("No market data found.")
+
+        frame = candles_to_frame(raw_data)
+
+        if frame.empty:
+            raise ValueError("No valid market data found.")
+
+        return frame
+
+    def _simulate(self, principle, strategy_result, start_date, costs, initial_capital, position_sizing, position_allocation):
+        backtester = EventDrivenBacktester(
+            principle,
+            costs,
+            initial_capital=initial_capital,
+            sizing=position_sizing,
+            allocation=position_allocation,
+        )
+        return backtester.run(strategy_result, start=self._range_start(start_date))
+
+    def _with_spread(self, costs, user_settings, crypto1, crypto2):
+        # Historical candles have no bid/ask, so the backtest pays an
+        # estimated half spread on every fill (see modules.execution.spread).
+        # The backtester uses placeholder ids A/B for the instruments.
+        rates, info = resolve_spreads(
+            user_settings,
+            [crypto1, crypto2],
+            getattr(self.market_data_repository, "get_spread_estimate", None),
+        )
+        placeholder_rates = {INSTRUMENT_A: rates.get(int(crypto1), 0.0)}
+        if crypto2 is not None:
+            placeholder_rates[INSTRUMENT_B] = rates.get(int(crypto2), 0.0)
+        return costs.with_spreads(placeholder_rates), info
+
+    @staticmethod
+    def _execution_metrics(run, costs):
+        return {
+            "total_slippage_cost": float(run.total_slippage_cost),
+            "total_spread_cost": float(run.total_spread_cost),
+            "taker_fee_rate": float(costs.taker_fee_rate),
+            "slippage_rate": float(costs.slippage_rate),
+            "spread_bps": float(costs.spread_for(INSTRUMENT_A) * 10_000.0),
+            "spread_bps_b": float(costs.spread_for(INSTRUMENT_B) * 10_000.0),
+            "execution_model": "event_driven_next_open",
+        }
+
+    def _backtest_range(
+        self,
+        principle,
+        parameters,
+        crypto1,
+        crypto2,
+        timeframe,
+        start_date,
+        end_date,
+        costs,
+        initial_capital,
+        position_sizing,
+        position_allocation,
+        period_request,
+        is_backtest,
+        spread_info=None,
+    ):
+        calculation_start_date = self._calculate_warmup_start(
+            start_date=start_date,
+            timeframe=timeframe,
+            lookback=self._get_max_lookback(parameters),
+        )
+
+        frame = self._load_strategy_frame(
+            principle, crypto1, crypto2, timeframe, calculation_start_date, end_date
+        )
+
+        strategy_result, hedge_ratio, intercept = run_strategy(principle, parameters, frame)
+
+        run = self._simulate(
+            principle,
+            strategy_result,
+            start_date,
+            costs,
+            initial_capital,
+            position_sizing,
+            position_allocation,
+        )
+
+        result = self._filter_requested_range(strategy_result, start_date, end_date)
+
+        if result.empty:
+            raise ValueError("No market data found in the requested date range.")
+
+        if principle == StrategyPrinciple.PAIRS_TRADING:
+            cointegration_pvalue = None
+            if getattr(parameters, "use_cointegration", False):
+                cointegration_pvalue = IndicatorService.calculate_cointegration_pvalue(result)
+
+            formatted = self._format_pair_result(
+                result, period_request, parameters, hedge_ratio, intercept,
+                cointegration_pvalue, run.equity_curve, run.trades,
+                is_backtest=is_backtest, initial_capital=initial_capital,
+                active_bars=run.active_bars,
+            )
+        else:
+            formatted = self._format_single_asset_result(
+                result, period_request, parameters, run.equity_curve, run.trades,
+                is_backtest=is_backtest, initial_capital=initial_capital,
+                active_bars=run.active_bars,
+            )
+
+        formatted["metrics"].update(self._execution_metrics(run, costs))
+        if spread_info:
+            formatted["metrics"]["spread_mode"] = spread_info.get("spread_mode")
+            formatted["metrics"]["spread_details"] = spread_info.get("spreads")
+        return formatted
 
     def preview_strategy(self, request):
         principle = request.principle
@@ -816,144 +457,52 @@ class BacktestService:
             if request.crypto1 == request.crypto2:
                 raise ValueError("Pairs Trading requires two different cryptocurrencies.")
 
-        user_settings = self.repository.get_settings(user_id=1) or {}
-        
+        user_settings = self.repository.get_settings(
+            user_id=int(getattr(request, "user_id", None) or 1)
+        ) or {}
+
         position_sizing = getattr(request, "position_sizing", "fixed")
         position_allocation = float(getattr(request, "position_allocation", 1.0))
         initial_capital = float(getattr(request, "initial_capital", self.STARTING_CAPITAL))
-        maker_fee = float(user_settings.get("maker_fee", 0.0)) / 100.0
-        taker_fee = float(user_settings.get("taker_fee", 0.0)) / 100.0
-        slippage_rate = float(user_settings.get("slippage", 0.0)) / 100.0
-        
+        costs, spread_info = self._with_spread(
+            CostModel.from_settings(user_settings),
+            user_settings,
+            request.crypto1,
+            getattr(request, "crypto2", None),
+        )
+
         if request.timeframe == "1m" and request.start_date and request.end_date:
             end_ts = pd.to_datetime(request.end_date, utc=True)
             start_ts = pd.to_datetime(request.start_date, utc=True)
             if (end_ts - start_ts).total_seconds() / 60 > 10080:
                 request.start_date = (end_ts - pd.Timedelta(minutes=10080)).to_pydatetime().replace(tzinfo=None)
-        
+
         parameters = StrategyFactory.validate_parameters(principle, request.parameters)
-        max_lookback = self._get_max_lookback(parameters)
-        
-        calculation_start_date = self._calculate_warmup_start(
-            start_date=request.start_date,
+
+        if principle not in {
+            StrategyPrinciple.MEAN_REVERSION,
+            StrategyPrinciple.TREND_FOLLOWING,
+            StrategyPrinciple.RULE_BASED,
+            StrategyPrinciple.PAIRS_TRADING,
+        }:
+            raise ValueError(f"Unsupported principle: {principle}")
+
+        return self._backtest_range(
+            principle=principle,
+            parameters=parameters,
+            crypto1=request.crypto1,
+            crypto2=getattr(request, "crypto2", None),
             timeframe=request.timeframe,
-            lookback=max_lookback
+            start_date=request.start_date,
+            end_date=request.end_date,
+            costs=costs,
+            initial_capital=initial_capital,
+            position_sizing=position_sizing,
+            position_allocation=position_allocation,
+            period_request=request,
+            is_backtest=False,
+            spread_info=spread_info,
         )
-
-        if principle in {StrategyPrinciple.MEAN_REVERSION, StrategyPrinciple.TREND_FOLLOWING, StrategyPrinciple.RULE_BASED}:
-            raw_data = self.market_data_repository.get_market_data_one_currency(
-                crypto=request.crypto1,
-                timeframe=request.timeframe,
-                start_date=calculation_start_date,
-                end_date=request.end_date,
-            )
-
-            if not raw_data:
-                raise ValueError("No market data found.")
-
-            df = pd.DataFrame(raw_data)
-            df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-            numeric_columns = ["open", "high", "low", "close", "volume"]
-
-            for column in numeric_columns:
-                df[column] = pd.to_numeric(df[column], errors="coerce")
-
-            df = df.dropna(subset=numeric_columns)
-
-            if df.empty:
-                raise ValueError("No valid market data found.")
-
-            strategy = StrategyFactory.get_strategy(principle)
-            result = strategy.run(df, parameters)
-            result = self._filter_requested_range(result, request.start_date, request.end_date)
-
-            if principle == StrategyPrinciple.RULE_BASED:
-                equity_curve, trades, active_bars = (
-                    self._calculate_rule_based_equity_curve(
-                        result,
-                        initial_capital=initial_capital,
-                        position_allocation=position_allocation,
-                        position_sizing=position_sizing,
-                        maker_fee=maker_fee,
-                        taker_fee=taker_fee,
-                        slippage_rate=slippage_rate
-                    )
-                )
-            else:
-                equity_curve, trades, active_bars = (
-                    self._calculate_single_asset_equity_curve(
-                        result,
-                        position_sizing=position_sizing,
-                        position_allocation=position_allocation,
-                        initial_capital=initial_capital,
-                        maker_fee=maker_fee,
-                        taker_fee=taker_fee,
-                        slippage_rate=slippage_rate
-                    )
-                )
-            
-            if result.empty:
-                raise ValueError("No market data found in the requested date range.")
-
-            return self._format_single_asset_result(
-                result, request, parameters, equity_curve, trades, initial_capital=initial_capital, active_bars=active_bars
-            )
-
-        if principle == StrategyPrinciple.PAIRS_TRADING:
-            data_a, data_b = self.market_data_repository.get_pair_market_data(
-                crypto1=request.crypto1,
-                crypto2=request.crypto2,
-                timeframe=request.timeframe,
-                start_date=calculation_start_date,
-                end_date=request.end_date,
-            )
-
-            if not data_a or not data_b:
-                raise ValueError("Market data is missing for one or both assets.")
-
-            df_a = pd.DataFrame(data_a)
-            df_b = pd.DataFrame(data_b)
-
-            df_a["timestamp"] = pd.to_datetime(df_a["timestamp"], utc=True)
-            df_b["timestamp"] = pd.to_datetime(df_b["timestamp"], utc=True)
-
-            df = pd.merge(
-                df_a[["timestamp", "close"]],
-                df_b[["timestamp", "close"]],
-                on="timestamp", how="inner", suffixes=("_a", "_b")
-            )
-            df = df.dropna()
-
-            if len(df) < 20:
-                raise ValueError("Not enough overlapping market data between the two pairs.")
-
-            strategy = StrategyFactory.get_strategy(principle)
-            result, hedge_ratio, intercept = strategy.run(df, parameters)
-            result = self._filter_requested_range(result, request.start_date, request.end_date)
-            
-            cointegration_pvalue = None
-            if getattr(parameters, "use_cointegration", False):
-                cointegration_pvalue = IndicatorService.calculate_cointegration_pvalue(result)
-
-            equity_curve, trades, active_bars = self._calculate_pairs_equity_curve(
-                result,
-                hedge_ratio,
-                position_sizing=position_sizing,
-                position_allocation=position_allocation,
-                initial_capital=initial_capital,
-                maker_fee=maker_fee,
-                taker_fee=taker_fee,
-                slippage_rate=slippage_rate
-            )
-            
-            if result.empty:
-                raise ValueError("No market data found in the requested date range.")
-
-            return self._format_pair_result(
-                result, request, parameters, hedge_ratio, intercept, cointegration_pvalue, equity_curve, trades, initial_capital=initial_capital, active_bars=active_bars
-            )
-
-        raise ValueError(f"Unsupported principle: {principle}")
 
     def _calculate_signal_metrics(self, df):
         if df is None or df.empty:
@@ -1036,7 +585,7 @@ class BacktestService:
         }
 
     def _format_single_asset_result(self, df, request, parameters, equity_curve, trades=None, is_backtest=False, initial_capital=10000.0, active_bars=0):
-        equity_metrics = self._calculate_equity_metrics(equity_curve, trades, initial_capital=initial_capital, active_bars=active_bars)
+        equity_metrics = self._calculate_equity_metrics(equity_curve, trades, initial_capital=initial_capital, active_bars=active_bars, timeframe=getattr(request, "timeframe", None))
         signal_metrics = self._calculate_signal_metrics(df)
 
         if is_backtest:
@@ -1088,7 +637,7 @@ class BacktestService:
         }
         
     def _format_pair_result(self, df, request, parameters, hedge_ratio, intercept, cointegration_pvalue, equity_curve, trades=None, is_backtest=False, initial_capital=10000.0, active_bars=0):
-        equity_metrics = self._calculate_equity_metrics(equity_curve, trades, initial_capital=initial_capital, active_bars=active_bars)
+        equity_metrics = self._calculate_equity_metrics(equity_curve, trades, initial_capital=initial_capital, active_bars=active_bars, timeframe=getattr(request, "timeframe", None))
 
         if is_backtest:
             data = []
@@ -1121,14 +670,15 @@ class BacktestService:
                 export_df["stop_upper"] = None
                 export_df["stop_lower"] = None
 
-            for col in ["spread", "normalized_a", "normalized_b", "z_score", "rolling_correlation"]:
+            for col in ["spread", "normalized_a", "normalized_b", "z_score", "rolling_correlation", "cointegration_pvalue"]:
                 if col not in export_df.columns:
                     export_df[col] = None
 
             columns_to_keep = [
                 "timestamp", "close_a", "close_b", "normalized_a", "normalized_b", 
                 "spread", "z_score", "rolling_correlation", 
-                "upper_band", "lower_band", "exit_band", "stop_upper", "stop_lower", "signal"
+                "upper_band", "lower_band", "exit_band", "stop_upper", "stop_lower", "signal",
+                "cointegration_pvalue",
             ]
 
             export_df = export_df[columns_to_keep]
@@ -1140,6 +690,16 @@ class BacktestService:
             val = df["rolling_correlation"].iloc[-1]
             if pd.notna(val):
                 latest_correlation = float(val)
+
+        # Rolling cointegration (the values the filter actually used).
+        latest_cointegration_pvalue = None
+        cointegrated_percentage = None
+        if "cointegration_pvalue" in df.columns:
+            rolling_pvalues = pd.to_numeric(df["cointegration_pvalue"], errors="coerce").dropna()
+            if not rolling_pvalues.empty:
+                threshold = float(getattr(parameters, "cointegration_pvalue_threshold", 0.05))
+                latest_cointegration_pvalue = float(rolling_pvalues.iloc[-1])
+                cointegrated_percentage = float((rolling_pvalues <= threshold).mean() * 100.0)
 
         return {
             "principle": request.principle.value if hasattr(request.principle, "value") else request.principle,
@@ -1154,6 +714,8 @@ class BacktestService:
                 "intercept": float(intercept) if intercept is not None else None,
                 "rolling_correlation": latest_correlation,
                 "cointegration_pvalue": float(cointegration_pvalue) if cointegration_pvalue is not None else None,
+                "latest_cointegration_pvalue": latest_cointegration_pvalue,
+                "cointegrated_percentage": cointegrated_percentage,
                 **equity_metrics
             },
             "data": data,
@@ -1199,7 +761,10 @@ class BacktestService:
                 raise ValueError(
                     "Pairs Trading requires two different cryptocurrencies."
                 )
-        user_settings = self.repository.get_settings(user_id=1) or {}
+        # Fees and slippage of the strategy's owner (same source as paper trading).
+        user_settings = self.repository.get_settings(
+            user_id=int(saved_strategy.user_id)
+        ) or {}
         
         position_sizing = getattr(request, "position_sizing", "fixed")
         position_allocation = float(getattr(request, "position_allocation", 1.0))
@@ -1220,8 +785,9 @@ class BacktestService:
             position_allocation=position_allocation,
             initial_capital=initial_capital,
             maker_fee=maker_fee,
-            taker_fee=0.0,
-            slippage_rate=slippage_rate
+            taker_fee=taker_fee,
+            slippage_rate=slippage_rate,
+            user_settings=user_settings,
         )
         
         test_result = self._run_backtest_period(
@@ -1236,8 +802,9 @@ class BacktestService:
             position_allocation=position_allocation,
             initial_capital=initial_capital,
             maker_fee=maker_fee,
-            taker_fee=0.0,
-            slippage_rate=slippage_rate
+            taker_fee=taker_fee,
+            slippage_rate=slippage_rate,
+            user_settings=user_settings,
         )
 
         combined_result = self._run_backtest_period(
@@ -1252,8 +819,9 @@ class BacktestService:
             position_allocation=position_allocation,
             initial_capital=initial_capital,
             maker_fee=maker_fee,
-            taker_fee=0.0,
-            slippage_rate=slippage_rate
+            taker_fee=taker_fee,
+            slippage_rate=slippage_rate,
+            user_settings=user_settings,
         )
 
         result_snapshot = {
@@ -1302,7 +870,9 @@ class BacktestService:
                 "position_allocation": position_allocation,
                 "maker_fee": maker_fee,
                 "taker_fee": taker_fee,
-                "slippage_rate": slippage_rate
+                "slippage_rate": slippage_rate,
+                "spread_mode": combined_result["metrics"].get("spread_mode"),
+                "spread_details": combined_result["metrics"].get("spread_details"),
             },
             "training": train_result,
             "testing": test_result,
@@ -1323,198 +893,162 @@ class BacktestService:
         initial_capital=10000.0,
         maker_fee=0.0,
         taker_fee=0.0,
-        slippage_rate=0.0
+        slippage_rate=0.0,
+        user_settings=None,
     ):
-        max_lookback = self._get_max_lookback(parameters)
-        calculation_start_date = self._calculate_warmup_start(
-            start_date=start_date,
-            timeframe=timeframe,
-            lookback=max_lookback
+        # maker_fee is kept for the stored settings; signals are executed as
+        # market orders, so only the taker fee is charged.
+        costs, spread_info = self._with_spread(
+            CostModel(taker_fee_rate=float(taker_fee), slippage_rate=float(slippage_rate)),
+            user_settings or {},
+            crypto1,
+            crypto2,
         )
 
-        if principle in {StrategyPrinciple.MEAN_REVERSION, StrategyPrinciple.TREND_FOLLOWING}:
-            raw_data = self.market_data_repository.get_market_data_one_currency(
-                crypto=crypto1,
-                timeframe=timeframe,
-                start_date=calculation_start_date,
-                end_date=end_date
+        period_request = type("BacktestPeriod", (), {
+            "principle": principle, "crypto1": crypto1, "crypto2": crypto2,
+            "timeframe": timeframe, "start_date": start_date, "end_date": end_date
+        })()
+
+        return self._backtest_range(
+            principle=principle,
+            parameters=parameters,
+            crypto1=crypto1,
+            crypto2=crypto2,
+            timeframe=timeframe,
+            start_date=start_date,
+            end_date=end_date,
+            costs=costs,
+            initial_capital=initial_capital,
+            position_sizing=position_sizing,
+            position_allocation=position_allocation,
+            period_request=period_request,
+            is_backtest=True,
+            spread_info=spread_info,
+        )
+
+    # ------------------------------------------------------------------
+    # Slippage sensitivity analysis
+    # ------------------------------------------------------------------
+    DEFAULT_SENSITIVITY_BPS = (0, 5, 10, 25, 50, 100)
+
+    @staticmethod
+    def _break_even_bps(rows):
+        # Smallest slippage (bps) at which the total return drops to zero,
+        # by linear interpolation between the tested values.
+        ordered = sorted(rows, key=lambda row: row["slippage_bps"])
+        if not ordered:
+            return None
+        if ordered[0]["total_return_percentage"] <= 0:
+            return float(ordered[0]["slippage_bps"])
+
+        for previous, current in zip(ordered, ordered[1:]):
+            r0 = previous["total_return_percentage"]
+            r1 = current["total_return_percentage"]
+            if r0 > 0 >= r1:
+                b0, b1 = previous["slippage_bps"], current["slippage_bps"]
+                if r0 == r1:
+                    return float(b1)
+                return float(b0 + (b1 - b0) * r0 / (r0 - r1))
+        return None
+
+    def slippage_sensitivity(self, request, user_id=None):
+        # Run the same backtest with several slippage assumptions. The
+        # strategy is computed once; only the execution costs differ.
+        saved_strategy = self.repository.get_strategy_by_id(request.strategy_id)
+
+        if not saved_strategy:
+            raise ValueError("Strategy not found.")
+
+        if user_id is not None and int(saved_strategy.user_id) != int(user_id):
+            raise PermissionError("You do not have access to this strategy.")
+
+        if request.start_date >= request.end_date:
+            raise ValueError("Start date must be before end date.")
+
+        principle = saved_strategy.principle
+        parameters = StrategyFactory.validate_parameters(principle, saved_strategy.parameters)
+
+        user_settings = self.repository.get_settings(user_id=int(saved_strategy.user_id)) or {}
+        base_costs, spread_info = self._with_spread(
+            CostModel.from_settings(user_settings),
+            user_settings,
+            saved_strategy.crypto1,
+            saved_strategy.crypto2,
+        )
+        current_bps = round(base_costs.slippage_rate * 10_000, 4)
+
+        bps_values = sorted({
+            round(float(value), 4)
+            for value in (request.slippage_bps or self.DEFAULT_SENSITIVITY_BPS)
+        } | {current_bps})
+
+        initial_capital = float(request.initial_capital)
+        position_sizing = request.position_sizing
+        position_allocation = float(request.position_allocation)
+
+        calculation_start_date = self._calculate_warmup_start(
+            start_date=request.start_date,
+            timeframe=saved_strategy.timeframe,
+            lookback=self._get_max_lookback(parameters),
+        )
+
+        frame = self._load_strategy_frame(
+            principle,
+            saved_strategy.crypto1,
+            saved_strategy.crypto2,
+            saved_strategy.timeframe,
+            calculation_start_date,
+            request.end_date,
+        )
+
+        strategy_result, _, _ = run_strategy(principle, parameters, frame)
+
+        rows = []
+        for bps in bps_values:
+            costs = base_costs.with_slippage_bps(bps)
+            run = self._simulate(
+                principle,
+                strategy_result,
+                request.start_date,
+                costs,
+                initial_capital,
+                position_sizing,
+                position_allocation,
             )
-
-            if not raw_data:
-                raise ValueError("No market data found.")
-
-            df = pd.DataFrame(raw_data)
-            df["timestamp"] = pd.to_datetime(df["timestamp"], utc=True)
-            numeric_columns = ["open", "high", "low", "close", "volume"]
-
-            for column in numeric_columns:
-                df[column] = pd.to_numeric(df[column], errors="coerce")
-
-            df = df.dropna(subset=numeric_columns)
-
-            if df.empty:
-                raise ValueError("No valid market data found.")
-
-            strategy = StrategyFactory.get_strategy(principle)
-            result = strategy.run(df, parameters)
-            result = self._filter_requested_range(result, start_date, end_date)
-            
-            equity_curve, trades, active_bars = self._calculate_single_asset_equity_curve(
-                result,
-                position_sizing=position_sizing,
-                position_allocation=position_allocation,
+            metrics = self._calculate_equity_metrics(
+                run.equity_curve,
+                run.trades,
                 initial_capital=initial_capital,
-                maker_fee=maker_fee,
-                taker_fee=taker_fee,
-                slippage_rate=slippage_rate
+                active_bars=run.active_bars,
+                timeframe=saved_strategy.timeframe,
             )
-            
-            return self._format_single_asset_result(
-                result,
-                type("BacktestPeriod", (), {
-                    "principle": principle, "crypto1": crypto1, "crypto2": crypto2,
-                    "timeframe": timeframe, "start_date": start_date, "end_date": end_date
-                })(),
-                parameters, equity_curve, trades, is_backtest=True, initial_capital=initial_capital, active_bars=active_bars
-            )
+            rows.append({
+                "slippage_bps": bps,
+                "slippage_percentage": bps / 100.0,
+                "is_current_setting": abs(bps - current_bps) < 1e-9,
+                "total_return_percentage": float(metrics["total_return_percentage"]),
+                "total_return": float(metrics["total_return"]),
+                "ending_capital": float(metrics["ending_capital"]),
+                "max_drawdown_percentage": float(metrics["max_drawdown_percentage"]),
+                "sharpe_ratio": float(metrics["sharpe_ratio"] or 0.0),
+                "win_rate": float(metrics["win_rate"] or 0.0),
+                "profit_factor": metrics["profit_factor"],
+                "number_of_trades": int(metrics["number_of_trades"]),
+                "total_fees": float(run.total_fees),
+                "total_slippage_cost": float(run.total_slippage_cost),
+            })
 
-        if principle == StrategyPrinciple.PAIRS_TRADING:
-            data_a, data_b = self.market_data_repository.get_pair_market_data(
-                crypto1=crypto1,
-                crypto2=crypto2,
-                timeframe=timeframe,
-                start_date=calculation_start_date,
-                end_date=end_date
-            )
-
-            if not data_a or not data_b:
-                raise ValueError("Market data is missing for one or both assets.")
-
-            df_a = pd.DataFrame(data_a)
-            df_b = pd.DataFrame(data_b)
-
-            df_a["timestamp"] = pd.to_datetime(df_a["timestamp"], utc=True)
-            df_b["timestamp"] = pd.to_datetime(df_b["timestamp"], utc=True)
-
-            df = pd.merge(
-                df_a[["timestamp", "close"]],
-                df_b[["timestamp", "close"]],
-                on="timestamp", how="inner", suffixes=("_a", "_b")
-            )
-            df = df.dropna()
-
-            if len(df) < 20:
-                raise ValueError("Not enough overlapping market data between the two pairs.")
-
-            strategy = StrategyFactory.get_strategy(principle)
-            result, hedge_ratio, intercept = strategy.run(df, parameters)
-            result = self._filter_requested_range(result, start_date, end_date)
-            
-            cointegration_pvalue = None
-            if getattr(parameters, "use_cointegration", False):
-                cointegration_pvalue = IndicatorService.calculate_cointegration_pvalue(result)
-
-            equity_curve, trades, active_bars = self._calculate_pairs_equity_curve(
-                result,
-                hedge_ratio,
-                position_sizing=position_sizing,
-                position_allocation=position_allocation,
-                initial_capital=initial_capital,
-                maker_fee=maker_fee,
-                taker_fee=taker_fee,
-                slippage_rate=slippage_rate
-            )
-            
-            period_request = type("BacktestPeriod", (), {
-                "principle": principle, "crypto1": crypto1, "crypto2": crypto2,
-                "timeframe": timeframe, "start_date": start_date, "end_date": end_date
-            })()
-
-            return self._format_pair_result(
-                result, period_request, parameters, hedge_ratio, intercept,
-                cointegration_pvalue, equity_curve, trades, is_backtest=True, initial_capital=initial_capital, active_bars=active_bars
-            )
-    
-        if principle == StrategyPrinciple.RULE_BASED:
-
-            raw_data = self.market_data_repository.get_market_data_one_currency(
-                crypto=crypto1,
-                timeframe=timeframe,
-                start_date=calculation_start_date,
-                end_date=end_date
-            )
-
-            if not raw_data:
-                raise ValueError("No market data found.")
-
-            df = pd.DataFrame(raw_data)
-
-            df["timestamp"] = pd.to_datetime(
-                df["timestamp"],
-                utc=True
-            )
-
-            numeric_columns = [
-                "open",
-                "high",
-                "low",
-                "close",
-                "volume"
-            ]
-
-            for column in numeric_columns:
-                df[column] = pd.to_numeric(
-                    df[column],
-                    errors="coerce"
-                )
-
-            df = df.dropna(
-                subset=numeric_columns
-            )
-
-            if df.empty:
-                raise ValueError(
-                    "No valid market data found."
-                )
-
-            strategy = StrategyFactory.get_strategy(principle)
-
-            result = strategy.run(df,parameters)
-            
-            result = self._filter_requested_range(result,start_date,end_date)
-
-            equity_curve, trades, active_bars = (
-                self._calculate_rule_based_equity_curve(
-                    result,
-                    initial_capital=initial_capital,
-                    position_allocation=position_allocation,
-                    position_sizing=position_sizing,
-                    maker_fee=maker_fee,
-                    taker_fee=taker_fee,
-                    slippage_rate=slippage_rate
-                )
-            )
-
-            return self._format_single_asset_result(
-                result,
-                type(
-                    "BacktestPeriod",
-                    (),
-                    {
-                        "principle": principle,
-                        "crypto1": crypto1,
-                        "crypto2": crypto2,
-                        "timeframe": timeframe,
-                        "start_date": start_date,
-                        "end_date": end_date
-                    }
-                )(),
-                parameters,
-                equity_curve,
-                trades,
-                is_backtest=True,
-                initial_capital=initial_capital,
-                active_bars=active_bars
-            )
-            
-        raise ValueError(f"Unsupported principle: {principle}")
+        return {
+            "strategy_id": saved_strategy.id,
+            "strategy_title": saved_strategy.title,
+            "timeframe": saved_strategy.timeframe,
+            "start_date": request.start_date.isoformat(),
+            "end_date": request.end_date.isoformat(),
+            "taker_fee_percentage": base_costs.taker_fee_rate * 100.0,
+            "spread_mode": spread_info.get("spread_mode"),
+            "spread_details": spread_info.get("spreads"),
+            "current_slippage_bps": current_bps,
+            "break_even_slippage_bps": self._break_even_bps(rows),
+            "results": rows,
+        }

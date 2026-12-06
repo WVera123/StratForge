@@ -20,35 +20,55 @@ class KrakenWebSocketClient:
         self.on_message = on_message
         self.running = False
 
-        # One WebSocket connection per OHLC interval.
+        # One WebSocket connection per subscription key.
         self.websockets = {}
+
+    def _subscriptions(self) -> dict[str, dict]:
+        # One WebSocket connection per subscription: an OHLC stream per
+        # interval (strategy candles) and one ticker stream (best bid/ask,
+        # used as execution price: buy at the ask, sell at the bid).
+        subscriptions = {
+            f"ohlc-{interval}": {
+                "channel": "ohlc",
+                "symbol": self.SYMBOLS,
+                "interval": interval,
+                "snapshot": True,
+            }
+            for interval in self.OHLC_INTERVALS
+        }
+        subscriptions["ticker"] = {
+            "channel": "ticker",
+            "symbol": self.SYMBOLS,
+            # Update on every best-bid/offer change, not only on trades.
+            "event_trigger": "bbo",
+            "snapshot": True,
+        }
+        return subscriptions
 
     async def connect(self):
         self.running = True
+        subscriptions = self._subscriptions()
 
         logger.info(
-            "Starting Kraken WebSocket connections for intervals: %s",
-            self.OHLC_INTERVALS,
+            "Starting Kraken WebSocket connections: %s",
+            list(subscriptions),
         )
 
         await asyncio.gather(
             *[
-                self._connect_interval(interval)
-                for interval in self.OHLC_INTERVALS
+                self._connect_channel(key, params)
+                for key, params in subscriptions.items()
             ]
         )
 
-    async def _connect_interval(self, interval):
+    async def _connect_channel(self, key, params):
         delay = 1
 
         while self.running:
             websocket = None
 
             try:
-                logger.info(
-                    "Connecting to Kraken for OHLC interval: %s minutes",
-                    interval,
-                )
+                logger.info("Connecting to Kraken for %s", key)
 
                 async with websockets.connect(
                     self.WS_URL,
@@ -56,12 +76,15 @@ class KrakenWebSocketClient:
                     ping_timeout=20,
                 ) as websocket:
 
-                    self.websockets[interval] = websocket
+                    self.websockets[key] = websocket
                     delay = 1
 
-                    await self._subscribe(websocket, interval)
+                    await websocket.send(json.dumps({
+                        "method": "subscribe",
+                        "params": params,
+                    }))
 
-                    await self._listen(websocket, interval)
+                    await self._listen(websocket, key)
 
             except asyncio.CancelledError:
                 raise
@@ -71,8 +94,8 @@ class KrakenWebSocketClient:
                     break
 
                 logger.error(
-                    "Kraken connection lost for interval %s: %s",
-                    interval,
+                    "Kraken connection lost for %s: %s",
+                    key,
                     exc,
                 )
 
@@ -83,23 +106,10 @@ class KrakenWebSocketClient:
                 delay = min(delay * 2, 60)
 
             finally:
-                if self.websockets.get(interval) is websocket:
-                    self.websockets.pop(interval, None)
+                if self.websockets.get(key) is websocket:
+                    self.websockets.pop(key, None)
 
-    async def _subscribe(self, websocket, interval):
-        subscription = {
-            "method": "subscribe",
-            "params": {
-                "channel": "ohlc",
-                "symbol": self.SYMBOLS,
-                "interval": interval,
-                "snapshot": True,
-            },
-        }
-
-        await websocket.send(json.dumps(subscription))
-
-    async def _listen(self, websocket, interval):
+    async def _listen(self, websocket, key):
         async for message in websocket:
             try:
                 data = json.loads(message)
@@ -107,16 +117,14 @@ class KrakenWebSocketClient:
 
             except json.JSONDecodeError:
                 logger.warning(
-                    "Ignoring invalid Kraken WebSocket JSON "
-                    "for interval %s",
-                    interval,
+                    "Ignoring invalid Kraken WebSocket JSON for %s",
+                    key,
                 )
 
             except Exception:
                 logger.exception(
-                    "Error processing Kraken WebSocket message "
-                    "for interval %s",
-                    interval,
+                    "Error processing Kraken WebSocket message for %s",
+                    key,
                 )
 
     async def disconnect(self):

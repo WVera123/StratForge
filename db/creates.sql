@@ -104,7 +104,10 @@ CREATE TABLE settings (
     taker_fee FLOAT NOT NULL DEFAULT 0.0,
     maker_fee FLOAT NOT NULL DEFAULT 0.0,
     slippage FLOAT NOT NULL DEFAULT 0.0,
-    position_sizing VARCHAR(50) NOT NULL DEFAULT 'fixed'
+    position_sizing VARCHAR(50) NOT NULL DEFAULT 'fixed',
+	position_allocation FLOAT NOT NULL DEFAULT 100.0,
+    spread_mode VARCHAR(16) NOT NULL DEFAULT 'observed' CHECK (spread_mode IN ('observed','fixed')),
+    spread FLOAT NOT NULL DEFAULT 0.0
 );
 
 CREATE TABLE IF NOT EXISTS paper_sessions (
@@ -176,7 +179,10 @@ CREATE TABLE IF NOT EXISTS paper_orders (
     fee NUMERIC(30,10) NOT NULL DEFAULT 0,
     slippage NUMERIC(30,10) NOT NULL DEFAULT 0,
     status VARCHAR(16) NOT NULL DEFAULT 'filled' CHECK (status IN ('filled','rejected')),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	bid NUMERIC(30,10),
+    ask NUMERIC(30,10),
+    price_source VARCHAR(16) NOT NULL DEFAULT 'candle'
 );
 CREATE INDEX IF NOT EXISTS ix_paper_orders_session ON paper_orders(session_id, created_at DESC);
 
@@ -214,3 +220,22 @@ CREATE TABLE IF NOT EXISTS paper_trades (
 );
 CREATE INDEX IF NOT EXISTS ix_paper_trades_session ON paper_trades(session_id, exit_timestamp DESC);
 
+CREATE TABLE market_quotes (
+    instrument_id BIGINT PRIMARY KEY REFERENCES instruments(id),
+    bid NUMERIC(30,10),
+    ask NUMERIC(30,10),
+    bid_qty NUMERIC(30,10),
+    ask_qty NUMERIC(30,10),
+    last NUMERIC(30,10),
+    quoted_at TIMESTAMPTZ NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS market_spread_stats (
+    instrument_id BIGINT NOT NULL REFERENCES instruments(id),
+    bucket_start TIMESTAMPTZ NOT NULL,
+    avg_spread_bps DOUBLE PRECISION NOT NULL,
+    max_spread_bps DOUBLE PRECISION NOT NULL,
+    samples INTEGER NOT NULL,
+    PRIMARY KEY (instrument_id, bucket_start)
+);

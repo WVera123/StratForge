@@ -7,7 +7,9 @@ function SettingsPage({ settings, onSaveSettings }) {
     makerFee: settings.makerFee ?? 0,
     slippage: settings.slippage ?? 0,
     positionSizing: settings.positionSizing ?? "fixed",
-    positionAllocation: settings.positionAllocation ?? 100
+    positionAllocation: settings.positionAllocation ?? 100,
+    spreadMode: settings.spreadMode ?? "observed",
+    spread: settings.spread ?? 0
   });
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -18,7 +20,9 @@ function SettingsPage({ settings, onSaveSettings }) {
       makerFee: settings.makerFee ?? 0,
       slippage: settings.slippage ?? 0,
       positionSizing: settings.positionSizing ?? "fixed",
-      positionAllocation: settings.positionAllocation ?? 100
+      positionAllocation: settings.positionAllocation ?? 100,
+      spreadMode: settings.spreadMode ?? "observed",
+      spread: settings.spread ?? 0
     });
   }, [settings]);
 
@@ -44,7 +48,9 @@ function SettingsPage({ settings, onSaveSettings }) {
       makerFee: 0,
       slippage: 0,
       positionSizing: "fixed",
-      positionAllocation: 100
+      positionAllocation: 100,
+      spreadMode: "observed",
+      spread: 0
     };
     setFormData(defaults);
     await onSaveSettings(defaults);
@@ -69,8 +75,8 @@ function SettingsPage({ settings, onSaveSettings }) {
               <p className="settings-eyebrow">Execution Fees</p>
               <label htmlFor="makerFee">Exchange Maker Fee (%)</label>
               <input id="makerFee" name="makerFee" type="number" step="0.001" min="0" value={formData.makerFee} onChange={handleChange} required />
-            
-              <label htmlFor="takerFee" style={{marginTop: '9px'}}>Exchange Taker Fee (%)</label>
+
+              <label htmlFor="takerFee" style={{ marginTop: '9px' }}>Exchange Taker Fee (%)</label>
               <input id="takerFee" name="takerFee" type="number" step="0.001" min="0" value={formData.takerFee} onChange={handleChange} required />
             </div>
             <div className="form-group">
@@ -78,6 +84,28 @@ function SettingsPage({ settings, onSaveSettings }) {
               <label htmlFor="slippage">Global Slippage Buffer (%)</label>
               <input id="slippage" name="slippage" type="number" step="0.001" min="0" value={formData.slippage} onChange={handleChange} required />
               <small>This buffer is automatically applied to every simulated order to account for order book depth and latency.</small>
+            </div>
+            <div className="form-group">
+              <p className="settings-eyebrow">Bid/Ask Spread</p>
+              <label htmlFor="spreadMode">Backtest Spread Source</label>
+              <select id="spreadMode" name="spreadMode" value={formData.spreadMode} onChange={handleChange}>
+                <option value="observed">Observed (live Kraken feed)</option>
+                <option value="fixed">Fixed value</option>
+              </select>
+
+              <label htmlFor="spread" style={{ marginTop: '9px' }}>
+                {formData.spreadMode === "observed" ? "Fallback Spread (%)" : "Spread (%)"}
+              </label>
+              <input id="spread" name="spread" type="number" step="0.001" min="0" max="5" value={formData.spread} onChange={handleChange} required />
+            </div>
+            <div className="form-group">
+              <small>
+                Historical candles have no bid/ask, so backtests buy half a spread above and sell half a spread below the candle price.
+                {formData.spreadMode === "observed"
+                  ? " Observed uses the median spread recorded from the live feed over the last 30 days; the fallback is used until at least 30 minutes have been recorded."
+                  : " The fixed value is used for every instrument."}
+                {" "}Paper trading uses the live bid/ask instead.
+              </small>
             </div>
           </div>
         </section>

@@ -1,7 +1,47 @@
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries, AreaSeries, CrosshairMode, createSeriesMarkers } from "lightweight-charts";
 
-function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
+function withOpacity(color, alpha) {
+  if (!color) return "rgba(0, 0, 0, 1)";
+
+  if (color.startsWith("#")) {
+    let hex = color.slice(1);
+    if (hex.length === 3) {
+      hex = hex.split("").map((c) => c + c).join("");
+    }
+    const int = Number.parseInt(hex, 16);
+    const r = (int >> 16) & 255;
+    const g = (int >> 8) & 255;
+    const b = int & 255;
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (color.startsWith("rgba(")) {
+    const parts = color.slice(5, -1).split(",").map((p) => p.trim());
+    return `rgba(${parts[0]}, ${parts[1]}, ${parts[2]}, ${alpha})`;
+  }
+
+  return color;
+}
+
+function toChartTimestamp(value) {
+  if (value == null) return null;
+
+  const numeric = Number(value);
+
+  if (Number.isFinite(numeric)) {
+    return Math.floor(
+      numeric > 1e12 ? numeric / 1000 : numeric
+    );
+  }
+
+  const parsed = new Date(value).getTime();
+
+  return Number.isFinite(parsed)
+    ? Math.floor(parsed / 1000)
+    : null;
+}
+
+function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor = "#A9792E", showBenchmark = true, benchmarkData = [], initialCapital, }) {
   const eqContainerRef = useRef(null);
   const ddContainerRef = useRef(null);
   const chartRefs = useRef({});
@@ -14,11 +54,25 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
 
     const sanitizeData = (rawData) => {
       const pointsMap = new Map();
+
       rawData.forEach((item) => {
-        const time = Math.floor(new Date(item.timestamp).getTime() / 1000);
-        if (Number.isFinite(time)) pointsMap.set(time, item);
+        const timestamp = item.timestamp ?? item.time;
+        const time = toChartTimestamp(timestamp);
+
+        if (time !== null) {
+          pointsMap.set(time, {
+            ...item,
+            timestamp: new Date(time * 1000).toISOString(),
+          });
+        }
       });
-      return Array.from(pointsMap.values()).sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+
+      return Array.from(pointsMap.values())
+        .sort(
+          (a, b) =>
+            toChartTimestamp(a.timestamp) -
+            toChartTimestamp(b.timestamp)
+        );
     };
 
     const cleanData = sanitizeData(data);
@@ -31,7 +85,12 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
     const ddTestData = [];
 
     // Drawdown Calculation Variables
-    const rawStartCap = cleanData[0]?.equity || 10000;
+    const rawStartCap = Number(
+      initialCapital ??
+      cleanData[0]?.equity ??
+      10000
+    );
+
     const isPairs = cleanData[0]?.price_a !== undefined;
 
     const initPriceA = isPairs ? cleanData[0]?.price_a : null;
@@ -42,12 +101,48 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
       if (isPairs && initPriceA && initPriceB) {
         const qtyA = (rawStartCap / 2) / initPriceA;
         const qtyB = (rawStartCap / 2) / initPriceB;
-        return (qtyA * point.price_a) + (qtyB * point.price_b);
-      } else if (!isPairs && initSinglePrice) {
+
+        return (
+          qtyA * point.price_a +
+          qtyB * point.price_b
+        );
+      }
+
+      if (!isPairs && initSinglePrice && point.price) {
         return rawStartCap * (point.price / initSinglePrice);
       }
+
       return rawStartCap;
     };
+
+    const normalizedBenchmark = (benchmarkData ?? [])
+      .map((item) => ({
+        time: toChartTimestamp(item.timestamp ?? item.time),
+        price: Number(item.price ?? item.close ?? item.c),
+      }))
+      .filter(
+        (item) =>
+          item.time !== null &&
+          Number.isFinite(item.price) &&
+          item.price > 0
+      )
+      .sort((a, b) => a.time - b.time);
+
+    if (
+      showBenchmark &&
+      normalizedBenchmark.length > 0
+    ) {
+      const firstBenchmarkPrice = normalizedBenchmark[0].price;
+
+      normalizedBenchmark.forEach((item) => {
+        bnhData.push({
+          time: item.time,
+          value:
+            rawStartCap *
+            (item.price / firstBenchmarkPrice),
+        });
+      });
+    }
 
     let maxStitchedEquity = 0;
     let lastTrainPoint = null;
@@ -67,8 +162,13 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
       const equity = Number(item.equity);
       if (!Number.isFinite(time) || !Number.isFinite(equity)) return;
 
-      const bnh = calcBnH(item);
-      bnhData.push({ time, value: bnh });
+      if (
+        showBenchmark &&
+        normalizedBenchmark.length === 0
+      ) {
+        const bnh = calcBnH(item);
+        bnhData.push({ time, value: bnh });
+      }
 
       maxStitchedEquity = Math.max(maxStitchedEquity, equity);
       const ddLine = maxStitchedEquity > 0 ? ((equity - maxStitchedEquity) / maxStitchedEquity) * 100 : 0;
@@ -154,14 +254,27 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
       }
     });
 
-    const bnhTitle = (isPairs && symA && symB) ? `Buy & Hold (50% ${symA} / 50% ${symB})` : "Buy & Hold";
+    const bnhTitle =
+      isPairs && symA && symB
+        ? `Buy & Hold (50% ${symA} / 50% ${symB})`
+        : "Buy & Hold";
 
-    const bnhSeries = eqChart.addSeries(LineSeries, {
-      color: "#9ca3af", lineWidth: 2, lineStyle: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 }, title: bnhTitle
-    });
+    const bnhSeries = showBenchmark
+      ? eqChart.addSeries(LineSeries, {
+        color: "#9ca3af",
+        lineWidth: 2,
+        lineStyle: 2,
+        priceFormat: {
+          type: "price",
+          precision: 2,
+          minMove: 0.01,
+        },
+        title: bnhTitle,
+      })
+      : null;
 
     const trainEqSeries = eqChart.addSeries(LineSeries, {
-      color: "#A9792E", lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 }, title: "In-Sample"
+      color: lineColor, lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 }, title: "In-Sample"
     });
 
     const testEqSeries = eqChart.addSeries(LineSeries, {
@@ -169,7 +282,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
     });
 
     const ddTrainSeries = ddChart.addSeries(AreaSeries, {
-      topColor: "rgba(169, 122, 46, 0.48)", bottomColor: "#a97a2e17", lineColor: "#A9792E", lineWidth: 2,
+      topColor: lineColor, bottomColor: withOpacity(lineColor, 0.2), lineColor: lineColor, lineWidth: 2,
       priceFormat: { type: "custom", formatter: price => `${price.toFixed(2)}%` }, title: "In-Sample DD"
     });
 
@@ -178,7 +291,9 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
       priceFormat: { type: "custom", formatter: price => `${price.toFixed(2)}%` }, title: "Out-of-Sample DD"
     });
 
-    if (bnhData.length) bnhSeries.setData(bnhData);
+    if (bnhSeries && bnhData.length) {
+      bnhSeries.setData(bnhData);
+    }
     if (trainData.length) trainEqSeries.setData(trainData);
     if (testData.length) testEqSeries.setData(testData);
     if (ddTrainData.length) ddTrainSeries.setData(ddTrainData);
@@ -233,7 +348,16 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
       ddChart.remove();
       chartRefs.current = {};
     };
-  }, [data, splitDate, symA, symB]);
+  }, [
+    data,
+    splitDate,
+    symA,
+    symB,
+    benchmarkData,
+    initialCapital,
+    showBenchmark,
+    lineColor,
+  ]);
 
   // Handle marker updates to target both the equity curve and drawdown charts simultaneously
   useEffect(() => {
@@ -289,7 +413,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle }) {
     eqTestMarkers.setMarkers(newTestMarkers);
     ddTrainMarkers.setMarkers(newTrainMarkers);
     ddTestMarkers.setMarkers(newTestMarkers);
-    
+
   }, [focusedTradeCycle, splitDate]);
 
   return (

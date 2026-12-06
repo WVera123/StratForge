@@ -14,15 +14,23 @@ from strategies.strategy_factory import StrategyFactory
 from modules.paper_trading.repositories.paper_trading_repo import PaperTradingRepository
 from modules.paper_trading.services.paper_execution_service import PaperExecutionService
 from modules.paper_trading.services.paper_portfolio_service import PaperPortfolioService
+from modules.paper_trading.services.paper_trading_analytics import PaperTradingAnalytics
+
+from modules.execution.fill_model import MAX_QUOTE_AGE_SECONDS
+from modules.execution.models import Quote
+from modules.execution.spread import resolve_spreads
+from modules.execution.signals import (
+    TIMEFRAME_DELTAS,
+    candles_to_frame,
+    pair_frame,
+    run_strategy,
+    state_to_signal,
+    target_states,
+    warmup_start as shared_warmup_start,
+)
 
 
 logger = logging.getLogger(__name__)
-
-TIMEFRAME_DELTAS = {
-    "1m": timedelta(minutes=1),
-    "1h": timedelta(hours=1),
-    "1d": timedelta(days=1),
-}
 
 
 class PaperTradingService:
@@ -42,6 +50,56 @@ class PaperTradingService:
             self.repository,
             self.portfolio_service,
         )
+        self.analytics = PaperTradingAnalytics(
+            self.repository,
+            self.market_data_repository,
+        )
+        # In the market-data worker this returns the live in-memory quote;
+        # otherwise (API process) quotes are read from market_quotes.
+        self.quote_provider = None
+
+    def set_quote_provider(self, provider):
+        self.quote_provider = provider
+
+    def _spread_rates(self, session: dict, *instrument_ids) -> dict[int, float]:
+        # Estimated spread per instrument, used only when no fresh bid/ask
+        # is available - the same estimate the backtest uses.
+        rates, _ = resolve_spreads(
+            session.get("settings") or {},
+            [int(i) for i in instrument_ids if i is not None],
+            getattr(self.market_data_repository, "get_spread_estimate", None),
+        )
+        return rates
+
+    def _get_quote(self, instrument_id: int) -> Quote | None:
+        # Latest best bid/ask, or None when no fresh quote is available
+        # (the order is then filled at the candle price).
+        data = None
+        if self.quote_provider is not None:
+            try:
+                data = self.quote_provider(int(instrument_id))
+            except Exception:
+                logger.exception("Quote provider failed")
+        if data is None:
+            try:
+                data = self.market_data_repository.get_latest_quote(int(instrument_id))
+            except Exception:
+                logger.exception("Could not read the latest quote")
+                data = None
+
+        quote = Quote.from_mapping(data)
+        if quote is None or quote.timestamp is None:
+            return None
+
+        age = (datetime.now(timezone.utc) - self._utc(quote.timestamp)).total_seconds()
+        if age > MAX_QUOTE_AGE_SECONDS:
+            logger.warning(
+                "Ignoring stale quote for instrument %s (%.0f s old)",
+                instrument_id,
+                age,
+            )
+            return None
+        return quote
 
     @staticmethod
     def _utc(value) -> datetime:
@@ -67,9 +125,10 @@ class PaperTradingService:
             "initial_capital",
             raw.get("initialCapital", 10000),
         )
+        # Stored as a percentage (0-100). Default: 100% of capital.
         position_allocation = raw.get(
             "position_allocation",
-            raw.get("positionAllocation", 1.0),
+            raw.get("positionAllocation", 100.0),
         )
 
         return {
@@ -88,10 +147,51 @@ class PaperTradingService:
                 or "fixed"
             ),
             "positionAllocation": float(
-                1.0 if position_allocation is None else position_allocation / 100
-            ),
+                100.0 if position_allocation is None else position_allocation
+            ) / 100.0,
+            "spreadMode": str(raw.get("spread_mode", raw.get("spreadMode", "observed")) or "observed"),
+            "spread": float(raw.get("spread", 0) or 0),
         }
         
+    @classmethod
+    def _session_start(cls, session: dict) -> datetime:
+        value = session.get("created_at") or session.get("started_at")
+
+        if not value:
+            raise ValueError(
+                "This paper-trading session has no creation timestamp."
+            )
+
+        return cls._utc(value)
+
+    @classmethod
+    def _warmup_start(cls, session: dict, parameters) -> datetime:
+        #Fixed start of the data window used to run the strategy.
+
+        #The window is anchored to the session start (not a rolling window),
+        #so the strategy's internal state machine always starts from the same
+        #candle. This keeps live signals, chart signals and the backtest
+        #interpretation consistent with each other.
+
+        return shared_warmup_start(
+            cls._session_start(session),
+            session["timeframe"],
+            parameters,
+        )
+
+    @staticmethod
+    def _implied_state(result, principle, session_start):
+        # Position the strategy wants after the last candle (shared logic,
+        # identical to how the backtest interprets signals).
+        states, sources = target_states(result, principle, session_start)
+        if len(states) == 0:
+            return 0, None
+        return int(states[-1]), sources[-1]
+
+    @staticmethod
+    def _state_to_signal(state, source, principle) -> str:
+        return state_to_signal(state, source, principle)
+
     def get_session_chart_data(
         self,
         session_id: int,
@@ -100,14 +200,7 @@ class PaperTradingService:
 
         session = self.get_session(session_id, user_id)
 
-        created_at = session.get("created_at")
-
-        if not created_at:
-            raise ValueError(
-                "This paper-trading session has no creation timestamp."
-            )
-
-        created_at = self._utc(created_at)
+        created_at = self._session_start(session)
         timeframe = session["timeframe"]
 
         if timeframe not in TIMEFRAME_DELTAS:
@@ -123,21 +216,18 @@ class PaperTradingService:
             session.get("parameters") or {},
         )
 
-        strategy = StrategyFactory.get_strategy(principle)
-
         # Indicators need historical candles to calculate their initial values.
         # These candles are used for calculations but will not be displayed.
-        lookback = int(
-            StrategyFactory.get_max_lookback(parameters) or 0
-        )
+        # Same window as live signal calculation, so the chart shows the
+        # signals that were actually traded.
+        warmup_start = self._warmup_start(session, parameters)
 
-        warmup_candles = max(50, lookback * 3)
-        warmup_start = (
-            created_at
-            - TIMEFRAME_DELTAS[timeframe] * warmup_candles
+        # A stopped session ends at stopped_at; active and paused sessions are charted through the current time.
+        end_date = (
+            self._utc(session["stopped_at"])
+            if session.get("stopped_at")
+            else datetime.now(timezone.utc)
         )
-
-        end_date = datetime.now(timezone.utc)
 
         instrument1 = int(session["instrument_id"])
         instrument2 = session.get("instrument2_id")
@@ -152,50 +242,7 @@ class PaperTradingService:
                 )
             )
 
-            if not rows:
-                return pd.DataFrame()
-
-            frame = pd.DataFrame(rows)
-
-            frame["timestamp"] = pd.to_datetime(
-                frame["timestamp"],
-                utc=True,
-            )
-
-            for column in (
-                "open",
-                "high",
-                "low",
-                "close",
-                "volume",
-            ):
-                if column in frame.columns:
-                    frame[column] = pd.to_numeric(
-                        frame[column],
-                        errors="coerce",
-                    )
-
-            required_columns = [
-                "timestamp",
-                "open",
-                "high",
-                "low",
-                "close",
-                "volume",
-            ]
-
-            frame = frame.dropna(
-                subset=required_columns
-            )
-
-            return (
-                frame.sort_values("timestamp")
-                .drop_duplicates(
-                    subset=["timestamp"],
-                    keep="last",
-                )
-                .reset_index(drop=True)
-            )
+            return candles_to_frame(rows)
 
         # Single-asset strategies
 
@@ -211,7 +258,7 @@ class PaperTradingService:
                     "data": [],
                 }
 
-            result = strategy.run(frame, parameters)
+            result, _, _ = run_strategy(principle, parameters, frame)
 
             if result is None or result.empty:
                 chart_data = pd.DataFrame()
@@ -252,21 +299,9 @@ class PaperTradingService:
                 ]
             ].copy()
 
-            pair_frame = pd.merge(
-                data_a[["timestamp", "close"]],
-                data_b[["timestamp", "close"]],
-                on="timestamp",
-                how="inner",
-                suffixes=("_a", "_b"),
-            )
+            merged = pair_frame(data_a, data_b)
 
-            pair_frame = (
-                pair_frame.sort_values("timestamp")
-                .dropna()
-                .reset_index(drop=True)
-            )
-
-            if pair_frame.empty:
+            if merged.empty:
                 return {
                     "session_id": session_id,
                     "created_at": created_at.isoformat(),
@@ -275,10 +310,7 @@ class PaperTradingService:
                     "data": [],
                 }
 
-            strategy_result = strategy.run(
-                pair_frame,
-                parameters,
-            )
+            strategy_result = run_strategy(principle, parameters, merged)
 
             if isinstance(strategy_result, tuple):
                 result, hedge_ratio, intercept = strategy_result
@@ -314,15 +346,13 @@ class PaperTradingService:
                             columns=[strategy_column]
                         )
 
-                if hedge_ratio is not None:
-                    chart_data["hedge_ratio"] = float(
-                        hedge_ratio
-                    )
+                # The strategy returns a per-candle hedge ratio; only fill
+                # the column when it is missing.
+                if hedge_ratio is not None and "hedge_ratio" not in chart_data.columns:
+                    chart_data["hedge_ratio"] = float(hedge_ratio)
 
-                if intercept is not None:
-                    chart_data["intercept"] = float(
-                        intercept
-                    )
+                if intercept is not None and "intercept" not in chart_data.columns:
+                    chart_data["intercept"] = float(intercept)
 
         # Filter to the actual session start
 
@@ -484,14 +514,31 @@ class PaperTradingService:
     ) -> dict:
         session = self.get_session(session_id, user_id)
 
+        analytics = self.analytics.build(session)
+
+        logger.info(
+            "Paper trading analytics | session=%s | performance=%s | equity_points=%s",
+            session_id,
+            analytics.get("performance"),
+            len(analytics.get("equity_curve", [])),
+        )
+
+        positions = self.repository.get_positions(session_id)
+        orders = self.repository.list_orders(session_id)
+        trades = self.repository.list_trades(session_id)
+        activity = self.repository.get_session_activity(session_id)
+
         return {
             "session": session,
-            "positions": self.repository.get_positions(session_id),
-            "orders": self.repository.list_orders(session_id),
-            "trades": self.repository.list_trades(session_id),
-            "activity": self.repository.get_session_activity(session_id),
+            "positions": positions,
+            "orders": orders,
+            "trades": trades,
+            "activity": activity,
+            "performance": analytics["performance"],
+            "equity_curve": analytics["equity_curve"],
+            "analytics_updated_at": analytics["analytics_updated_at"],
         }
-
+        
     def pause_session(
         self,
         session_id: int,
@@ -527,109 +574,118 @@ class PaperTradingService:
         session_id: int,
         user_id: int,
     ) -> dict:
-        session = self.get_session(session_id, user_id)
+        # Closing the positions and setting the status happen in one
+        # transaction that holds the session row lock. The market-data worker
+        # waits for this lock and then sees status 'stopped', so it cannot
+        # reopen a position between the close and the status update.
+        with self.repository.transaction() as conn:
+            session = self.repository.get_session(
+                session_id,
+                user_id,
+                conn=conn,
+                for_update=True,
+            )
 
-        if session["status"] == "stopped":
-            return session
+            if session is None:
+                raise ValueError("Paper-trading session was not found.")
 
-        is_pair = session.get("instrument2_id") is not None
+            if session["status"] == "stopped":
+                return session
 
-        if is_pair:
-            instrument1 = int(session["instrument_id"])
-            instrument2 = int(session["instrument2_id"])
             timeframe = session["timeframe"]
 
-            market1 = self.repository.get_latest_market_candle(
-                instrument1,
-                timeframe,
-            )
-            market2 = self.repository.get_latest_market_candle(
-                instrument2,
-                timeframe,
-            )
+            if session.get("instrument2_id") is not None:
+                instrument1 = int(session["instrument_id"])
+                instrument2 = int(session["instrument2_id"])
 
-            if not market1 or not market2:
-                raise ValueError(
-                    "Cannot stop this pairs-trading session because the "
-                    "latest market price for both instruments is required."
-                )
+                open_legs = [
+                    position
+                    for position in self.repository.get_positions(session_id, conn=conn)
+                    if float(position.get("quantity") or 0) != 0
+                ]
 
-            timestamp1 = self._utc(market1["timestamp"])
-            timestamp2 = self._utc(market2["timestamp"])
+                if open_legs:
+                    market1 = self.repository.get_latest_market_candle(instrument1, timeframe)
+                    market2 = self.repository.get_latest_market_candle(instrument2, timeframe)
 
-            close_timestamp = max(timestamp1, timestamp2)
+                    if not market1 or not market2:
+                        raise ValueError(
+                            "Cannot stop this pairs-trading session because the "
+                            "latest market price for both instruments is required."
+                        )
 
-            self.execution_service.execute_pair_signal(
-                session,
-                signal="exit_manual",
-                instrument1=instrument1,
-                instrument2=instrument2,
-                price1=float(market1["close"]),
-                price2=float(market2["close"]),
-                hedge_ratio=1.0,
-                candle_timestamp=close_timestamp,
-            )
-
-        else:
-            # Single-asset session: close its open position at the latest persisted market close.
-            for position in self.repository.get_positions(session_id):
-                quantity = float(position.get("quantity") or 0)
-
-                if quantity == 0:
-                    continue
-
-                market = self.repository.get_latest_market_candle(
-                    int(position["instrument_id"]),
-                    session["timeframe"],
-                )
-
-                if not market:
-                    raise ValueError(
-                        "Cannot stop this session because the latest market "
-                        "price for an open position is unavailable."
+                    close_timestamp = max(
+                        self._utc(market1["timestamp"]),
+                        self._utc(market2["timestamp"]),
                     )
 
-                timestamp = self._utc(market["timestamp"])
+                    # hedge_ratio only sizes new positions; an exit closes
+                    # both legs completely, whatever the ratio.
+                    self.execution_service.execute_pair_signal(
+                        session,
+                        signal="exit_manual",
+                        instrument1=instrument1,
+                        instrument2=instrument2,
+                        price1=float(market1["close"]),
+                        price2=float(market2["close"]),
+                        hedge_ratio=1.0,
+                        candle_timestamp=close_timestamp,
+                        quote1=self._get_quote(instrument1),
+                        quote2=self._get_quote(instrument2),
+                        spread_rates=self._spread_rates(session, instrument1, instrument2),
+                        conn=conn,
+                    )
+            else:
+                # Single-asset session: close its open position at the latest persisted market close.
+                for position in self.repository.get_positions(session_id, conn=conn):
+                    if float(position.get("quantity") or 0) == 0:
+                        continue
 
-                self.execution_service.execute_signal(
-                    session,
-                    instrument_id=int(position["instrument_id"]),
-                    signal="exit_manual",
-                    reference_price=float(market["close"]),
-                    candle_timestamp=timestamp,
-                )
+                    market = self.repository.get_latest_market_candle(
+                        int(position["instrument_id"]),
+                        timeframe,
+                    )
 
-                session = self.get_session(session_id, user_id)
+                    if not market:
+                        raise ValueError(
+                            "Cannot stop this session because the latest market "
+                            "price for an open position is unavailable."
+                        )
 
-        # Do not mark the session stopped if any position remains open.
-        remaining_positions = [
-            position
-            for position in self.repository.get_positions(session_id)
-            if float(position.get("quantity") or 0) != 0
-        ]
+                    self.execution_service.execute_signal(
+                        session,
+                        instrument_id=int(position["instrument_id"]),
+                        signal="exit_manual",
+                        reference_price=float(market["close"]),
+                        candle_timestamp=self._utc(market["timestamp"]),
+                        quote=self._get_quote(int(position["instrument_id"])),
+                        spread_rates=self._spread_rates(session, position["instrument_id"]),
+                        conn=conn,
+                    )
 
-        if remaining_positions:
-            remaining_instruments = [
-                str(position["instrument_id"])
-                for position in remaining_positions
+            # Do not mark the session stopped if any position remains open.
+            remaining_positions = [
+                position
+                for position in self.repository.get_positions(session_id, conn=conn)
+                if float(position.get("quantity") or 0) != 0
             ]
 
-            raise ValueError(
-                "Cannot stop the session because some positions could not "
-                "be closed. Open instrument IDs: "
-                + ", ".join(remaining_instruments)
+            if remaining_positions:
+                raise ValueError(
+                    "Cannot stop the session because some positions could not "
+                    "be closed. Open instrument IDs: "
+                    + ", ".join(str(p["instrument_id"]) for p in remaining_positions)
+                )
+
+            return self.repository.update_session_status(
+                session_id,
+                "stopped",
+                conn=conn,
             )
 
-        return self.repository.update_session_status(
-            session_id,
-            "stopped",
-        )
-
     def recover_sessions(self):
-        """
-        Running sessions are already persisted; historical candles are not
-        replayed automatically after a restart.
-        """
+        # All session state (cash, positions, orders) lives in the database,
+        # so running sessions continue automatically on the next candle.
         sessions = self.repository.list_running_sessions()
 
         logger.info(
@@ -639,62 +695,31 @@ class PaperTradingService:
 
         return len(sessions)
 
-    def _load_single_asset_frame(
+    def _load_frame(
         self,
         instrument_id: int,
         timeframe: str,
+        start: datetime,
         end_exclusive: datetime,
-        limit: int = 2000,
     ) -> pd.DataFrame:
-        # A bounded rolling window avoids recalculating indicators over the entire candle history.
-        rows = self.market_data_repository.get_recent_market_data_one_currency(
+        rows = self.market_data_repository.get_market_data_one_currency(
             crypto=instrument_id,
             timeframe=timeframe,
-            limit=limit,
+            start_date=start,
+            end_date=end_exclusive,
         )
 
-        if not rows:
-            return pd.DataFrame()
-
-        frame = pd.DataFrame(rows)
-
-        frame["timestamp"] = pd.to_datetime(
-            frame["timestamp"],
-            utc=True,
-        )
-
-        for col in ("open", "high", "low", "close", "volume"):
-            frame[col] = pd.to_numeric(
-                frame[col],
-                errors="coerce",
-            )
-
-        frame = frame.dropna(
-            subset=[
-                "timestamp",
-                "open",
-                "high",
-                "low",
-                "close",
-                "volume",
-            ]
-        )
-
-        # Exclude candles at or after the next interval boundary.
-        frame = frame[
-            frame["timestamp"] < pd.Timestamp(end_exclusive)
-        ]
-
-        return (
-            frame.sort_values("timestamp")
-            .reset_index(drop=True)
-        )
+        return candles_to_frame(rows)
 
     def _calculate_signal(
         self,
         session: dict,
         candle_timestamp: datetime,
     ):
+        """
+        Run the strategy on the anchored window [warmup start, closed candle]
+        and return the position the strategy wants to hold after that candle.
+        """
         principle = StrategyPrinciple(session["principle"])
 
         params = StrategyFactory.validate_parameters(
@@ -702,121 +727,72 @@ class PaperTradingService:
             session.get("parameters") or {},
         )
 
-        strategy = StrategyFactory.get_strategy(principle)
-
-        lookback = int(
-            StrategyFactory.get_max_lookback(params) or 0
-        )
-
-        history_limit = min(
-            10000,
-            max(2000, lookback * 3),
-        )
-
         timeframe = session["timeframe"]
-        end_exclusive = (
-            candle_timestamp + TIMEFRAME_DELTAS[timeframe]
-        )
-
+        session_start = self._session_start(session)
+        warmup_start = self._warmup_start(session, params)
+        end_exclusive = candle_timestamp + TIMEFRAME_DELTAS[timeframe]
         target_timestamp = pd.Timestamp(candle_timestamp)
 
+        hedge_ratio = None
+
         if principle != StrategyPrinciple.PAIRS_TRADING:
-            frame = self._load_single_asset_frame(
+            frame = self._load_frame(
                 int(session["instrument_id"]),
                 timeframe,
+                warmup_start,
                 end_exclusive,
-                history_limit,
             )
 
             if frame.empty:
                 return None
 
-            frame = frame[
-                frame["timestamp"] <= target_timestamp
-            ].reset_index(drop=True)
-
-            if frame.empty:
-                return None
-
-            # Do not calculate or execute a signal for a candle that is missing from the single-asset history.
+            # Do not calculate or execute a signal for a candle that is missing from the history.
             if not (frame["timestamp"] == target_timestamp).any():
                 return None
 
-            result = strategy.run(frame, params)
+            result, _, _ = run_strategy(principle, params, frame)
 
-            if result is None or result.empty:
+        else:
+            data_a = self._load_frame(
+                int(session["instrument_id"]),
+                timeframe,
+                warmup_start,
+                end_exclusive,
+            )
+            data_b = self._load_frame(
+                int(session["instrument2_id"]),
+                timeframe,
+                warmup_start,
+                end_exclusive,
+            )
+
+            if data_a.empty or data_b.empty:
                 return None
 
-            last = result.iloc[-1]
+            frame = pair_frame(data_a, data_b)
 
-            return {
-                "signal": str(last.get("signal", "hold")),
-                "timestamp": self._utc(last["timestamp"]),
-            }
+            if len(frame) < 20:
+                return None
 
-        # Pairs-trading strategy: load and align both instruments.
-        instrument1 = int(session["instrument_id"])
-        instrument2 = int(session["instrument2_id"])
+            # Both instruments must have a candle for the exact target time.
+            if not (frame["timestamp"] == target_timestamp).any():
+                return None
 
-        data_a = self._load_single_asset_frame(
-            instrument1,
-            timeframe,
-            end_exclusive,
-            history_limit,
-        )
-
-        data_b = self._load_single_asset_frame(
-            instrument2,
-            timeframe,
-            end_exclusive,
-            history_limit,
-        )
-
-        if data_a.empty or data_b.empty:
-            return None
-
-        frame = pd.merge(
-            data_a[["timestamp", "close"]],
-            data_b[["timestamp", "close"]],
-            on="timestamp",
-            how="inner",
-            suffixes=("_a", "_b"),
-        ).dropna()
-
-        frame = (
-            frame.sort_values("timestamp")
-            .reset_index(drop=True)
-        )
-
-        frame = frame[
-            frame["timestamp"] <= target_timestamp
-        ].reset_index(drop=True)
-
-        if len(frame) < 20:
-            return None
-
-        # Both instruments must have a candle for the exact target time.
-        if not (frame["timestamp"] == target_timestamp).any():
-            return None
-
-        result = strategy.run(frame, params)
-
-        if isinstance(result, tuple):
-            result, hedge_ratio, _intercept = result
-        else:
-            hedge_ratio = float(
-                getattr(params, "hedge_ratio", 1.0)
-            )
+            result, hedge_ratio, _intercept = run_strategy(principle, params, frame)
 
         if result is None or result.empty:
             return None
 
-        last = result.iloc[-1]
+        state, source = self._implied_state(result, principle, session_start)
+
+        if hedge_ratio is None and principle == StrategyPrinciple.PAIRS_TRADING:
+            hedge_ratio = 1.0
 
         return {
-            "signal": str(last.get("signal", "hold")),
-            "timestamp": self._utc(last["timestamp"]),
-            "hedge_ratio": float(hedge_ratio),
+            "signal": self._state_to_signal(state, source, principle),
+            "target": state,
+            "timestamp": self._utc(result.iloc[-1]["timestamp"]),
+            "hedge_ratio": float(hedge_ratio) if hedge_ratio is not None else None,
         }
 
     async def on_candle_completed(
@@ -824,7 +800,6 @@ class PaperTradingService:
         previous_candle: dict,
         current_candle: dict,
     ):
-        """Run strategy calculation and SQL operations off the WebSocket event loop."""
         import asyncio
 
         await asyncio.to_thread(
@@ -838,131 +813,165 @@ class PaperTradingService:
         previous_candle: dict,
         current_candle: dict,
     ):
-        """Called after a new interval begins; previous_candle is now closed."""
         try:
             timeframe = previous_candle["timeframe"]
 
+            if timeframe not in TIMEFRAME_DELTAS:
+                return
+
+            delta = TIMEFRAME_DELTAS[timeframe]
             closed_ts = self._utc(previous_candle["timestamp"])
             current_ts = self._utc(current_candle["timestamp"])
 
-            if (
-                timeframe not in TIMEFRAME_DELTAS
-                or current_ts != closed_ts + TIMEFRAME_DELTAS[timeframe]
-            ):
-                # Do not trade stale candles after a disconnect or missing interval.
+            if current_ts != closed_ts + delta:
+                # Do not trade across a missing interval.
+                return
+
+            # Only trade a candle while its successor is still forming. Kraken
+            # sends a snapshot of historical candles after every (re)connect;
+            # replaying those would fill orders at prices that are no longer
+            # available. 5 seconds of tolerance for clock skew.
+            now = datetime.now(timezone.utc)
+            if now >= current_ts + delta + timedelta(seconds=5):
+                logger.debug(
+                    "Skipping stale %s candle %s (replayed from snapshot)",
+                    timeframe,
+                    closed_ts,
+                )
                 return
 
             instrument_id = int(previous_candle["instrument_id"])
             sessions = self.repository.list_running_sessions()
 
-            for session in sessions:
-                if session["timeframe"] != timeframe:
-                    continue
-
-                ids = {int(session["instrument_id"])}
-
-                if session.get("instrument2_id") is not None:
-                    ids.add(int(session["instrument2_id"]))
-
-                if instrument_id not in ids:
-                    continue
-
-                if session.get("instrument2_id") is not None:
-                    # Both legs must have started the next interval before processing a pair candle.
-                    next_a = self.repository.get_market_candle(
-                        int(session["instrument_id"]),
-                        timeframe,
-                        current_ts,
-                    )
-
-                    next_b = self.repository.get_market_candle(
-                        int(session["instrument2_id"]),
-                        timeframe,
-                        current_ts,
-                    )
-
-                    if not next_a or not next_b:
-                        continue
-
-                    if not self.repository.get_market_candle(
-                        int(session["instrument_id"]),
-                        timeframe,
-                        closed_ts,
-                    ):
-                        continue
-
-                    if not self.repository.get_market_candle(
-                        int(session["instrument2_id"]),
-                        timeframe,
-                        closed_ts,
-                    ):
-                        continue
-
-                else:
-                    if int(session["instrument_id"]) != instrument_id:
-                        continue
-
-                    next_a = current_candle
-
-                signal_data = self._calculate_signal(
-                    session,
-                    closed_ts,
-                )
-
-                if not signal_data:
-                    continue
-
-                # Unique DB key is the final guard against duplicate WebSocket deliveries.
-                if not self.repository.claim_candle(
-                    int(session["id"]),
-                    timeframe,
-                    closed_ts,
-                ):
-                    continue
-
-                signal = signal_data["signal"]
-
-                if session.get("instrument2_id") is not None:
-                    self.execution_service.execute_pair_signal(
-                        session,
-                        signal=signal,
-                        instrument1=int(session["instrument_id"]),
-                        instrument2=int(session["instrument2_id"]),
-                        price1=float(next_a["open"]),
-                        price2=float(next_b["open"]),
-                        hedge_ratio=float(signal_data["hedge_ratio"]),
-                        candle_timestamp=current_ts,
-                    )
-
-                    prices = {
-                        int(session["instrument_id"]): float(next_a["open"]),
-                        int(session["instrument2_id"]): float(next_b["open"]),
-                    }
-
-                else:
-                    self.execution_service.execute_signal(
-                        session,
-                        instrument_id=instrument_id,
-                        signal=signal,
-                        reference_price=float(next_a["open"]),
-                        candle_timestamp=current_ts,
-                    )
-
-                    prices = {
-                        instrument_id: float(next_a["open"]),
-                    }
-
-                refreshed = self.get_session(int(session["id"]))
-
-                self.portfolio_service.mark_to_market(
-                    refreshed,
-                    prices,
-                    current_ts,
-                )
-
         except Exception:
-            logger.exception(
-                "Paper-trading candle processing failed"
+            logger.exception("Paper-trading candle processing failed")
+            return
+
+        for session in sessions:
+            # A failure in one session must not stop the others.
+            try:
+                self._process_session_candle(
+                    session,
+                    timeframe,
+                    instrument_id,
+                    closed_ts,
+                    current_ts,
+                    current_candle,
+                )
+            except Exception:
+                logger.exception(
+                    "Paper-trading candle processing failed for session %s",
+                    session.get("id"),
+                )
+
+    def _process_session_candle(
+        self,
+        session: dict,
+        timeframe: str,
+        instrument_id: int,
+        closed_ts: datetime,
+        current_ts: datetime,
+        current_candle: dict,
+    ):
+        if session["timeframe"] != timeframe:
+            return
+
+        is_pair = session.get("instrument2_id") is not None
+
+        ids = {int(session["instrument_id"])}
+        if is_pair:
+            ids.add(int(session["instrument2_id"]))
+
+        if instrument_id not in ids:
+            return
+
+        # Never trade candles that closed before the session started.
+        if closed_ts + TIMEFRAME_DELTAS[timeframe] <= self._session_start(session):
+            return
+
+        if is_pair:
+            # Both legs must have started the next interval before processing a pair candle.
+            next_a = self.repository.get_market_candle(
+                int(session["instrument_id"]), timeframe, current_ts
+            )
+            next_b = self.repository.get_market_candle(
+                int(session["instrument2_id"]), timeframe, current_ts
+            )
+
+            if not next_a or not next_b:
+                return
+        else:
+            next_a = current_candle
+            next_b = None
+
+        signal_data = self._calculate_signal(session, closed_ts)
+
+        if not signal_data:
+            return
+
+        session_id = int(session["id"])
+        signal = signal_data["signal"]
+
+        # The claim (unique per session and candle) and the resulting orders
+        # commit together: if execution fails, the claim is rolled back and
+        # the candle is not silently marked as processed.
+        with self.repository.transaction() as conn:
+            if not self.repository.claim_candle(
+                session_id,
+                timeframe,
+                closed_ts,
+                conn=conn,
+            ):
+                return
+
+            if is_pair:
+                prices = {
+                    int(session["instrument_id"]): float(next_a["open"]),
+                    int(session["instrument2_id"]): float(next_b["open"]),
+                }
+
+                self.execution_service.execute_pair_signal(
+                    session,
+                    signal=signal,
+                    instrument1=int(session["instrument_id"]),
+                    instrument2=int(session["instrument2_id"]),
+                    price1=prices[int(session["instrument_id"])],
+                    price2=prices[int(session["instrument2_id"])],
+                    hedge_ratio=float(signal_data.get("hedge_ratio") or 1.0),
+                    candle_timestamp=current_ts,
+                    quote1=self._get_quote(int(session["instrument_id"])),
+                    quote2=self._get_quote(int(session["instrument2_id"])),
+                    spread_rates=self._spread_rates(
+                        session, session["instrument_id"], session["instrument2_id"]
+                    ),
+                    conn=conn,
+                    require_running=True,
+                )
+            else:
+                prices = {instrument_id: float(next_a["open"])}
+
+                self.execution_service.execute_signal(
+                    session,
+                    instrument_id=instrument_id,
+                    signal=signal,
+                    reference_price=prices[instrument_id],
+                    candle_timestamp=current_ts,
+                    quote=self._get_quote(instrument_id),
+                    spread_rates=self._spread_rates(session, instrument_id),
+                    conn=conn,
+                    require_running=True,
+                )
+
+            refreshed = self.repository.get_session(session_id, conn=conn)
+
+            if refreshed is None or refreshed.get("status") != "running":
+                return
+
+            self.portfolio_service.mark_to_market(
+                refreshed,
+                prices,
+                current_ts,
+                conn=conn,
             )
 
 

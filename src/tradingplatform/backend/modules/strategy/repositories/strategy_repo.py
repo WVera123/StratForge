@@ -72,16 +72,18 @@ class StrategyRepository:
             raise ValueError(f"Strategy with id {strategy_id} was not found.")
         return self.get_strategy_by_id(strategy_id)
 
-    def get_strategies(self):
-        query = text("""
+    def get_strategies(self, user_id: int | None = None):
+        where = "WHERE s.user_id = :user_id" if user_id is not None else ""
+        query = text(f"""
             SELECT s.id, s.user_id, s.principle, p.title AS principle_title, s.title, s.instrument_id AS crypto1,
                    s.instrument2_id AS crypto2, s.timeframe, s.start_date, s.split, s.parameters,
                    s.created_at, s.updated_at
             FROM strategies s LEFT JOIN principles p ON p.key = s.principle
+            {where}
             ORDER BY s.title ASC, s.id ASC
         """)
         with engine.connect() as connection:
-            result = connection.execute(query)
+            result = connection.execute(query, {"user_id": user_id} if user_id is not None else {})
             return [StrategyEntity.from_dict(dict(row._mapping)) for row in result]
 
     def get_strategy_by_id(self, strategy_id: int):

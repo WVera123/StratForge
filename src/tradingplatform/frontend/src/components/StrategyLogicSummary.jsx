@@ -329,7 +329,7 @@ export default function StrategyLogicSummary({
 
     if (values.use_cointegration) {
         internalFilters.push(
-            `Cointegration: Blocks trades if ADF p-value > ${values.cointegration_pvalue_threshold}.`
+            `Cointegration: Blocks new trades while the rolling Engle-Granger p-value > ${values.cointegration_pvalue_threshold}.`
         );
     }
 

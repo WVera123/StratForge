@@ -18,16 +18,25 @@ class PairsTradingStrategy(BaseStrategy):
 
         signals = np.full(len(df), "hold", dtype=object)
 
-        # 1. Cointegration Guardrail
-        cointegration_ok = True
-        if getattr(parameters, "use_cointegration", False):
-            pvalue = IndicatorService.calculate_cointegration_pvalue(df)
-            p_threshold = getattr(parameters, "cointegration_pvalue_threshold", 0.05)
-            cointegration_ok = np.isnan(pvalue) or (pvalue <= p_threshold)
-
-        if not cointegration_ok or not getattr(parameters, "use_zscore", False):
+        if not getattr(parameters, "use_zscore", False):
             df["signal"] = signals
             return df, hedge_ratio, intercept
+
+        # 1. Cointegration Guardrail (per candle, from past data only).
+        # Blocks new entries while the pair is not cointegrated; exits stay allowed.
+        use_cointegration = getattr(parameters, "use_cointegration", False)
+        if use_cointegration:
+            p_threshold = getattr(parameters, "cointegration_pvalue_threshold", 0.05)
+            rolling_pvalues = IndicatorService.calculate_rolling_cointegration_pvalues(
+                df, IndicatorService.pairs_hedge_window(parameters)
+            )
+            if rolling_pvalues is None:
+                # Fail loudly instead of silently trading without the filter.
+                raise RuntimeError(
+                    "The cointegration filter needs the 'statsmodels' package. "
+                    "Install it with 'uv sync' on the server."
+                )
+            df["cointegration_pvalue"] = rolling_pvalues
 
         # 2. Extract series for execution
         z_scores = df["z_score"].to_numpy()
@@ -60,7 +69,12 @@ class PairsTradingStrategy(BaseStrategy):
                 continue
 
             corr_ok = True
-            if use_corr and correlations is not None:
+            if use_cointegration:
+                pvalue = rolling_pvalues[i]
+                # No estimate yet (too little history) -> do not open trades.
+                corr_ok = not np.isnan(pvalue) and pvalue <= p_threshold
+
+            if corr_ok and use_corr and correlations is not None:
                 corr_val = correlations[i]
                 corr_ok = not np.isnan(corr_val) and (corr_val >= corr_thresh)
 

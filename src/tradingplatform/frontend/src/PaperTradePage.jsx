@@ -17,6 +17,36 @@ import SessionActivity from "./components/SessionActivity";
 import "./css/paper-trading.css";
 
 
+function toUnixSeconds(value) {
+  if (value == null) return null;
+
+  const numeric = Number(value);
+
+  if (Number.isFinite(numeric)) {
+    return Math.floor(
+      numeric > 1e12 ? numeric / 1000 : numeric
+    );
+  }
+
+  const parsed = new Date(value).getTime();
+
+  return Number.isFinite(parsed)
+    ? Math.floor(parsed / 1000)
+    : null;
+}
+
+function getCandleClose(candle) {
+  const close = Number(
+    candle?.close ??
+    candle?.c ??
+    candle?.price
+  );
+
+  return Number.isFinite(close) && close > 0
+    ? close
+    : null;
+}
+
 const asArray = (value) =>
   Array.isArray(value)
     ? value
@@ -90,7 +120,6 @@ const fmtMoney = (value, currency = "USD") => {
     }).format(n)
     : "—";
 };
-
 
 function calculateMetrics(session, trades = []) {
   const closed = trades.filter(
@@ -185,6 +214,57 @@ function calculateMetrics(session, trades = []) {
   };
 }
 
+function aggregatePortfolio(sessions = []) {
+  const aggregate = sessions.reduce(
+    (acc, session) => {
+      acc.initial_capital += Number(
+        session.initial_capital ?? 0
+      );
+
+      acc.cash += Number(session.cash ?? 0);
+
+      acc.equity += Number(
+        session.equity ??
+        session.cash ??
+        0
+      );
+
+      acc.realized_pnl += Number(
+        session.realized_pnl ??
+        session.realised_pnl ??
+        0
+      );
+
+      acc.unrealized_pnl += Number(
+        session.unrealized_pnl ??
+        session.unrealised_pnl ??
+        0
+      );
+
+      return acc;
+    },
+    {
+      initial_capital: 0,
+      cash: 0,
+      equity: 0,
+      realized_pnl: 0,
+      unrealized_pnl: 0,
+      currency: "USD",
+    }
+  );
+
+  aggregate.total_return_percentage =
+    aggregate.initial_capital > 0
+      ? (
+        (aggregate.equity - aggregate.initial_capital) /
+        aggregate.initial_capital
+      ) * 100
+      : 0;
+
+  aggregate.available_balance = aggregate.cash;
+
+  return aggregate;
+}
 
 function readUserId(explicitUserId) {
   if (explicitUserId != null && explicitUserId !== "") {
@@ -202,7 +282,6 @@ function readUserId(explicitUserId) {
     return "";
   }
 }
-
 
 export default function PaperTradePage({
   BASE_URL = "http://localhost:8001",
@@ -244,8 +323,11 @@ export default function PaperTradePage({
       setStrategiesError("");
 
       try {
+        const id = readUserId(userId);
+
         const response = await fetch(
-          `${BASE_URL}/strategies/get`
+          `${BASE_URL}/strategies/get`,
+          id ? { headers: { "user-id": String(id) } } : undefined
         );
 
         const body = await response.json().catch(() => []);
@@ -282,7 +364,7 @@ export default function PaperTradePage({
     return () => {
       cancelled = true;
     };
-  }, [BASE_URL]);
+  }, [BASE_URL, userId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -390,55 +472,7 @@ export default function PaperTradePage({
 
         setSessions(nextSessions);
 
-        const aggregate = nextSessions.reduce(
-          (acc, session) => {
-            acc.initial_capital += Number(
-              session.initial_capital ?? 0
-            );
-
-            acc.cash += Number(session.cash ?? 0);
-
-            acc.equity += Number(
-              session.equity ??
-              session.cash ??
-              0
-            );
-
-            acc.realized_pnl += Number(
-              session.realized_pnl ??
-              session.realised_pnl ??
-              0
-            );
-
-            acc.unrealized_pnl += Number(
-              session.unrealized_pnl ??
-              session.unrealised_pnl ??
-              0
-            );
-
-            return acc;
-          },
-          {
-            initial_capital: 0,
-            cash: 0,
-            equity: 0,
-            realized_pnl: 0,
-            unrealized_pnl: 0,
-            currency: "USD",
-          }
-        );
-
-        aggregate.total_return_percentage =
-          aggregate.initial_capital > 0
-            ? (
-              (aggregate.equity - aggregate.initial_capital) /
-              aggregate.initial_capital
-            ) * 100
-            : 0;
-
-        aggregate.available_balance = aggregate.cash;
-
-        setPortfolio(aggregate);
+        setPortfolio(aggregatePortfolio(nextSessions));
 
         const target =
           nextSessions.find(
@@ -544,27 +578,106 @@ export default function PaperTradePage({
 
   const session =
     details?.session ??
-    details?.data?.session ??
-    details ??
     null;
 
-  const positions =
-    details?.positions ??
-    details?.data?.positions ??
-    [];
+  // Closed positions stay in the table as 'flat' rows with quantity 0.
+  const positions = useMemo(
+    () =>
+      (details?.positions ?? []).filter(
+        (position) =>
+          Math.abs(Number(position.quantity ?? 0)) > 0 &&
+          String(position.side ?? "").toLowerCase() !== "flat"
+      ),
+    [details]
+  );
 
   const trades =
     details?.trades ??
-    details?.recent_trades ??
-    details?.data?.trades ??
     [];
 
   const orders =
     details?.orders ??
-    details?.open_orders ??
-    details?.data?.orders ??
     [];
 
+
+  const paperBenchmark = useMemo(() => {
+    const initialCapital = Number(session?.initial_capital ?? 0);
+
+    if (
+      initialCapital <= 0 ||
+      !Array.isArray(marketCandles) ||
+      marketCandles.length === 0
+    ) {
+      return {
+        returnPct: null,
+        returnAbs: null,
+        data: [],
+      };
+    }
+
+    const sessionStart = toUnixSeconds(
+      session?.created_at ?? session?.started_at
+    );
+
+    const candles = marketCandles
+      .map((candle) => ({
+        timestamp:
+          candle.timestamp ??
+          candle.time ??
+          candle.open_time ??
+          candle.datetime,
+        time: toUnixSeconds(
+          candle.timestamp ??
+          candle.time ??
+          candle.open_time ??
+          candle.datetime
+        ),
+        close: getCandleClose(candle),
+      }))
+      .filter(
+        (candle) =>
+          candle.time !== null &&
+          candle.close !== null &&
+          (sessionStart === null || candle.time >= sessionStart)
+      )
+      .sort((a, b) => a.time - b.time);
+
+    if (candles.length === 0) {
+      return {
+        returnPct: null,
+        returnAbs: null,
+        data: [],
+      };
+    }
+
+    const firstPrice = candles[0].close;
+    const latestPrice = candles[candles.length - 1].close;
+
+    const benchmarkValue = (price) =>
+      initialCapital * (price / firstPrice);
+
+    const finalValue = benchmarkValue(latestPrice);
+    const returnAbs = finalValue - initialCapital;
+    const returnPct = (returnAbs / initialCapital) * 100;
+
+    return {
+      returnPct,
+      returnAbs,
+      data: candles.map((candle) => ({
+        timestamp: new Date(candle.time * 1000).toISOString(),
+        price: candle.close,
+      })),
+    };
+  }, [session, marketCandles]);
+
+
+  const initialCapital = Number(session?.initial_capital ?? 0);
+
+  const currentEquity = Number(
+    session?.equity ??
+    session?.cash ??
+    initialCapital
+  );
 
   const normalizedPositions = useMemo(
     () =>
@@ -579,13 +692,102 @@ export default function PaperTradePage({
     [positions, currencies]
   );
 
+  const totalReturnAbs = initialCapital > 0
+    ? currentEquity - initialCapital
+    : null;
 
-  const performance =
-    details?.performance ?? {
-      metrics: calculateMetrics(session, trades),
-      currency: "USD",
+  const performance = {
+    metrics: {
+      ...(details?.performance?.metrics ??
+        details?.performance ??
+        calculateMetrics(session, trades)),
+
+      total_return_abs: totalReturnAbs,
+      total_net_profit: totalReturnAbs,
+      currency: details?.performance?.currency ?? "USD",
+    },
+
+    equity_curve: details?.equity_curve ?? [],
+    trades,
+
+    currency: details?.performance?.currency ?? "USD",
+
+    updated_at: details?.analytics_updated_at ?? null,
+
+    benchmark: paperBenchmark,
+  };
+
+
+  const chartMarkers = useMemo(() => {
+    const markers = [];
+
+    const toMarkerTime = (value) => {
+      if (!value) return null;
+      const milliseconds = new Date(value).getTime();
+
+      return Number.isFinite(milliseconds)
+        ? Math.floor(milliseconds / 1000)
+        : null;
     };
 
+    const addEntryMarker = (side, timestamp) => {
+      const time = toMarkerTime(timestamp);
+      if (time === null) return;
+
+      const isLong = String(side).toLowerCase() === "long";
+
+      markers.push({
+        time,
+        position: isLong ? "belowBar" : "aboveBar",
+        color: isLong ? "#16a34a" : "#dc2626",
+        shape: isLong ? "arrowUp" : "arrowDown",
+        text: isLong ? "Long" : "Short"
+      });
+    };
+
+    const addExitMarker = (timestamp, pnl) => {
+      const time = toMarkerTime(timestamp);
+      if (time === null) return;
+
+      markers.push({
+        time,
+        position: "aboveBar",
+        color: "#6b7280",
+        shape: "circle",
+        text: "Exit"
+      });
+    };
+
+    // Closed trades contain both entry and exit timestamps.
+    (trades ?? []).forEach((trade) => {
+      addEntryMarker(trade.side, trade.entry_timestamp);
+
+      if (trade.exit_timestamp) {
+        addExitMarker(trade.exit_timestamp, trade.net_pnl);
+      }
+    });
+
+    (positions ?? []).forEach((position) => {
+      const timestamp = toMarkerTime(position.entry_timestamp);
+      if (timestamp === null) return;
+
+      const alreadyAdded = markers.some(
+        (marker) =>
+          marker.time === timestamp &&
+          marker.text === (
+            String(position.side).toLowerCase() === "short"
+              ? "Short"
+              : "Long"
+          )
+      );
+
+      if (!alreadyAdded) {
+        addEntryMarker(position.side, position.entry_timestamp);
+      }
+    });
+
+    return markers.sort((a, b) => a.time - b.time);
+  }, [trades, positions]);
 
   // Find the saved strategy belonging to the selected session.
   const strategyForSession = strategies.find(
@@ -652,6 +854,25 @@ export default function PaperTradePage({
           );
         } else {
           setMarketDataError("");
+        }
+
+        // Refresh the session's analytics on the same cadence as the chart.
+        // This keeps the live equity curve current without changing the session.
+        try {
+          const [detailResponse, sessionResponse] = await Promise.all([
+            api(
+              `/paper-trading/sessions/get_details/${encodeURIComponent(session.id)}`
+            ),
+            api("/paper-trading/sessions/get"),
+          ]);
+          if (!cancelled) {
+            setDetails(detailResponse);
+            const nextSessions = asArray(sessionResponse);
+            setSessions(nextSessions);
+            setPortfolio(aggregatePortfolio(nextSessions));
+          }
+        } catch (detailError) {
+          console.warn("Could not refresh paper-trading performance:", detailError);
         }
       } catch (error) {
         console.error("Paper-trading chart data error:", error);
@@ -1037,13 +1258,7 @@ export default function PaperTradePage({
                       <td>{fmtMoney(equity)}</td>
 
                       <td
-                        className={
-                          ret > 0
-                            ? "sf-value--positive"
-                            : ret < 0
-                              ? "sf-value--negative"
-                              : ""
-                        }
+                        className={"sf--value"}
                       >
                         {ret.toFixed(2)}%
                       </td>
@@ -1109,45 +1324,36 @@ export default function PaperTradePage({
           </div>
 
 
-          <PerformanceOverview performance={performance} />
-
           <section className="paper-layout paper-layout--chart">
-            {marketDataLoading ? (
+            {marketDataLoading && marketCandles.length === 0 ? (
               <div className="sf-chart-placeholder">
                 Loading chart data...
               </div>
             ) : marketCandles.length === 0 ? (
               <div className="sf-chart-placeholder">
-                No chart data is available for this session yet.
+                {marketDataError || "No chart data is available for this session yet."}
               </div>
             ) : (
               <PaperTradingChart
                 candles={marketCandles}
+                markers={chartMarkers}
                 symbol={instrument}
                 timeframe={timeframe}
-                isLive={false}
+                isLive={status === "running"}
                 loading={marketDataLoading}
                 error={marketDataError}
               />
             )}
           </section>
 
-
           <section className="paper-section">
             <div className="paper-section__heading">
               <div>
                 <h2>Open positions</h2>
-
-                <p>
-                  Positions held by this session only.
-                </p>
+                <p>Positions held by this session only.</p>
               </div>
-
-              <span className="sf-count">
-                {normalizedPositions.length}
-              </span>
+              <span className="sf-count">{normalizedPositions.length}</span>
             </div>
-
             <OpenPositions
               positions={normalizedPositions}
               currencies={currencies}
@@ -1155,8 +1361,8 @@ export default function PaperTradePage({
             />
           </section>
 
+          <PerformanceOverview performance={performance} />
 
-          {/* Session activity */}
           <section className="paper-section">
             <div className="paper-section__heading">
               <div>

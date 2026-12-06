@@ -1,75 +1,263 @@
-export function calculateBacktestMetrics(metrics, trades = [], bnhReturnPct = 0, bnhReturnAbs = 0) {
+
+export function calculateBacktestMetrics(
+    metrics,
+    trades = [],
+    bnhReturnPct = null,
+    bnhReturnAbs = null,
+    options = {}
+) {
     if (!metrics) return null;
 
-    // Fallback to flat property names if the nested ones are missing
-    const totalReturn = metrics.total_return_percentage ?? metrics.total_return ?? 0;
-    const excessReturn = totalReturn - bnhReturnPct;
-    const maxDrawdown = metrics.max_drawdown_percentage ?? metrics.max_drawdown ?? 0;
-    const winRate = metrics.win_rate ?? 0;
+    const {
+        showBenchmark = true,
+        isPaperTrading = false,
+    } = options;
 
-    let computedAvgWin = 0;
-    let computedAvgLoss = 0;
-    let computedAvgTradeReturn = 0;
+    const number = (value, fallback = 0) => {
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : fallback;
+    };
 
-    const exitTrades = trades.filter(t => t.action === 'sell' || t.action === 'exit');
+    const optionalNumber = (value) => {
+        if (value === null || value === undefined || value === "") {
+            return null;
+        }
 
-    if (exitTrades.length > 0) {
-        const wins = exitTrades.filter(t => Number(t.pnl) > 0);
-        const losses = exitTrades.filter(t => Number(t.pnl) < 0);
+        const parsed = Number(value);
+        return Number.isFinite(parsed) ? parsed : null;
+    };
 
-        const totalWin = wins.reduce((sum, t) => sum + Number(t.pnl), 0);
-        const totalLoss = losses.reduce((sum, t) => sum + Number(t.pnl), 0);
+    const formatPercentage = (value, decimals = 2) => {
+        const parsed = optionalNumber(value);
+        return parsed === null ? "—" : `${parsed.toFixed(decimals)}%`;
+    };
 
-        computedAvgWin = wins.length > 0 ? totalWin / wins.length : 0;
-        computedAvgLoss = losses.length > 0 ? totalLoss / losses.length : 0;
+    const totalReturnAbs = optionalNumber(
+        metrics.total_return_abs ??
+        metrics.total_net_profit ??
+        metrics.total_return ??
+        metrics.net_realized_pnl
+    );
 
-        let totalReturnPct = 0;
-        exitTrades.forEach(t => {
-            const pnl = Number(t.pnl);
-            const equityBefore = Number(t.equity_after) - pnl;
-            if (equityBefore > 0) {
-                totalReturnPct += (pnl / equityBefore) * 100;
-            }
-        });
-        computedAvgTradeReturn = totalReturnPct / exitTrades.length;
+    const totalReturn = optionalNumber(
+        metrics.total_return_percentage ?? metrics.total_return_pct
+    );
+
+    const benchmarkPct = optionalNumber(bnhReturnPct);
+    const benchmarkAbs = optionalNumber(bnhReturnAbs);
+
+    const maxDrawdown = optionalNumber(
+        metrics.max_drawdown_percentage ?? metrics.max_drawdown
+    );
+
+    const winRate = optionalNumber(metrics.win_rate);
+    const currency = metrics.currency ?? "USD";
+
+    const money = (value) => {
+        const parsed = optionalNumber(value);
+
+        if (parsed === null) return "—";
+
+        return new Intl.NumberFormat(undefined, {
+            style: "currency",
+            currency,
+            maximumFractionDigits: 2,
+        }).format(parsed);
+    };
+
+    let avgWin;
+    let avgLoss;
+    let avgTradeReturn;
+
+    if (isPaperTrading) {
+        // Paper-trading analytics are calculated by the backend.
+        avgWin = optionalNumber(metrics.avg_win);
+        avgLoss = optionalNumber(metrics.avg_loss);
+        avgTradeReturn = optionalNumber(
+            metrics.avg_trade_return_percentage
+        );
+    } else {
+        // Preserve the existing backtesting fallback calculations.
+        const exitTrades = trades.filter((trade) =>
+            ["sell", "exit"].includes(
+                String(trade.action ?? "").toLowerCase()
+            )
+        );
+
+        const wins = exitTrades.filter((trade) =>
+            number(trade.net_pnl ?? trade.pnl) > 0
+        );
+
+        const losses = exitTrades.filter((trade) =>
+            number(trade.net_pnl ?? trade.pnl) < 0
+        );
+
+        const pnlOf = (trade) =>
+            number(trade.net_pnl ?? trade.pnl);
+
+        const computedAvgWin = wins.length
+            ? wins.reduce((sum, trade) => sum + pnlOf(trade), 0) / wins.length
+            : null;
+
+        const computedAvgLoss = losses.length
+            ? Math.abs(
+                losses.reduce((sum, trade) => sum + pnlOf(trade), 0) /
+                losses.length
+            )
+            : null;
+
+        const returns = exitTrades
+            .map((trade) => {
+                const pnl = pnlOf(trade);
+                const equityBefore = number(trade.equity_after) - pnl;
+
+                return equityBefore > 0
+                    ? (pnl / equityBefore) * 100
+                    : null;
+            })
+            .filter((value) => value !== null);
+
+        const computedAvgTradeReturn = returns.length
+            ? returns.reduce((sum, value) => sum + value, 0) / returns.length
+            : null;
+
+        avgWin = optionalNumber(metrics.avg_win) ?? computedAvgWin;
+        avgLoss = optionalNumber(metrics.avg_loss) ?? computedAvgLoss;
+        avgTradeReturn =
+            optionalNumber(metrics.avg_trade_return_percentage) ??
+            computedAvgTradeReturn;
     }
 
-    const finalAvgWin = metrics.avg_win ? metrics.avg_win : computedAvgWin;
-    const finalAvgLoss = metrics.avg_loss ? metrics.avg_loss : computedAvgLoss;
-    const finalAvgTradeRet = metrics.avg_trade_return_percentage ? metrics.avg_trade_return_percentage : computedAvgTradeReturn;
+    const profitFactor = optionalNumber(metrics.profit_factor);
+    const sharpeRatio = optionalNumber(metrics.sharpe_ratio);
 
-    const profitFactor = metrics.profit_factor != null
-        ? Number(metrics.profit_factor).toFixed(2)
-        : (metrics.number_of_trades > 0 && metrics.total_return > 0) ? "N/A" : "0.00";
-
-    const sharpeRatio = metrics.sharpe_ratio != null
-        ? Number(metrics.sharpe_ratio).toFixed(2)
-        : (metrics.number_of_trades > 0 && metrics.total_return > 0) ? "N/A" : "0.00";
+    const totalFees = optionalNumber(metrics.total_fees);
+    // Paper sessions report total_slippage, backtests total_slippage_cost.
+    const totalSlippage = optionalNumber(metrics.total_slippage ?? metrics.total_slippage_cost);
+    const totalSpread = optionalNumber(metrics.total_spread_cost);
+    const spreadBps = optionalNumber(metrics.spread_bps);
+    const spreadBpsB = optionalNumber(metrics.spread_bps_b);
+    const spreadSources = (metrics.spread_details ?? []).map((item) => item.source);
 
     const metricItems = [
-        { label: "Total Return PCT", value: `${Number(totalReturn).toFixed(2)}%` },
-        { label: "Total Return ABS", value: `$${(metrics.total_return_abs ?? metrics.total_return ?? 0).toFixed(2)}` },
-        { label: "Total B&H Return PCT", value: `${Number(bnhReturnPct).toFixed(2)}%` },
-        { label: "Total B&H Return ABS", value: `$${Number(bnhReturnAbs).toFixed(2)}` },
-        { label: "Excess Return", value: `${excessReturn > 0 ? '+' : ''}${Number(excessReturn).toFixed(2)}%` },
-        { label: "Max Drawdown", value: `${Number(maxDrawdown).toFixed(2)}%` },
-        { label: "Profit Factor", value: profitFactor },
-        { label: "Sharpe Ratio", value: sharpeRatio },
-        { label: "Win Rate", value: `${Number(winRate).toFixed(2)}%` },
-        { label: "Avg Trade Return", value: `${Number(finalAvgTradeRet).toFixed(2)}%` },
-        { label: "Average Win", value: `$${Number(finalAvgWin).toFixed(2)}` },
-        { label: "Average Loss", value: `-$${Math.abs(finalAvgLoss).toFixed(2)}` },
-        { label: "Time in Market", value: `${Number(metrics.market_exposure_percentage ?? 0).toFixed(1)}%` },
-        { label: "Fee & Slippage Drag", value: `-$${Number(metrics.total_fees ?? 0).toFixed(2)}` }
+        {
+            label: "Total Return PCT",
+            value: formatPercentage(totalReturn),
+        },
+        {
+            label: "Total Return ABS",
+            value: money(totalReturnAbs),
+        },
     ];
+
+    if (showBenchmark) {
+        metricItems.push(
+            {
+                label: "Total B&H Return PCT",
+                value: formatPercentage(benchmarkPct),
+            },
+            {
+                label: "Total B&H Return ABS",
+                value: money(benchmarkAbs),
+            },
+            {
+                label: "Excess Return",
+                value:
+                    totalReturn === null || benchmarkPct === null
+                        ? "—"
+                        : formatPercentage(totalReturn - benchmarkPct),
+            }
+        );
+    }
+
+    metricItems.push(
+        {
+            label: "Max Drawdown",
+            value: formatPercentage(maxDrawdown),
+        },
+        {
+            label: "Profit Factor",
+            value: profitFactor === null ? "—" : profitFactor.toFixed(2),
+        },
+        {
+            label: "Sharpe Ratio",
+            value: sharpeRatio === null ? "—" : sharpeRatio.toFixed(2),
+        },
+        {
+            label: "Win Rate",
+            value: formatPercentage(winRate),
+        },
+        {
+            label: "Avg Trade Return",
+            value: formatPercentage(avgTradeReturn),
+        },
+        {
+            label: "Average Win",
+            value: money(avgWin),
+        },
+        {
+            label: "Average Loss",
+            value:
+                avgLoss === null
+                    ? "—"
+                    : `-${money(Math.abs(avgLoss))}`,
+        },
+        {
+            label: "Time in Market",
+            value: formatPercentage(
+                metrics.market_exposure_percentage,
+                1
+            ),
+        },
+        {
+            label: totalSpread === null ? "Fee & Slippage Drag" : "Fee, Slippage & Spread Drag",
+            value:
+                totalFees === null && totalSlippage === null && totalSpread === null
+                    ? "—"
+                    : `-${money(
+                        Math.abs(number(totalFees) + number(totalSlippage) + number(totalSpread))
+                    )}`,
+        }
+    );
+
+    if (spreadBps !== null) {
+        const pairSpread = spreadBpsB !== null && (metrics.spread_details ?? []).length > 1;
+        const source = spreadSources.includes("observed")
+            ? spreadSources.every((item) => item === "observed") ? "observed" : "observed / settings"
+            : "settings";
+        metricItems.push({
+            label: "Estimated Spread",
+            value: `${spreadBps.toFixed(2)}${pairSpread ? ` / ${spreadBpsB.toFixed(2)}` : ""} bps (${source})`,
+        });
+    }
+
+    const reasons = metrics.exit_reasons ?? {};
 
     const exitReasons = [
-        { label: "Rule Exits", value: metrics.exit_reasons?.rule_sell || 0 },
-        { label: "Target Reversions", value: metrics.exit_reasons?.target || 0 },
-        { label: "Stop Loss Hits", value: metrics.exit_reasons?.stop || 0 },
-        { label: "Time Limit Exits", value: metrics.exit_reasons?.time || 0 },
-        { label: "System Force Closes", value: metrics.exit_reasons?.force_close || 0 }
+        {
+            label: "Rule Exits",
+            value: number(reasons.rule_sell),
+        },
+        {
+            label: "Target Reversions",
+            value: number(reasons.target),
+        },
+        {
+            label: "Stop Loss Hits",
+            value: number(reasons.stop),
+        },
+        {
+            label: "Time Limit Exits",
+            value: number(reasons.time),
+        },
+        {
+            label: "System Force Closes",
+            value: number(reasons.force_close),
+        },
     ];
 
-    return { metricItems, exitReasons };
+    return {
+        metricItems,
+        exitReasons,
+    };
 }

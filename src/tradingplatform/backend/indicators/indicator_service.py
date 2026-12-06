@@ -355,6 +355,12 @@ class IndicatorService:
         return df
 
     @staticmethod
+    def pairs_hedge_window(parameters) -> int:
+        # Trailing window (in candles) used to estimate the hedge ratio.
+        zscore_period = int(getattr(parameters, "zscore_period", 50) or 50)
+        return max(100, 4 * zscore_period)
+
+    @staticmethod
     def calculate_pairs_features(
         df: pd.DataFrame,
         parameters
@@ -368,16 +374,25 @@ class IndicatorService:
         log_a = np.log(price_a.replace(0, np.nan)).ffill()
         log_b = np.log(price_b.replace(0, np.nan)).ffill()
 
-        valid_mask = log_a.notna() & log_b.notna()
-        if valid_mask.sum() >= 10:
-            beta, intercept = np.polyfit(log_b[valid_mask], log_a[valid_mask], 1)
-        else:
-            beta, intercept = 1.0, 0.0
+        # Rolling OLS of log_a on log_b over a trailing window, shifted by one
+        # candle: the hedge ratio used at candle t is estimated only from
+        # candles before t. A single fit over the whole dataset would use
+        # future prices (lookahead bias) in the backtest.
+        window = IndicatorService.pairs_hedge_window(parameters)
+        min_periods = min(window, 30)
 
-        df["hedge_ratio"] = float(beta)
-        df["intercept"] = float(intercept)
+        mean_a = log_a.rolling(window, min_periods=min_periods).mean()
+        mean_b = log_b.rolling(window, min_periods=min_periods).mean()
+        cov_ab = log_a.rolling(window, min_periods=min_periods).cov(log_b)
+        var_b = log_b.rolling(window, min_periods=min_periods).var()
 
-        df["spread"] = log_a - (intercept + beta * log_b)
+        beta_series = (cov_ab / var_b.replace(0, np.nan)).shift(1)
+        intercept_series = (mean_a - (cov_ab / var_b.replace(0, np.nan)) * mean_b).shift(1)
+
+        df["hedge_ratio"] = beta_series
+        df["intercept"] = intercept_series
+
+        df["spread"] = log_a - (intercept_series + beta_series * log_b)
 
         zscore_period = getattr(parameters, "zscore_period", 50)
         spread_mean = df["spread"].rolling(zscore_period).mean()
@@ -391,9 +406,106 @@ class IndicatorService:
 
         # Output the exact log prices to accurately visually represent the statistical gap the algorithm sees
         df["normalized_a"] = log_a
-        df["normalized_b"] = intercept + beta * log_b
+        df["normalized_b"] = intercept_series + beta_series * log_b
+
+        # Latest estimate: the ratio that would be used for a new position now.
+        valid_beta = beta_series.dropna()
+        if valid_beta.empty:
+            beta, intercept = 1.0, 0.0
+        else:
+            beta = float(valid_beta.iloc[-1])
+            intercept = float(intercept_series.loc[valid_beta.index[-1]])
 
         return df, float(beta), float(intercept)
+
+    @staticmethod
+    def calculate_rolling_cointegration_pvalues(
+        df: pd.DataFrame,
+        window: int,
+    ) -> np.ndarray | None:
+        # Engle-Granger cointegration p-value per candle, on a rolling window.
+        #
+        # For every window: OLS of log_a on log_b (with constant), then a
+        # Dickey-Fuller test (no lags) on the residuals and MacKinnon's
+        # p-value for 2 variables. This equals
+        # statsmodels.tsa.stattools.coint(a, b, maxlag=0, autolag=None).
+        #
+        # The window sums are computed with rolling sums, so the cost is O(n)
+        # and the p-value is updated every candle instead of once per block.
+        # The value at candle t uses only candles before t (shift by one),
+        # like the hedge ratio.
+        try:
+            from statsmodels.tsa.adfvalues import mackinnonp
+        except Exception:
+            return None
+
+        window = int(window)
+        n_rows = len(df)
+        if window < 20 or n_rows <= window:
+            return np.full(n_rows, np.nan)
+
+        log_a = np.log(df["close_a"].astype(float).replace(0, np.nan)).ffill()
+        log_b = np.log(df["close_b"].astype(float).replace(0, np.nan)).ffill()
+
+        # Shift both series to start near zero: the test is translation
+        # invariant, and small values keep the rolling sums precise.
+        first_valid = log_a.first_valid_index()
+        if first_valid is None or log_b.first_valid_index() is None:
+            return np.full(n_rows, np.nan)
+        a = log_a - log_a.loc[first_valid]
+        b = log_b - log_b.loc[log_b.first_valid_index()]
+
+        n = window
+        m = n - 1
+
+        def roll(series, length):
+            return series.rolling(length, min_periods=length).sum()
+
+        # Cointegrating regression over the n points of the window.
+        s_a, s_b = roll(a, n), roll(b, n)
+        s_ab, s_bb = roll(a * b, n), roll(b * b, n)
+        var_b = s_bb - s_b * s_b / n
+        beta = (s_ab - s_a * s_b / n) / var_b.replace(0, np.nan)
+        alpha = (s_a - beta * s_b) / n
+
+        # Dickey-Fuller regression d(e_i) = rho * e_(i-1) over the last
+        # n - 1 differences of the window.
+        lag_a, lag_b = a.shift(1), b.shift(1)
+        d_a, d_b = a - lag_a, b - lag_b
+
+        l_a, l_b = roll(lag_a, m), roll(lag_b, m)
+        l_aa, l_bb, l_ab = roll(lag_a * lag_a, m), roll(lag_b * lag_b, m), roll(lag_a * lag_b, m)
+        sum_da, sum_db = roll(d_a, m), roll(d_b, m)
+        la_da, la_db = roll(lag_a * d_a, m), roll(lag_a * d_b, m)
+        lb_da, lb_db = roll(lag_b * d_a, m), roll(lag_b * d_b, m)
+        da_da, da_db, db_db = roll(d_a * d_a, m), roll(d_a * d_b, m), roll(d_b * d_b, m)
+
+        sxx = (
+            l_aa - 2 * alpha * l_a - 2 * beta * l_ab
+            + m * alpha * alpha + 2 * alpha * beta * l_b + beta * beta * l_bb
+        )
+        sxy = (
+            la_da - beta * la_db - alpha * sum_da + alpha * beta * sum_db
+            - beta * lb_da + beta * beta * lb_db
+        )
+        syy = da_da - 2 * beta * da_db + beta * beta * db_db
+
+        sxx = sxx.where(sxx > 1e-18)
+        rho = sxy / sxx
+        ssr = (syy - sxy * sxy / sxx).clip(lower=0.0)
+        se = np.sqrt(ssr / (m - 1) / sxx)
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            tstat = np.where(se > 0, rho / se, -np.inf)
+        tstat = pd.Series(tstat, index=df.index).where(rho.notna())
+
+        values = tstat.to_numpy()
+        pvalues = np.full(n_rows, np.nan)
+        finite = ~np.isnan(values)
+        pvalues[finite] = [float(mackinnonp(v, regression="c", N=2)) for v in values[finite]]
+
+        # Shift: the p-value used at candle t comes from candles before t.
+        return pd.Series(pvalues, index=df.index).shift(1).to_numpy()
 
     @staticmethod
     def calculate_cointegration_pvalue(

@@ -122,6 +122,7 @@ class PaperTradingRepository:
         session_id: int,
         user_id: int | None = None,
         conn=None,
+        for_update: bool = False,
     ) -> dict | None:
         sql = """
             SELECT *
@@ -133,6 +134,13 @@ class PaperTradingRepository:
         if user_id is not None:
             sql += " AND user_id = :user_id"
             params["user_id"] = user_id
+
+        if for_update:
+            # Row lock: serialises the market-data worker and API actions
+            # (stop/pause) that change the same session.
+            if conn is None:
+                raise ValueError("A row lock requires an open transaction.")
+            sql += " FOR UPDATE"
 
         if conn is not None:
             row = conn.execute(text(sql), params).fetchone()
@@ -207,6 +215,19 @@ class PaperTradingRepository:
         self,
         session_id: int,
         status: str,
+        conn=None,
+    ) -> dict | None:
+        if conn is not None:
+            return self._update_session_status(session_id, status, conn)
+
+        with engine.begin() as connection:
+            return self._update_session_status(session_id, status, connection)
+
+    def _update_session_status(
+        self,
+        session_id: int,
+        status: str,
+        conn,
     ) -> dict | None:
         if status not in {"running", "paused", "stopped"}:
             raise ValueError("Invalid paper session status.")
@@ -230,84 +251,83 @@ class PaperTradingRepository:
             ),
         }
 
-        with engine.begin() as conn:
-            # Lock the session row to prevent concurrent status changes from creating inconsistent activity events.
-            current = conn.execute(
-                text("""
-                    SELECT status
-                    FROM paper_sessions
-                    WHERE id = :session_id
-                    FOR UPDATE
-                """),
-                {"session_id": session_id},
-            ).fetchone()
-
-            if current is None:
-                return None
-
-            previous_status = current.status
-
-            if previous_status == status:
-                return self.get_session(session_id, conn=conn)
-
-            query = text("""
-                UPDATE paper_sessions
-                SET status = :status,
-                    started_at = CASE
-                        WHEN :status = 'running' AND started_at IS NULL
-                        THEN NOW()
-                        ELSE started_at
-                    END,
-                    paused_at = CASE
-                        WHEN :status = 'paused' THEN NOW()
-                        ELSE paused_at
-                    END,
-                    stopped_at = CASE
-                        WHEN :status = 'stopped' THEN NOW()
-                        ELSE stopped_at
-                    END,
-                    updated_at = NOW()
+        # Lock the session row to prevent concurrent status changes from creating inconsistent activity events.
+        current = conn.execute(
+            text("""
+                SELECT status
+                FROM paper_sessions
                 WHERE id = :session_id
-                RETURNING *
-            """)
+                FOR UPDATE
+            """),
+            {"session_id": session_id},
+        ).fetchone()
 
-            row = conn.execute(
-                query,
+        if current is None:
+            return None
+
+        previous_status = current.status
+
+        if previous_status == status:
+            return self.get_session(session_id, conn=conn)
+
+        query = text("""
+            UPDATE paper_sessions
+            SET status = :status,
+                started_at = CASE
+                    WHEN :status = 'running' AND started_at IS NULL
+                    THEN NOW()
+                    ELSE started_at
+                END,
+                paused_at = CASE
+                    WHEN :status = 'paused' THEN NOW()
+                    ELSE paused_at
+                END,
+                stopped_at = CASE
+                    WHEN :status = 'stopped' THEN NOW()
+                    ELSE stopped_at
+                END,
+                updated_at = NOW()
+            WHERE id = :session_id
+            RETURNING *
+        """)
+
+        row = conn.execute(
+            query,
+            {
+                "session_id": session_id,
+                "status": status,
+            },
+        ).fetchone()
+
+        session = self._mapping(row)
+
+        event = event_mapping.get((previous_status, status))
+
+        if event:
+            event_type, description = event
+
+            conn.execute(
+                text("""
+                    INSERT INTO paper_session_activity (
+                        session_id,
+                        event_type,
+                        description
+                    )
+                    VALUES (
+                        :session_id,
+                        :event_type,
+                        :description
+                    )
+                """),
                 {
                     "session_id": session_id,
-                    "status": status,
+                    "event_type": event_type,
+                    "description": description,
                 },
-            ).fetchone()
+            )
 
-            session = self._mapping(row)
+        return session
 
-            event = event_mapping.get((previous_status, status))
-
-            if event:
-                event_type, description = event
-
-                conn.execute(
-                    text("""
-                        INSERT INTO paper_session_activity (
-                            session_id,
-                            event_type,
-                            description
-                        )
-                        VALUES (
-                            :session_id,
-                            :event_type,
-                            :description
-                        )
-                    """),
-                    {
-                        "session_id": session_id,
-                        "event_type": event_type,
-                        "description": description,
-                    },
-                )
-
-            return session
-    
     def update_session_portfolio(
         self,
         session_id: int,
@@ -350,6 +370,7 @@ class PaperTradingRepository:
         session_id: int,
         timeframe: str,
         candle_timestamp: datetime,
+        conn=None,
     ) -> bool:
         query = text("""
             INSERT INTO paper_candle_executions (
@@ -363,15 +384,19 @@ class PaperTradingRepository:
             RETURNING id
         """)
 
-        with engine.begin() as conn:
-            row = conn.execute(
-                query,
-                {
-                    "session_id": session_id,
-                    "timeframe": timeframe,
-                    "candle_timestamp": candle_timestamp,
-                },
-            ).fetchone()
+        params = {
+            "session_id": session_id,
+            "timeframe": timeframe,
+            "candle_timestamp": candle_timestamp,
+        }
+
+        # When a connection is passed, the claim commits or rolls back
+        # together with the orders it guards.
+        if conn is not None:
+            row = conn.execute(query, params).fetchone()
+        else:
+            with engine.begin() as connection:
+                row = connection.execute(query, params).fetchone()
 
         return row is not None
 
@@ -443,7 +468,7 @@ class PaperTradingRepository:
         params = {"session_id": session_id}
 
         if conn is not None:
-            rows = conn.execute(query, params)
+            rows = conn.execute(query, params).all()
         else:
             with engine.connect() as connection:
                 rows = connection.execute(query, params).all()
@@ -464,15 +489,22 @@ class PaperTradingRepository:
         fee: float,
         slippage: float,
         status: str = "filled",
+        bid: float | None = None,
+        ask: float | None = None,
+        price_source: str = "candle",
         conn=None,
     ) -> dict:
+        # bid/ask: best quote at execution time; price_source tells whether
+        # the fill used the ask (buy), the bid (sell) or the candle price.
         query = text("""
             INSERT INTO paper_orders (
                 session_id, instrument_id, candle_timestamp, side, order_type, quantity,
-                signal, reference_price, fill_price, fee, slippage, status
+                signal, reference_price, fill_price, fee, slippage, status,
+                bid, ask, price_source
             ) VALUES (
                 :session_id, :instrument_id, :candle_timestamp, :side, 'market', :quantity,
-                :signal, :reference_price, :fill_price, :fee, :slippage, :status
+                :signal, :reference_price, :fill_price, :fee, :slippage, :status,
+                :bid, :ask, :price_source
             )
             RETURNING *
         """)
@@ -489,6 +521,9 @@ class PaperTradingRepository:
             "fee": fee,
             "slippage": slippage,
             "status": status,
+            "bid": bid,
+            "ask": ask,
+            "price_source": price_source,
         }
 
         if conn is not None:
@@ -638,3 +673,32 @@ class PaperTradingRepository:
             ).fetchone()
 
         return self._mapping(row)
+  
+    def get_all_session_orders(self, session_id: int) -> list[dict]:
+        #Return every filled order in exact execution order for equity replay.
+        query = text("""
+            SELECT *
+            FROM paper_orders
+            WHERE session_id = :session_id
+              AND status = 'filled'
+            ORDER BY candle_timestamp ASC, id ASC
+        """)
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(query, {"session_id": session_id})
+            ]
+
+    def get_all_session_trades(self, session_id: int) -> list[dict]:
+        #Return every completed trade in chronological order for metrics.
+        query = text("""
+            SELECT *
+            FROM paper_trades
+            WHERE session_id = :session_id
+            ORDER BY exit_timestamp ASC, id ASC
+        """)
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(query, {"session_id": session_id})
+            ]

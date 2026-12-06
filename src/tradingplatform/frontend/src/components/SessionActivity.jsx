@@ -3,7 +3,7 @@ import React from "react";
 import usePagination from "../hooks/usePagination";
 import Pagination from "../helpers/Pagination";
 
-const ITEMS_PER_PAGE = 5;
+const ITEMS_PER_PAGE = 10;
 
 function eventTone(type = "") {
   const value = String(type).toLowerCase();

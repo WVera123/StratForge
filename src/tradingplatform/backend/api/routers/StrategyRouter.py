@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
 
 from modules.strategy.services.strategy_service import StrategyService
 from modules.strategy.schemas.strategy import Strategy, StrategyCreate, StrategyPreviewRequest
@@ -8,9 +8,10 @@ strategy_service = StrategyService()
 
 
 @router.get("/strategies/get")
-def get_strategies():
+def get_strategies(user_id: int | None = Header(default=None)):
+    # Optional "user-id" header: when present, only that user's strategies are returned.
     try:
-        return strategy_service.get_strategies()
+        return strategy_service.get_strategies(user_id)
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error))
 

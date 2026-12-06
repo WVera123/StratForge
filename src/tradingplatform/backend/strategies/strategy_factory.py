@@ -127,6 +127,11 @@ class StrategyFactory:
             if key in values and isinstance(values[key], (int, float)):
                 periods.append(int(values[key]))
                 
+        # Pairs trading estimates its hedge ratio over a longer trailing window.
+        if type(parameters).__name__ == "PairsTradingParameters":
+            from indicators.indicator_service import IndicatorService
+            periods.append(IndicatorService.pairs_hedge_window(parameters))
+
         if not periods:
             return 1
 

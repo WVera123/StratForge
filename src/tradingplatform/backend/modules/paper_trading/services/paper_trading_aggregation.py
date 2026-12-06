@@ -1,8 +1,7 @@
-"""Aggregation helpers for independent paper-trading sessions.
+#Aggregation helpers for independent paper-trading sessions.
+#This module does not mutate sessions. Each session keeps its own initial_capital,
+# cash, positions, orders and trades; only the portfolio response is aggregated.
 
-This module does not mutate sessions. Each session keeps its own initial_capital,
- cash, positions, orders and trades; only the portfolio response is aggregated.
-"""
 from __future__ import annotations
 
 from datetime import datetime, timezone
@@ -18,13 +17,13 @@ def _number(value: Any, default: float = 0.0) -> float:
 
 
 def calculate_session_metrics(session: dict[str, Any], trades: list[dict[str, Any]]) -> dict[str, Any]:
-    """Calculate metrics from closed trades and the session's current equity.
+    #Calculate metrics from closed trades and the session's current equity.
 
-    Sharpe is deliberately None: a valid Sharpe ratio needs a dated periodic
-    equity/return series, which the current paper_trades schema does not store.
-    Drawdown is calculated on the realised closed-trade equity path; it does
-    not pretend to include intratrade mark-to-market drawdown.
-    """
+    #Sharpe is deliberately None: a valid Sharpe ratio needs a dated periodic
+    #equity/return series, which the current paper_trades schema does not store.
+    #Drawdown is calculated on the realised closed-trade equity path; it does
+    #not pretend to include intratrade mark-to-market drawdown.
+
     pnl_values: list[float] = []
     for trade in trades:
         raw = trade.get("net_pnl", trade.get("pnl", trade.get("realized_pnl", trade.get("realised_pnl"))))
@@ -61,7 +60,7 @@ def calculate_session_metrics(session: dict[str, Any], trades: list[dict[str, An
 
 
 def build_portfolio_summary(sessions: list[dict[str, Any]], repository) -> dict[str, Any]:
-    """Combine every user's session while retaining per-session breakdowns."""
+    #Combine every user's session while retaining per-session breakdowns.
     result_sessions: list[dict[str, Any]] = []
     totals = {
         "initial_capital": 0.0,

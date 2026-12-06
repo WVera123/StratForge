@@ -1,5 +1,3 @@
-from datetime import timezone, datetime
-
 from fastapi import APIRouter, HTTPException, Header
 
 from modules.paper_trading.services.paper_trading_service import paper_trading_service
@@ -7,7 +5,7 @@ from modules.paper_trading.schemas.paper_session import PaperSession
 from modules.paper_trading.schemas.paper_position import PaperPosition
 from modules.paper_trading.schemas.paper_order import PaperOrder
 from modules.paper_trading.schemas.paper_trade import PaperTrade
-from modules.paper_trading.services.paper_trading_aggregation import build_portfolio_summary, calculate_session_metrics
+from modules.paper_trading.services.paper_trading_aggregation import build_portfolio_summary
 
 router = APIRouter(prefix="/paper-trading", tags=["Paper Trading"])
 
@@ -42,21 +40,10 @@ def get_paper_trading_session_details(
     user_id: int = Header(...)
 ):
     try:
-        details = paper_trading_service.get_session_details(
+        return paper_trading_service.get_session_details(
             session_id,
             user_id
         )
-
-        details["performance"] = {
-            "metrics": calculate_session_metrics(
-                details["session"],
-                details["trades"]
-            ),
-            "currency": "USD",
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        }
-
-        return details
 
     except Exception as error:
         handle_error(error)

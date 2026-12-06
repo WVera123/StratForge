@@ -15,8 +15,8 @@ class StrategyService:
     def __init__(self):
         self.repository = StrategyRepository()
 
-    def get_strategies(self):
-        strategies = self.repository.get_strategies()
+    def get_strategies(self, user_id: int | None = None):
+        strategies = self.repository.get_strategies(user_id)
         result = []
         for strategy in strategies:
             try:
