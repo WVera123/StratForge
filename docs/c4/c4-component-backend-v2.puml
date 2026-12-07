@@ -1,0 +1,83 @@
+@startuml component diagram backend modules v2
+!include <C4/C4_Component>
+
+LAYOUT_WITH_LEGEND()
+LAYOUT_TOP_DOWN()
+
+title StratForge - Backend Component Diagram (na realisatie Paper Trading)
+
+Container(frontend, "Frontend", "React 19, JavaScript, Vite", "Gebruikersinterface voor strategiebeheer, previews, backtests, Paper Trading, wiki en instellingen.")
+Container_Ext(exchange, "Kraken WebSocket API", "WebSocket v2", "Externe exchange-API voor live OHLC-candles en best bid/ask-prijzen.")
+
+System_Boundary(local, "Local Development Environment") {
+    Container_Boundary(backend, "Backend") {
+        Component(api, "API Layer", "FastAPI", "Exposeert REST-endpoints en valideert requests via Pydantic-schemas.")
+
+        Component(strategy, "Strategy Module", "Python/SQL", "Beheert strategieën, parameters en de strategy principles (mean reversion, trend following, pairs trading, rule-based).")
+
+        Component(backtest, "Backtest Module", "Python/SQL", "Voert previews, train/test-backtests en slippage sensitivity uit en bewaart de backtestgeschiedenis.")
+
+        Component(data, "Market Data Module", "Python/SQL", "Levert currencies, historische candles en datumbereiken aan andere modules.")
+
+        Component(paper, "Paper Trading Module", "Python/SQL", "Beheert sessies (starten, pauzeren, hervatten, stoppen, Run again) en levert portfolio, posities, orders, trades, activiteitenlog en grafiekdata.")
+
+        Component(analytics, "Paper Trading Analytics", "Python", "Berekent de equity curve, drawdown en performance-indicatoren van een sessie en de gecombineerde actieve portfolio.")
+
+        Component(settings, "Settings Module", "Python/SQL", "Beheert tradinginstellingen zoals capital, fees, slippage, spread mode en position sizing.")
+
+        Component(principle, "Principle Module", "Python/SQL", "Levert de beschikbare strategy principles.")
+
+        Component(core, "Execution Core", "Python", "Gedeelde logica voor backtesting en Paper Trading: signaal naar positie, fill model (bid/ask, fee, slippage), portfolio, spread en metrics. Bevat de event-driven backtester.")
+    }
+}
+
+System_Boundary(cloud, "Oracle Cloud VM") {
+    Container_Boundary(worker, "Market Data Worker (systemd)") {
+        Component(ws, "Kraken WebSocket Client", "Python, websockets", "Behoudt een persistente WebSocket-verbinding per abonnement (OHLC 1m/1h/1d en ticker) en verbindt automatisch opnieuw met exponential backoff.")
+
+        Component(marketService, "Market Data Service", "Python, asyncio", "Verwerkt candles en bid/ask, houdt de laatste quote in het geheugen bij, schrijft quotes en spreadstatistieken per minuut weg en meldt afgeronde candles aan listeners.")
+
+        Component(engine, "Paper Trading Engine", "Python", "PaperTradingService in de worker: voert bij iedere candle close de strategie uit voor actieve sessies, claimt de candle als signal ID en herstelt sessies na een herstart.")
+
+        Component(execution, "Paper Execution & Portfolio Services", "Python", "Zet signalen om in virtuele market orders, verwerkt fills en werkt saldo, posities en PnL bij, ook voor gepauzeerde sessies (mark-to-market).")
+
+        Component(coreWorker, "Execution Core", "Python", "Dezelfde gedeelde execution-kern als in de backend.")
+    }
+    ContainerDb(db, "PostgreSQL Database", "PostgreSQL", "Slaat candles, quotes, spreadstatistieken, strategieën, instellingen, backtests, trades en paper sessions, orders, posities en transacties op.")
+}
+
+Rel(frontend, api, "Stuurt HTTP-requests", "JSON / REST API")
+
+Rel(api, strategy, "Staat strategyoperaties toe")
+Rel(api, backtest, "Staat backtestoperaties toe")
+Rel(api, data, "Vraagt currencies en marktdata op")
+Rel(api, settings, "Beheert tradinginstellingen")
+Rel(api, principle, "Vraagt principles op")
+Rel(api, paper, "Staat paper-trading operaties toe")
+
+Rel(backtest, strategy, "Haalt strategie-informatie en parameterconfiguratie op")
+Rel(backtest, core, "Voert backtest event-driven uit")
+Rel(paper, strategy, "Haalt strategie-informatie en parameterconfiguratie op")
+Rel(paper, analytics, "Laat equity curve en metrics berekenen")
+Rel(paper, core, "Sluit posities bij stoppen")
+Rel(analytics, core, "Gebruikt metrics")
+
+Rel(data, db, "Leest candles en datumbereiken", "SQL")
+Rel(strategy, db, "Leest/schrijft strategies, principles en instellingen", "SQL")
+Rel(backtest, db, "Leest candles/strategies/spreads en schrijft backtests/trades", "SQL")
+Rel(settings, db, "Leest/schrijft instellingen", "SQL")
+Rel(principle, db, "Leest principles", "SQL")
+Rel(paper, db, "Leest/schrijft sessies, orders, posities, trades en de laatste quotes", "SQL")
+Rel(analytics, db, "Leest orders en candles", "SQL")
+
+Rel(ws, exchange, "Ontvangt live candles en bid/ask", "WebSocket")
+Rel(ws, marketService, "Stuurt live marktdata door")
+Rel(marketService, db, "Schrijft candles, quotes en spreadstatistieken", "SQL")
+Rel(marketService, engine, "Meldt afgeronde candle en levert live quote")
+Rel(engine, execution, "Geeft signaal met signal ID door")
+Rel(engine, coreWorker, "Bepaalt doelpositie uit strategiesignaal")
+Rel(execution, coreWorker, "Gebruikt fill model en portfolio")
+Rel(engine, db, "Claimt candle, leest sessies en candles", "SQL")
+Rel(execution, db, "Schrijft orders, posities, trades en saldo", "SQL")
+
+@enduml

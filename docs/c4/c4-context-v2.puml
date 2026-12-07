@@ -1,0 +1,23 @@
+@startuml context diagram StratForge v2
+!include <C4/C4_Context>
+
+LAYOUT_WITH_LEGEND()
+
+title StratForge - System Context (na realisatie Paper Trading)
+
+Person(user, "Gebruiker", "Configureert en bewerkt crypto tradingstrategieën, voert previews en backtests uit en test opgeslagen strategieën met Paper Trading op live marktdata.")
+
+System(stratforge, "StratForge", "Webplatform voor het configureren, opslaan, vergelijken en backtesten van cryptocurrency-tradingstrategieën met historische marktdata, en voor het uitvoeren ervan met virtueel kapitaal via Paper Trading.")
+
+System_Ext(kraken, "Kraken", "Cryptocurrency exchange. Levert via de publieke WebSocket API (v2) realtime OHLC-candles en best bid/ask-prijzen voor BTC/USD, ETH/USD en SOL/USD.")
+
+Rel(user, stratforge, "Gebruikt", "Browser / HTTPS")
+Rel(stratforge, kraken, "Ontvangt realtime marktdata", "WebSocket / WSS")
+
+note bottom of kraken
+  Alleen publieke marktdata.
+  Er worden geen echte orders
+  naar Kraken verstuurd.
+end note
+
+@enduml

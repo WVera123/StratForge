@@ -1,0 +1,37 @@
+@startuml container diagram StratForge v2
+!include <C4/C4_Container>
+
+LAYOUT_WITH_LEGEND()
+
+title StratForge - Container Diagram (na realisatie Paper Trading)
+
+Person(user, "Gebruiker", "Configureert, previewt en backtest tradingstrategieën, start Paper Trading-sessies en bekijkt resultaten.")
+
+System_Ext(kraken, "Kraken WebSocket API", "Levert realtime OHLC-candles (1m, 1h, 1d) en best bid/ask-prijzen via wss://ws.kraken.com/v2.")
+
+System_Boundary(stratforge, "Software System: StratForge") {
+
+    Container(frontend, "Frontend", "React 19, JavaScript, Vite", "Biedt het gebruikersinterface voor strategiebeheer, previews, backtests, Paper Trading, wiki en instellingen.")
+
+    Container(backend, "Backend", "Python, FastAPI, Pydantic", "Biedt de applicatielogica via REST API's. Bestaat uit de Strategy, Backtest, Market Data, Paper Trading, Settings en Principle modules en een gedeelde execution-kern.")
+
+    Container(worker, "Market Data Worker", "Python, asyncio, WebSocket Client, systemd", "Draait onafhankelijk van de backend en de frontend. Ontvangt continu live marktdata, slaat candles, quotes en spreadstatistieken op en voert bij iedere candle close de strategieën van actieve Paper Trading-sessies uit.")
+
+    ContainerDb(db, "PostgreSQL Database", "PostgreSQL", "Slaat historische en live marktdata, quotes, spreadstatistieken, strategieën, instellingen, backtests, trades en Paper Trading-sessies, orders, posities en transacties op.")
+}
+
+Rel(user, frontend, "Gebruikt", "Browser / HTTP")
+Rel(frontend, backend, "Roept API-functies aan", "JSON / REST API")
+
+Rel(backend, db, "Leest en schrijft data, leest de laatste quotes", "SQL / SQLAlchemy")
+Rel(worker, kraken, "Ontvangt live candles en bid/ask", "WebSocket")
+Rel(worker, db, "Schrijft marktdata en verwerkt paper orders en portfolio", "SQL / SQLAlchemy")
+
+note left of db
+  Worker en backend gebruiken
+  row locks en een unieke candle claim
+  per sessie, zodat een signaal
+  maar één keer tot een order leidt.
+end note
+
+@enduml

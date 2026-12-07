@@ -1,0 +1,819 @@
+
+@startuml strategy v2
+
+title StratForge - Backend Class Diagram (na realisatie Paper Trading)
+
+skinparam classAttributeIconSize 0
+skinparam packageStyle rectangle
+hide empty members
+
+package "API layer" {
+
+  package "FastAPI application" {
+    class main {
+      +app: FastAPI
+    }
+  }
+
+  package "API routers" {
+
+    class StrategyRouter {
+      +get_strategies(user_id)
+      +get_strategy(strategy_id)
+      +create_strategy(strategy: StrategyCreate)
+      +edit_strategy(strategy_id, strategy: StrategyCreate)
+      +delete_strategy(strategy_id)
+      +get_strategy_parameters(principle)
+      +get_strategy_parameter_groups(principle)
+    }
+
+    class BacktestRouter {
+      +preview_strategy(request: StrategyPreviewRequest)
+      +run_backtest(request: BacktestRequest)
+      +run_slippage_sensitivity(request: SlippageSensitivityRequest)
+      +get_backtest_history(strategy_id)
+      +get_backtest_execution(backtest_id)
+    }
+
+    class MarketDataRouter {
+      +get_currencies()
+      +get_market_data(currency, timeframe)
+      +get_market_data_range(currency, timeframe)
+    }
+
+    class SettingsRouter {
+      +get_settings(user_id)
+      +save_settings(settings: SettingsUpdate, user_id)
+    }
+
+    class PrincipleRouter {
+      +get_principles()
+    }
+
+    class PaperTradingRouter {
+      +get_paper_trading_sessions(user_id)
+      +get_combined_portfolio(user_id)
+      +get_paper_trading_session_details(session_id, user_id)
+      +get_paper_trading_session_chart(session_id, user_id)
+      +get_positions(session_id, user_id)
+      +get_trades(session_id, user_id)
+      +get_orders(session_id, user_id)
+      +start_paper_trading_session(strategy_id, user_id)
+      +pause_paper_trading_session(session_id, user_id)
+      +resume_paper_trading_session(session_id, user_id)
+      +rerun_paper_trading_session(session_id, user_id)
+      +stop_paper_trading_session(session_id, user_id)
+    }
+  }
+}
+
+package "Services" {
+
+  class StrategyService {
+    +get_strategies(user_id)
+    +get_strategy(strategy_id)
+    +get_feature_groups(principle)
+    +get_parameters(principle)
+    +get_max_lookback(parameters)
+    +create_strategy(strategy)
+    +edit_strategy(strategy_id, strategy)
+    +delete_strategy(strategy_id)
+  }
+
+  class BacktestService {
+    +preview_strategy(request)
+    +run_backtest(request)
+    +slippage_sensitivity(request, user_id)
+  }
+
+  class BacktestHistoryService{
+    +get_backtest_history(strategy_id)
+    +get_backtest_execution(backtest_id)
+  }
+
+  class MarketDataService {
+    +TIMEFRAME_MAPPING
+    +candle_listeners
+    +add_candle_listener(callback)
+    +remove_candle_listener(callback)
+    +get_currencies()
+    +get_market_data_one_currency(crypto, timeframe)
+    +get_market_data_range(crypto, timeframe)
+    +start()
+    +stop()
+    +get_quote(instrument_id)
+    +handle_ticker_message(message)
+    +handle_kraken_message(message)
+    +normalize_candle(item)
+  }
+
+  class KrakenWebSocketClient {
+    +WS_URL
+    +SYMBOLS
+    +OHLC_INTERVALS
+    +connect()
+    +disconnect()
+    -_connect_channel(key, params)
+    -_listen(websocket, key)
+  }
+
+  class PaperTradingService {
+    +set_quote_provider(provider)
+    +create_session(user_id, strategy_id)
+    +rerun_session(session_id, user_id)
+    +get_session(session_id, user_id)
+    +list_sessions(user_id, status)
+    +get_session_details(session_id, user_id)
+    +get_session_chart_data(session_id, user_id)
+    +pause_session(session_id, user_id)
+    +resume_session(session_id, user_id)
+    +stop_session(session_id, user_id)
+    +recover_sessions()
+    +on_candle_completed(previous_candle, current_candle)
+  }
+
+  class PaperExecutionService {
+    +execute_signal(session, instrument_id, signal, reference_price, candle_timestamp, signal_id)
+    +execute_pair_signal(session, signal, instrument1, instrument2, price1, price2, signal_id)
+  }
+
+  class PaperPortfolioService {
+    +mark_to_market(session, prices, timestamp)
+  }
+
+  class PaperTradingAnalytics {
+    +build(session)
+    +build_equity_curve(session, orders)
+    +calculate_metrics(session, equity_curve)
+  }
+
+  class paper_trading_aggregation <<module>> {
+    +calculate_session_metrics(session, trades)
+    +build_portfolio_summary(sessions, repository)
+  }
+
+  class paper_state <<module>> {
+    +is_spot_session(session)
+    +load_portfolio(session, position_rows)
+    +persist_portfolio(...)
+  }
+
+  class SettingsService {
+    +get_settings(user_id)
+    +save_settings(user_id, settings: dict)
+  }
+
+  class PrincipleService {
+    +get_principles()
+  }
+}
+
+package "Strategy definitions" {
+
+  enum StrategyPrinciple {
+    MEAN_REVERSION
+    TREND_FOLLOWING
+    PAIRS_TRADING
+    RULE_BASED
+  }
+
+  abstract class BaseStrategy {
+    +run(df, parameters)
+  }
+
+  class StrategyFactory {
+    +get_strategy(principle): BaseStrategy
+    +get_parameter_schema(principle)
+    +validate_parameters(principle, parameters)
+    +normalize_principle(principle)
+    +get_enabled_parameters(principle, parameters)
+    +get_max_lookback(parameters)
+  }
+
+  class MeanReversionParameters {
+    +FEATURE_GROUPS
+    +bollinger_parameters
+    +rsi_parameters
+    +zscore_parameters
+    +vwap_parameters
+    +stop_loss
+    +time_stop
+    +trend_filter
+  }
+
+  class TrendFollowingParameters {
+    +FEATURE_GROUPS
+    +atr_parameters
+    +bollinger_parameters
+    +donchian_parameters
+    +moving_average_parameters
+    +macd_parameters
+    +adx_parameters
+  }
+
+  class PairsTradingParameters {
+    +FEATURE_GROUPS
+    +zscore_parameters
+    +correlation_parameters
+    +cointegration_parameters
+    +stop_parameters
+    +time_stop
+  }
+
+  class RuleBasedParameters {
+    +FEATURE_GROUPS
+    +tokens
+  }
+
+  class MeanReversionStrategy {
+    +run(df, parameters)
+  }
+
+  class TrendFollowingStrategy {
+    +run(df, parameters)
+  }
+
+  class PairsTradingStrategy {
+    +run(df, parameters)
+  }
+
+  class RuleBasedStrategy {
+    +VARIABLE_ALIASES
+    +OPERATOR_ALIASES
+    +ACTIONS
+    +run(df, parameters)
+  }
+
+  BaseStrategy <|-- MeanReversionStrategy
+  BaseStrategy <|-- TrendFollowingStrategy
+  BaseStrategy <|-- PairsTradingStrategy
+  BaseStrategy <|-- RuleBasedStrategy
+
+  StrategyFactory ..> BaseStrategy
+  StrategyFactory ..> StrategyPrinciple
+
+  MeanReversionStrategy ..> MeanReversionParameters
+  TrendFollowingStrategy ..> TrendFollowingParameters
+  PairsTradingStrategy ..> PairsTradingParameters
+  RuleBasedStrategy ..> RuleBasedParameters
+}
+
+package "API schemas (Pydantic)" {
+
+  class StrategyCreate {
+    +user_id
+    +title
+    +crypto1
+    +crypto2
+    +timeframe
+    +principle
+    +start_date
+    +split
+    +parameters
+  }
+
+  class Strategy {
+    +id
+    +user_id
+    +title
+    +principle
+    +start_date
+    +split
+    +parameters
+  }
+
+  class StrategyPreviewRequest {
+    +crypto1
+    +crypto2
+    +timeframe
+    +start_date
+    +end_date
+    +principle
+    +parameters
+    +initial_capital
+    +position_sizing
+    +position_allocation
+    +fee_rate
+    +slippage_rate
+  }
+
+  class BacktestRequest {
+    +strategy_id
+    +crypto1
+    +crypto2
+    +timeframe
+    +train_start_date
+    +train_end_date
+    +test_start_date
+    +test_end_date
+    +position_sizing
+    +position_allocation
+    +initial_capital
+    +fee_rate
+    +slippage_rate
+  }
+
+  class SlippageSensitivityRequest {
+    +strategy_id
+    +start_date
+    +end_date
+    +slippage_bps
+    +position_sizing
+    +position_allocation
+    +initial_capital
+  }
+
+  class MarketData {
+    +instrument_id
+    +timeframe
+    +timestamp
+    +open
+    +high
+    +low
+    +close
+    +volume
+  }
+
+  class Currency {
+    +id
+    +symbol
+    +base_asset
+    +quote_asset
+  }
+
+  class SettingsUpdate {
+    +initialCapital
+    +takerFee
+    +makerFee
+    +slippage
+    +positionSizing
+    +positionAllocation
+    +spreadMode
+    +spread
+  }
+
+  class PaperSession {
+    +id
+    +user_id
+    +strategy_id
+    +status: running | paused | stopped
+    +timeframe
+    +instrument_id
+    +principle
+    +parameters
+    +settings
+    +initial_capital
+    +cash
+    +realized_pnl
+    +unrealized_pnl
+    +equity
+    +started_at
+    +paused_at
+    +stopped_at
+    +last_processed_at
+    +parent_session_id
+  }
+
+  class PaperOrder {
+    +id
+    +session_id
+    +instrument_id
+    +candle_timestamp
+    +side: buy | sell
+    +order_type
+    +quantity
+    +signal
+    +signal_id
+    +reference_price
+    +fill_price
+    +bid
+    +ask
+    +price_source
+    +fee
+    +slippage
+    +status: filled | rejected
+  }
+
+  class PaperPosition {
+    +id
+    +session_id
+    +instrument_id
+    +quantity
+    +side: long | short | flat
+    +average_entry_price
+    +current_price
+    +realized_pnl
+    +unrealized_pnl
+    +entry_timestamp
+    +entry_fees
+  }
+
+  class PaperTrade {
+    +id
+    +session_id
+    +instrument_id
+    +side: long | short
+    +quantity
+    +entry_price
+    +exit_price
+    +entry_timestamp
+    +exit_timestamp
+    +gross_pnl
+    +fees
+    +net_pnl
+    +exit_reason
+  }
+
+  class Principle {
+    +id
+    +key
+    +title
+  }
+}
+
+package "Domain models" {
+
+  class StrategyEntity {
+    +id
+    +user_id
+    +title
+    +principle
+    +crypto1
+    +crypto2
+    +timeframe
+    +start_date
+    +split
+    +parameters
+  }
+
+  class BacktestExecution {
+    +id
+    +strategy_id
+    +created_at
+    +train_start_date
+    +train_end_date
+    +test_start_date
+    +test_end_date
+    +initial_capital
+    +metrics
+    +equity_curve
+  }
+
+  class Trade {
+    +id
+    +backtest_id
+    +entry_timestamp
+    +exit_timestamp
+    +side
+    +entry_price
+    +exit_price
+    +quantity
+    +profit_loss
+  }
+
+  class User {
+    +id
+    +name
+  }
+
+  class CandleExecution {
+    +id (= signal_id)
+    +session_id
+    +timeframe
+    +candle_timestamp
+  }
+
+  User "1" -- "0..*" StrategyEntity : owns
+  User "1" -- "0..*" PaperSession : runs
+  StrategyEntity "1" -- "0..*" PaperSession : is used in
+  PaperSession "0..1" -- "0..*" PaperSession : rerun of
+  PaperSession "1" *-- "0..*" CandleExecution : claims
+  PaperSession "1" *-- "0..*" PaperOrder : contains
+  PaperSession "1" *-- "0..*" PaperPosition : holds
+  PaperSession "1" *-- "0..*" PaperTrade : contains
+  CandleExecution "1" -- "0..1" PaperOrder : signal_id
+  StrategyEntity "1" -- "0..*" BacktestExecution : has
+  BacktestExecution "1" *-- "0..*" Trade : contains
+
+  StrategyEntity --> StrategyPrinciple
+}
+
+note top of User
+  User functionaliteit is nog niet geïmplementeerd.
+end note
+
+note bottom of CandleExecution
+  Uniek per sessie, timeframe en candle.
+  Voorkomt dat hetzelfde signaal
+  meerdere keren tot een order leidt.
+end note
+
+note right of StrategyEntity
+  Represents the persisted strategy.
+  This is a conceptual domain model,
+  not necessarily a separate Python class.
+end note
+
+package "Repositories" {
+
+  class StrategyRepository {
+    +get_settings(user_id)
+    +create_strategy(strategy)
+    +edit_strategy(strategy_id, strategy)
+    +delete_strategy(strategy_id)
+    +get_strategies()
+    +get_strategy_by_id(strategy_id)
+  }
+
+  class BacktestRepository {
+    +save_backtest_execution(execution)
+    +get_backtest_history(strategy_id)
+    +get_backtest_by_id(backtest_id)
+  }
+
+  class MarketDataRepository {
+    +get_currencies()
+    +get_market_data_one_currency(crypto, timeframe, start_date, end_date, limit)
+    +get_recent_market_data_one_currency(crypto, timeframe, limit)
+    +get_pair_market_data(crypto1, crypto2, timeframe, start_date, end_date, limit)
+    +get_market_data_range(crypto, timeframe)
+    +upsert_live_candle(candle)
+    +get_instrument_id(symbol)
+    +upsert_quotes(quotes)
+    +upsert_spread_stats(stats)
+    +get_spread_estimate(instrument_id, days)
+    +get_latest_quote(instrument_id)
+  }
+
+  class PaperTradingRepository {
+    +transaction()
+    +create_session(...)
+    +get_session(session_id, user_id)
+    +list_sessions(user_id, status)
+    +list_running_sessions()
+    +list_markable_sessions()
+    +get_session_activity(session_id)
+    +update_session_status(session_id, status)
+    +update_session_portfolio(session_id, cash, realized_pnl, ...)
+    +claim_candle(session_id, timeframe, candle_timestamp): signal_id
+    +upsert_position(position)
+    +get_positions(session_id)
+    +create_order(order)
+    +create_trade(trade)
+    +list_orders(session_id)
+    +list_trades(session_id)
+    +get_latest_market_candle(instrument_id, timeframe, at_or_before)
+    +get_market_candle(instrument_id, timeframe, timestamp)
+    +get_all_session_orders(session_id)
+    +get_all_session_trades(session_id)
+  }
+
+  class SettingsRepository {
+    +get_settings(user_id)
+    +save_settings(user_id, settings_data)
+  }
+
+  class PrincipleRepository {
+    +get_principles()
+  }
+}
+
+package "Execution core (gedeeld door backtest en paper trading)" {
+
+  class signals <<module>> {
+    +run_strategy(principle, parameters, frame)
+    +candles_to_frame(rows)
+    +pair_frame(frame_a, frame_b)
+    +signal_to_target(principle, signal, current)
+    +target_states(result, principle, start)
+    +state_to_signal(state, source, principle)
+    +warmup_start(start, timeframe, parameters)
+  }
+
+  class fill_model <<module>> {
+    +MAX_QUOTE_AGE_SECONDS
+    +base_price(side, reference_price, quote, half_spread)
+    +execution_price(side, base, costs)
+    +make_fill(...): Fill
+  }
+
+  class spread <<module>> {
+    +spread_mode(settings)
+    +fixed_spread_bps(settings)
+    +resolve_spreads(settings, instrument_ids, estimate_fn)
+  }
+
+  class metrics <<module>> {
+    +periods_per_year(timeframe, timestamps)
+    +annualized_sharpe(returns, per_year)
+  }
+
+  class Quote {
+    +bid
+    +ask
+    +last
+    +timestamp
+    +from_mapping(data)
+    +mid()
+  }
+
+  class CostModel {
+    +taker_fee_rate
+    +slippage_rate
+    +spread_rate
+    +spread_rates
+    +from_settings(settings)
+    +with_slippage_bps(bps)
+    +with_spreads(rates)
+    +spread_for(instrument_id)
+  }
+
+  class Fill {
+    +instrument_id
+    +side
+    +quantity
+    +price
+    +reference_price
+    +fee
+    +timestamp
+    +signal
+    +slippage_cost
+    +spread_cost
+    +price_source
+    +bid
+    +ask
+    +direction()
+  }
+
+  class Position {
+    +instrument_id
+    +quantity
+    +average_entry_price
+    +entry_fees
+    +entry_timestamp
+    +realized_pnl
+    +current_price
+    +side()
+    +gross_unrealized(mark)
+    +net_unrealized(mark)
+  }
+
+  class Portfolio {
+    +initial_capital
+    +cash
+    +realized_pnl
+    +is_spot
+    +positions
+    +equity()
+    +mark(prices)
+    +snapshot()
+    +apply_fill(fill)
+    +rebalance(...)
+    +rebalance_pair(...)
+  }
+
+  class EventDrivenBacktester {
+    +principle
+    +costs: CostModel
+    +initial_capital
+    +sizing
+    +allocation
+    +run(result, start): BacktestRun
+  }
+
+  class BacktestRun {
+    +total_fees()
+    +total_slippage_cost()
+    +total_spread_cost()
+  }
+
+  Portfolio "1" *-- "0..*" Position
+  Portfolio ..> Fill : applies
+  fill_model ..> Quote
+  fill_model ..> CostModel
+  fill_model ..> Fill : creates
+  EventDrivenBacktester ..> Portfolio
+  EventDrivenBacktester ..> fill_model
+  EventDrivenBacktester ..> signals
+  EventDrivenBacktester ..> BacktestRun : returns
+}
+
+package "Indicators" {
+
+  class IndicatorService {
+    +calculate_bollinger_bands(pf, period, std_multiplier)
+    +calculate_rsi(df, period)
+    +calculate_zscore(series, period)
+    +calculate_vwap(df)
+    +calculate_moving_averages(df, short_period, long_period)
+    +calculate_triple_ma(df, fast, medium, slow)
+    +calculate_macd(df, flast, slow, signal)
+    +calculate_adx(df, period)
+    +calculate_donchian(df,period)
+    +calculate_trend_sma(df, period)
+    +calculate_atr_channels(df, atr_period, ma_multiplier, multiplier_upper, multiplier_lower)
+    +calculate_cointegration_pvalue(df))
+    +calculate_mean_reversion_features(df, parameters)
+    +calculate_trend_features(df, parameters)
+    +calculate_pairs_features(df, parameters)
+  }
+}
+
+StrategyRouter ..> StrategyCreate : request
+StrategyRouter ..> Strategy : response
+
+BacktestRouter ..> StrategyPreviewRequest : request
+BacktestRouter ..> BacktestRequest : request
+BacktestRouter ..> SlippageSensitivityRequest : request
+
+PaperTradingRouter ..> PaperSession : response
+PaperTradingRouter ..> PaperOrder : response
+PaperTradingRouter ..> PaperPosition : response
+PaperTradingRouter ..> PaperTrade : response
+
+MarketDataRouter ..> Currency : response
+MarketDataRouter ..> MarketData : response
+
+SettingsRouter ..> SettingsUpdate : request
+PrincipleRouter ..> Principle : response
+
+main --> StrategyRouter : registers
+main --> BacktestRouter : registers
+main --> MarketDataRouter : registers
+main --> SettingsRouter : registers
+main --> PrincipleRouter : registers
+main --> PaperTradingRouter : registers
+
+StrategyRouter ..> StrategyService
+BacktestRouter ..> BacktestService
+BacktestRouter ..> BacktestHistoryService
+MarketDataRouter ..> MarketDataService
+SettingsRouter ..> SettingsService
+PrincipleRouter ..> PrincipleService
+PaperTradingRouter ..> PaperTradingService
+
+StrategyService ..> StrategyRepository
+
+BacktestService ..> StrategyRepository
+BacktestService ..> BacktestRepository
+BacktestService ..> MarketDataRepository
+BacktestService ..> StrategyFactory
+
+BacktestHistoryService ..> BacktestRepository
+
+BacktestService ..> EventDrivenBacktester
+BacktestService ..> CostModel
+BacktestService ..> spread
+BacktestService ..> metrics
+BacktestService ..> signals
+
+MarketDataService ..> MarketDataRepository
+MarketDataService --> KrakenWebSocketClient : on_message
+MarketDataService ..> PaperTradingService : on_candle_completed / quote provider
+
+PaperTradingService ..> PaperTradingRepository
+PaperTradingService ..> StrategyRepository
+PaperTradingService ..> MarketDataRepository
+PaperTradingService --> PaperExecutionService
+PaperTradingService --> PaperPortfolioService
+PaperTradingService --> PaperTradingAnalytics
+PaperTradingService ..> paper_trading_aggregation
+PaperTradingService ..> StrategyFactory
+PaperTradingService ..> signals
+PaperTradingService ..> spread
+PaperTradingService ..> Quote
+
+PaperExecutionService ..> PaperTradingRepository
+PaperExecutionService ..> PaperPortfolioService
+PaperExecutionService ..> paper_state
+PaperExecutionService ..> fill_model
+PaperPortfolioService ..> PaperTradingRepository
+PaperPortfolioService ..> paper_state
+paper_state ..> Portfolio
+PaperTradingAnalytics ..> PaperTradingRepository
+PaperTradingAnalytics ..> MarketDataRepository
+PaperTradingAnalytics ..> metrics
+
+signals ..> StrategyFactory
+SettingsService ..> SettingsRepository
+PrincipleService ..> PrincipleRepository
+
+MeanReversionStrategy ..> IndicatorService
+TrendFollowingStrategy ..> IndicatorService
+PairsTradingStrategy ..> IndicatorService
+RuleBasedStrategy ..> IndicatorService
+
+StrategyRepository ..> StrategyEntity
+BacktestRepository ..> BacktestExecution
+BacktestRepository ..> Trade
+PaperTradingRepository ..> PaperSession
+PaperTradingRepository ..> PaperOrder
+PaperTradingRepository ..> PaperPosition
+PaperTradingRepository ..> PaperTrade
+PaperTradingRepository ..> CandleExecution
+
+StrategyCreate --> StrategyPrinciple
+Strategy --> StrategyPrinciple
+StrategyPreviewRequest --> StrategyPrinciple
+
+@enduml

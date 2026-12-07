@@ -1,0 +1,91 @@
+@startuml at-sequence-signaal-order
+
+title Automated Trading - Verloop van een signaal tot een echte order
+
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+
+box "Market Data Worker (server)" #F4F6FB
+  participant "Market Data\nService" as mds
+  participant "Paper Trading\nEngine" as engine
+  participant "Execution Core\n(signals, Portfolio)" as core
+  participant "Risk Manager" as risk #FFF4D6
+  participant "KrakenVenue /\nKraken Trading Client" as venue #FFF4D6
+  participant "Execution\nListener" as listener #FFF4D6
+end box
+database "PostgreSQL" as db
+participant "Kraken API" as kraken
+
+== Bestaand: signaal bepalen ==
+
+mds -> engine : 1. Candle gesloten (on_candle_completed)
+activate engine
+engine -> db : 2. Claim candle voor sessie\n(paper_candle_executions)
+alt Candle al geclaimd
+  db --> engine : geen claim
+  engine --> mds : stoppen, geen nieuwe order
+else Candle nieuw
+  db --> engine : claim-ID = signal ID
+end
+
+engine -> core : 3. Strategie uitvoeren en signaal\nomzetten naar doelpositie
+core --> engine : doelpositie (long / short / geen)
+engine -> core : 4. Ordergrootte berekenen\n(Portfolio + instellingen sessie)
+core --> engine : gewenste order (zijde, hoeveelheid)
+
+== Nieuw: controleren en versturen ==
+
+engine -> risk : 5. Order controleren
+activate risk
+risk -> risk : actuele bid/ask aanwezig?\nbinnen limieten? voldoende saldo?\nboven minimale ordergrootte?
+alt Controle afgekeurd
+  risk -> db : order "rejected" + activiteitenlog
+  risk --> engine : afgekeurd
+  engine -> db : sessie automatisch pauzeren\n(bij herhaalde fouten)
+else Controle goedgekeurd
+  risk --> engine : goedgekeurd
+  deactivate risk
+
+  engine -> db : 6a. Order opslaan met status "pending"\n(client order ID = signal ID)
+  engine -> venue : 6b. Order versturen
+  activate venue
+  venue -> kraken : market order (client order ID)
+  alt Bevestiging ontvangen
+    kraken --> venue : geaccepteerd (exchange order ID)
+    venue -> db : status "open" + exchange order ID
+  else Verbinding valt weg
+    venue -> kraken : order opvragen via client order ID
+    kraken --> venue : wel of niet geplaatst
+    venue -> db : status bijwerken,\norder niet opnieuw versturen
+  end
+  venue --> engine : order verstuurd
+  deactivate venue
+end
+deactivate engine
+
+== Nieuw: uitvoering verwerken ==
+
+kraken -> listener : 7. Uitvoering(en) (executions)
+activate listener
+loop Voor iedere (gedeeltelijke) uitvoering
+  listener -> db : fill opslaan (prijs, hoeveelheid, fee)
+  listener -> db : order, positie, trades en saldo bijwerken
+end
+alt Volledig uitgevoerd
+  listener -> db : status "filled"
+else Geweigerd of geannuleerd
+  listener -> db : status "rejected" / "cancelled"\n+ activiteitenlog
+end
+deactivate listener
+
+== Bestaand: resultaten tonen ==
+
+note over db
+  8. Equity curve, metrics en grafieken worden zoals
+  bij Paper Trading berekend op basis van de opgeslagen
+  orders (PaperTradingAnalytics, via de backend API).
+end note
+
+@enduml
