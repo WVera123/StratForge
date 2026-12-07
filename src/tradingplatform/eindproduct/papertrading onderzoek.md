@@ -2,7 +2,10 @@
 
 **Onderzoeksdocument – StratForge**  
 **Onderzoeksdatum:** 03 december 2026  
+**Laatst bijgewerkt:** 07 december 2026  
 **Onderzoeksgebied:** Technische haalbaarheid en architectuur van Paper Trading
+
+> **Leeswijzer:** Het onderzoek is afgerond op 03 december 2026. Een deel van de informatie in dit document, zoals de afbakening, de voorgestelde architectuur, de database-indeling en de evaluatie van de haalbaarheid, is opgesteld vóór de afronding van het onderzoek en beschrijft daarom de situatie zoals die op dat moment werd verwacht. Na de afronding is Paper Trading verder gerealiseerd binnen StratForge. De stand van zaken na de afronding is beschreven in [hoofdstuk 15](#15-stand-van-zaken-na-afronding-van-het-onderzoek). Waar de oorspronkelijke tekst inmiddels is ingehaald, is dit met een korte opmerking aangegeven.
 
 ---
 
@@ -69,7 +72,7 @@ Om het onderzoek beheersbaar te houden, richt de technische uitwerking zich op h
 | Kapitaal               | Virtueel startkapitaal                              |
 | Uitvoering             | Interne simulatie, geen echte orders                |
 
-De keuze voor Bitcoin beperkt de technische verkenning tot een concrete markt. De nadruk ligt op het tot stand brengen van de realtime dataverbinding en het bepalen van een passende plaats voor deze verbinding binnen de bestaande architectuur. Het onderzoek beschrijft daarnaast de benodigde architectuur en requirements voor Paper Trading, maar de volledige Paper Trading-functionaliteit is niet als onderdeel van deze technische verkenning gerealiseerd.
+De keuze voor Bitcoin beperkt de technische verkenning tot een concrete markt. *(Opmerking na afronding: in de gerealiseerde versie ontvangt de backend realtime marktdata voor BTC/USD, ETH/USD en SOL/USD, zie hoofdstuk 15.)* De nadruk ligt op het tot stand brengen van de realtime dataverbinding en het bepalen van een passende plaats voor deze verbinding binnen de bestaande architectuur. Het onderzoek beschrijft daarnaast de benodigde architectuur en requirements voor Paper Trading, maar de volledige Paper Trading-functionaliteit is niet als onderdeel van deze technische verkenning gerealiseerd.
 
 ---
 
@@ -410,7 +413,7 @@ Deze module ontvangt realtime signalen en verwerkt deze via een interne executio
 
 ### 9.3 Architectuurdiagram
 
-Het volgende diagram beschrijft de voorgestelde situatie na implementatie van de paper trading module en de daarvoor benodigde market data module. De nieuwe componenten zijn dus onderdelen die nog ontwikkeld moeten worden.
+Het volgende diagram beschrijft de voorgestelde situatie na implementatie van de paper trading module en de daarvoor benodigde market data module. De nieuwe componenten zijn dus onderdelen die nog ontwikkeld moeten worden. *(Opmerking na afronding: deze componenten zijn inmiddels gerealiseerd, zie hoofdstuk 15.)*
 
 ![pt implemented component-diagram](pt-implemented-component-diagram.svg)
 
@@ -650,6 +653,8 @@ Real-time marktdata hoeft niet noodzakelijk volledig te worden opgeslagen. Dit h
 
 Het is belangrijk dat actieve Paper Trading-sessies na een backend-herstart kunnen worden hersteld. Hiervoor moeten de actuele posities, saldi en actieve strategieconfiguraties persistent worden opgeslagen.
 
+*Opmerking na afronding: deze indeling is opgesteld vóór de realisatie. In de gerealiseerde versie is gekozen voor een compactere indeling, waarbij een sessie de rol van het virtuele account en de actieve strategie combineert. De daadwerkelijk gebruikte tabellen zijn beschreven in paragraaf 15.4.*
+
 ---
 
 ## 12. Technische verkenning van de Kraken WebSocket-integratie
@@ -695,7 +700,10 @@ De volgende onderdelen zijn in dit onderzoek als benodigde onderdelen van een vo
 - Het beheren en persistent opslaan van virtuele posities en portfolio's.
 - Het herstellen van sessies na een backend-herstart.
 - Het volledig afhandelen van verbindingsproblemen en dubbele marktdata- of signaalverwerking.
+
 Deze onderdelen vormen de vervolgstappen voor de verdere ontwikkeling en validatie van Paper Trading binnen StratForge.
+
+*Opmerking na afronding: de bovenstaande onderdelen waren op het moment van de technische verkenning nog niet gerealiseerd. Na de afronding van het onderzoek zijn ze wel ontwikkeld en met unit tests gecontroleerd. Zie hoofdstuk 15.*
 
 ## 13. Risico's en aandachtspunten
 
@@ -730,9 +738,143 @@ De haalbaarheid van Paper Trading wordt beoordeeld op basis van vier onderdelen.
 
 De technische verkenning geeft onderbouwing voor de keuze om Kraken te gebruiken en de WebSocket-verbinding server-side te laten draaien. De volledige haalbaarheid van Paper Trading hangt daarnaast af van de verdere realisatie en het testen van strategie-uitvoering, order simulatie, portfolio-opslag, foutafhandeling en schaalbaarheid.
 
+*Opmerking na afronding: deze evaluatie beschrijft de situatie bij de afronding van het onderzoek. De bijgewerkte beoordeling na de realisatie staat in paragraaf 15.7.*
+
 ---
 
-## 15. Conclusie
+## 15. Stand van zaken na afronding van het onderzoek
+
+Na de afronding van het onderzoek is Paper Trading verder gerealiseerd binnen de bestaande StratForge-applicatie. Dit hoofdstuk beschrijft wat er sindsdien is gebouwd, in hoeverre de requirements uit hoofdstuk 8 zijn gerealiseerd en welke punten nog openstaan. De eerdere hoofdstukken zijn grotendeels ongewijzigd gelaten, zodat zichtbaar blijft wat de verwachtingen waren op het moment van de afronding.
+
+### 15.1 Market Data Module
+
+De Market Data Module draait als afzonderlijk backendproces op de server, als systemd-service. Hiermee is de architectuurkeuze uit paragraaf 9.5 en 12.3 doorgevoerd: de ontvangst van realtime marktdata is niet afhankelijk van een lokale ontwikkelcomputer of van de frontend.
+
+Het proces maakt via de publieke Kraken WebSocket API (v2) verbinding en abonneert zich op:
+
+- **OHLC-data** voor de timeframes 1m, 1h en 1d. Deze candles worden gebruikt voor de strategie-uitvoering.
+- **Tickerdata** (best bid en best ask). Deze prijsinformatie wordt gebruikt voor de orderuitvoering.
+
+Hiermee wordt het onderscheid uit het expertinterview (paragraaf 7.1) gevolgd: de candles zijn nodig voor de strategie, de bid/ask-prijzen voor de uitvoering. De markten zijn uitgebreid van alleen Bitcoin naar BTC/USD, ETH/USD en SOL/USD.
+
+Bij verbindingsverlies wordt de verbinding automatisch opnieuw opgebouwd, met een oplopende wachttijd (exponential backoff) tot maximaal 60 seconden. Bid/ask-prijzen ouder dan 30 seconden worden niet gebruikt. In dat geval wordt teruggevallen op de candleprijs met een geschatte spread. Daarnaast wordt per minuut de gemiddelde en maximale spread vastgelegd, zodat er ook een onderbouwde spreadschatting beschikbaar is wanneer er geen actuele bid/ask-prijs is.
+
+### 15.2 Gedeelde strategie en gescheiden uitvoering
+
+Het advies uit het expertinterview om exact dezelfde strategielogica te gebruiken voor backtesting en Paper Trading (paragraaf 7.4) is doorgevoerd. Er is een gedeelde execution-kern gebouwd die door zowel de Backtesting Module als de Paper Trading Module wordt gebruikt. Deze bevat:
+
+- Het omzetten van strategiesignalen naar een gewenste positie (long, short of geen positie).
+- Het fill model: bij een market buy de ask-prijs, bij een market sell de bid-prijs, plus de ingestelde slippage.
+- De portfolioberekening, inclusief trading fees, gerealiseerde en ongerealiseerde PnL.
+- De berekening van performance-indicatoren, zoals drawdown, profit factor en Sharpe ratio.
+
+Ook de backtest is hierop aangepast en werkt nu event-driven: het signaal ontstaat bij de candle close en de order wordt uitgevoerd bij de open van de volgende candle. Dit sluit aan bij het advies van de expert om *event-driven backtesting* te bestuderen (paragraaf 7.6) en voorkomt lookahead bias. Backtest en Paper Trading verschillen daardoor alleen nog in de marktdata en de uitvoeringsomgeving, zoals beschreven in paragraaf 9.4.
+
+### 15.3 Paper Trading Module
+
+De Paper Trading Module beheert per gebruiker één of meerdere sessies. Een sessie koppelt een opgeslagen strategie aan een virtueel startkapitaal. Iedere keer dat een candle van de gekozen timeframe sluit, wordt de strategie uitgevoerd. Wanneer de strategie een signaal geeft, wordt een virtuele market order aangemaakt en wordt de portfolio bijgewerkt.
+
+Belangrijke onderdelen zijn:
+
+- **Unieke signal IDs:** iedere verwerkte candle wordt per sessie eenmalig vastgelegd. Het ID van deze vastlegging wordt als signal ID aan de bijbehorende order gekoppeld. Een unieke databaseconstraint en een row lock op de sessie voorkomen dat hetzelfde signaal meerdere keren tot een order leidt.
+- **Execution simulation op niveau 2** (paragraaf 9.6.4): bid/ask, trading fees en een instelbare slippage. Bij iedere order worden de bid, ask, uitvoeringsprijs, fee, slippage en de prijsbron opgeslagen.
+- **Sessiebeheer:** een sessie kan worden gestart, gepauzeerd, hervat en gestopt. Tijdens een pauze worden geen nieuwe orders geplaatst, maar wordt de waarde van open posities wel bijgewerkt. Een gestopte sessie sluit de open posities en wordt een definitief, vastgelegd resultaat. Met *Run again* kan een gestopte sessie opnieuw worden gestart met dezelfde strategie en aannames.
+- **Inzichtelijke aannames:** de fee-, slippage-, spread- en kapitaalinstellingen worden bij de start van een sessie vastgelegd. Ze worden in de interface alleen-lezen getoond en kunnen worden aangepast via de instellingenpagina. Latere wijzigingen beïnvloeden een lopende sessie niet.
+
+### 15.4 Database
+
+In plaats van de voorgestelde indeling uit hoofdstuk 11 is gekozen voor de volgende tabellen:
+
+| Tabel                     | Doel                                                                                     |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `paper_sessions`          | Sessie met strategie, parameters, vastgelegde aannames, status, saldo en equity          |
+| `paper_candle_executions` | Eenmalige verwerking per candle; het ID dient als signal ID                              |
+| `paper_orders`            | Virtuele orders inclusief bid, ask, uitvoeringsprijs, fees, slippage en signal ID        |
+| `paper_positions`         | Open posities met entry price, omvang en tijdstip van openen                             |
+| `paper_trades`            | Afgeronde transacties met gerealiseerde PnL                                              |
+| `paper_session_activity`  | Activiteitenlog per sessie, zoals starten, pauzeren, stoppen en fouten                   |
+| `market_quotes`           | Laatst ontvangen best bid en best ask per markt                                          |
+| `market_spread_stats`     | Gemiddelde en maximale spread per minuut, voor de spreadschatting                        |
+
+Omdat er geen partial fills worden gesimuleerd, worden fills direct bij de order opgeslagen en is een aparte tabel `paper_fills` niet nodig. De ontwikkeling van de portfolio (equity curve) wordt berekend uit de opgeslagen orders en candles en hoeft daardoor niet als afzonderlijke snapshots te worden opgeslagen.
+
+Alle portfolio-, positie- en transactiedata wordt persistent opgeslagen. Hierdoor kunnen actieve sessies na een herstart van de backend of de market data worker verder worden uitgevoerd.
+
+### 15.5 Frontend
+
+De frontend is uitgebreid met een Paper Trading-pagina. Deze is opgebouwd rond vier stappen: een strategie kiezen, de aannames controleren, de sessie starten en volgen, en de sessie beheren. Een gebruiker kan hier:
+
+- Via een wizard een nieuwe sessie starten met een opgeslagen strategie.
+- De actieve portfolio bekijken, met equity, beschikbaar saldo en gerealiseerde en ongerealiseerde PnL.
+- Per sessie de koersgrafiek met signalen, de ontwikkeling van de equity en drawdown (met Buy & Hold als vergelijking), open posities, trades, orders en het activiteitenlog bekijken.
+- Op een order klikken om het bijbehorende signaal in de koersgrafiek te tonen.
+- Zien wanneer de volgende evaluatie plaatsvindt, op basis van de timeframe van de strategie.
+
+Onder de resultaten staat een melding dat het om een simulatie gaat waarbij wordt aangenomen dat orders de markt niet beïnvloeden en volledig worden uitgevoerd. Hiermee wordt de beperking uit paragraaf 7.3 zichtbaar gemaakt voor de gebruiker.
+
+### 15.6 Status van de requirements
+
+| ID     | Status                 | Toelichting                                                                                                       |
+| ------ | ---------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| FR-01  | Gerealiseerd           | Kraken WebSocket API (v2), OHLC- en tickerdata; naast BTC ook ETH en SOL.                                         |
+| FR-02  | Gerealiseerd           | De strategie wordt uitgevoerd bij iedere candle close van de gekozen timeframe (1m, 1h of 1d).                    |
+| FR-03  | Gerealiseerd           | Gedeelde execution-kern voor Backtesting en Paper Trading.                                                        |
+| FR-04  | Gerealiseerd           | Long-, short- en exitsignalen; bij rule-based strategieën BUY- en SELL-acties.                                    |
+| FR-05  | Gerealiseerd           | Iedere verwerkte candle krijgt een ID dat als signal ID aan de order wordt gekoppeld.                             |
+| FR-06  | Gerealiseerd           | Virtuele market orders op basis van een geldig signaal.                                                           |
+| FR-07  | Gerealiseerd           | Ask bij een buy, bid bij een sell; terugval op de candleprijs met geschatte spread bij verouderde prijzen.        |
+| FR-08  | Gerealiseerd           | De taker fee wordt bij iedere order verwerkt.                                                                     |
+| FR-09  | Gerealiseerd           | Slippage is instelbaar via de instellingen.                                                                       |
+| FR-10  | Gerealiseerd           | Virtueel saldo en open posities per sessie.                                                                       |
+| FR-11  | Gerealiseerd           | Entry price, positieomvang en tijdstip van openen worden opgeslagen.                                              |
+| FR-12  | Gerealiseerd           | Gerealiseerde en ongerealiseerde PnL, ook tijdens een pauze bijgewerkt.                                           |
+| FR-13  | Gerealiseerd           | Signalen, orders, transacties en uitvoeringsgegevens worden opgeslagen.                                           |
+| FR-14  | Gerealiseerd           | De portfolio-status staat in de database en blijft behouden na een herstart.                                      |
+| FR-15  | Gerealiseerd           | Starten, pauzeren, hervatten en stoppen; daarnaast *Run again*.                                                   |
+| FR-16  | Gerealiseerd           | Actieve portfolio met saldo en open posities.                                                                     |
+| FR-17  | Gerealiseerd           | Trades en orders met bid, ask, uitvoeringsprijs, fees en slippage.                                                |
+| FR-18  | Gerealiseerd           | Equity curve, drawdown en performance-indicatoren.                                                                |
+| FR-19  | Niet gerealiseerd      | Orderboekdiepte valt buiten de huidige versie.                                                                    |
+| FR-20  | Niet gerealiseerd      | Partial fills vallen buiten de huidige versie.                                                                    |
+| FR-21  | Niet gerealiseerd      | Limit orders vallen buiten de huidige versie.                                                                     |
+| NFR-01 | Gerealiseerd           | Candles en prijzen worden met de tijdstempel van Kraken verwerkt.                                                 |
+| NFR-02 | Gerealiseerd           | Automatisch opnieuw verbinden met oplopende wachttijd; ontbrekende candles worden niet ingehaald.                 |
+| NFR-03 | Gerealiseerd           | Unieke vastlegging per candle en een row lock op de sessie.                                                       |
+| NFR-04 | Gerealiseerd           | De relatie tussen signaal en order is via het signal ID te controleren.                                           |
+| NFR-05 | Gerealiseerd           | Alle portfolio-, positie- en transactiedata staat in PostgreSQL.                                                  |
+| NFR-06 | Gerealiseerd           | De strategie-uitvoering draait in de market data worker op de server, los van de frontend.                        |
+| NFR-07 | Gerealiseerd           | Strategy execution en order execution zijn afzonderlijke onderdelen.                                              |
+| NFR-08 | Gerealiseerd           | Signalen ontstaan pas bij de candle close; de uitvoering gebruikt de prijs daarna.                                |
+| NFR-09 | Gedeeltelijk           | Er is een activiteitenlog en de prijsbron per order wordt vastgelegd; latency en datagaten worden nog niet gelogd. |
+| NFR-10 | Gerealiseerd           | Alleen publieke marktdata; er bestaat geen koppeling waarmee echte orders kunnen worden verstuurd.                 |
+| NFR-11 | Gerealiseerd           | Aannames zijn zichtbaar bij het starten en per sessie, en aanpasbaar via de instellingen.                         |
+| NFR-12 | Gerealiseerd           | Drie markten en alle vier strategy principles, inclusief pairs trading.                                           |
+
+### 15.7 Bijgewerkte evaluatie van de haalbaarheid
+
+| Onderdeel                     | Beoordeling na realisatie        | Onderbouwing                                                                                                                                  |
+| ----------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Exchange-integratie           | Gerealiseerd                     | De Kraken WebSocket-verbinding draait als backendproces op de server en verbindt automatisch opnieuw.                                        |
+| WebSocket-uitvoeringsomgeving | Gerealiseerd                     | De worker draait server-side als systemd-service, onafhankelijk van de computer van de gebruiker.                                            |
+| Strategie-integratie          | Gerealiseerd                     | Dezelfde strategielogica en execution-kern worden gebruikt voor backtesting en Paper Trading.                                                 |
+| Execution simulation          | Gerealiseerd op niveau 2         | Bid/ask, fees en slippage worden meegenomen. Orderboekdiepte en partial fills (niveau 3 en 4) zijn nog niet gerealiseerd.                    |
+| Portfolio management          | Gerealiseerd                     | Saldi, posities, orders en transacties worden persistent opgeslagen en blijven behouden na een herstart.                                      |
+| Commerciële mogelijkheden     | Ongewijzigd                      | Afhankelijk van goedkeuring door Kraken en een toekomstige handelsintegratie.                                                                 |
+| Architectuur                  | Gerealiseerd                     | De bestaande React-frontend, FastAPI-backend en PostgreSQL-database zijn uitgebreid met een Market Data Module en een Paper Trading Module. |
+
+De werking is gecontroleerd met unit tests voor onder andere de execution-kern, het voorkomen van dubbele orders, het koppelen van signal IDs, het bijwerken van gepauzeerde sessies en het opnieuw starten van een gestopte sessie.
+
+### 15.8 Openstaande punten
+
+- Het registreren van latency en datagaten in execution logs (NFR-09).
+- Het inhalen van candles die tijdens een verbindingsverlies zijn gemist.
+- Orderboekdiepte, partial fills en limit orders (FR-19, FR-20 en FR-21).
+- De validatie van gesimuleerde trades met historische micro-tickdata, zoals voorgesteld door de expert (paragraaf 7.3).
+- Het onderzoeken van schaalbaarheid bij meerdere gebruikers, zoals beschreven in paragraaf 12.3.
+
+---
+
+## 16. Conclusie
 
 Dit onderzoek had als doel te bepalen hoe Paper Trading binnen StratForge kan worden geïntegreerd, zodat gebruikers hun bestaande tradingstrategieën kunnen testen op actuele cryptocurrency-marktdata zonder daadwerkelijk financiële transacties uit te voeren.
 
@@ -750,7 +892,11 @@ De technische verkenning ondersteunt de keuze voor Kraken en de voorgestelde ser
 
 Paper Trading vormt daarmee niet alleen een waardevolle uitbreiding voor gebruikers, maar ook een logische technische tussenstap naar eventueel automatisch handelen met echt geld. De functionaliteit en betrouwbaarheid van de belangrijkste onderdelen van een handelssysteem kunnen hiermee worden onderzocht voordat echte transacties worden geïntroduceerd.
 
-## 16. Bronnen
+**Aanvulling na afronding van het onderzoek**
+
+Na de afronding van het onderzoek is de voorgestelde architectuur gerealiseerd. De Kraken WebSocket-verbinding draait als backendproces op de server, de strategielogica en execution-kern worden gedeeld tussen backtesting en Paper Trading, en orders worden gesimuleerd op basis van bid/ask, trading fees en slippage. De virtuele portfolio wordt persistent opgeslagen en ieder signaal heeft een unieke ID, waardoor dubbele orders worden voorkomen. Alle Must- en Should-requirements zijn gerealiseerd, met uitzondering van het volledig registreren van latency en datagaten (NFR-09). De Could-requirements, zoals orderboekdiepte, partial fills en limit orders, blijven mogelijke vervolgstappen.
+
+## 17. Bronnen
 
 ### CMD Methods
 
