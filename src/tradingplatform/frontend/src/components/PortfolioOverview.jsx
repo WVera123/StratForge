@@ -1,4 +1,6 @@
 import React from "react";
+import InfoTip from "./paper/InfoTip";
+import { TIPS } from "./paper/paperUtils";
 
 const money = (value, currency = "USD") => {
   const n = Number(value);
@@ -6,16 +8,18 @@ const money = (value, currency = "USD") => {
   return new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(n);
 };
 
-function Metric({ label, value, note, tone }) {
+function Metric({ label, value, note, tone, tip }) {
   return (
     <article className="sf-metric-card">
-      <span className="sf-metric-card__label">{label}</span>
+      <span className="sf-metric-card__label">{label}{tip && <> <InfoTip text={tip} /></>}</span>
       <strong className={tone ? `sf-value--${tone}` : ""}>{value}</strong>
       {note && <small>{note}</small>}
     </article>
   );
 }
 
+// Totals of the active (running and paused) sessions only; stopped sessions
+// keep their final result in History.
 export default function PortfolioOverview({ portfolio = {} }) {
   const currency = portfolio.currency ?? "USD";
   const realised = Number(portfolio.realised_pnl ?? portfolio.realized_pnl ?? 0);
@@ -23,17 +27,24 @@ export default function PortfolioOverview({ portfolio = {} }) {
   const equity = portfolio.equity ?? portfolio.current_equity;
   const initial = portfolio.initial_capital ?? portfolio.starting_capital;
   const available = portfolio.available_balance ?? portfolio.cash_balance ?? portfolio.balance;
+  const active = Number(portfolio.active_sessions ?? 0);
 
   return (
     <section className="paper-section">
       <div className="paper-section__heading">
-        <div><h2>Portfolio</h2><p>Current paper portfolio value and capital allocation.</p></div>
+        <div>
+          <h2>Active portfolio</h2>
+          <p>
+            {active === 1 ? "Combines 1 active session" : `Combines ${active} active sessions`} (running + paused).
+            Stopped sessions keep their final result in History.
+          </p>
+        </div>
       </div>
       <div className="sf-metric-grid sf-metric-grid--four">
-        <Metric label="Portfolio equity" value={money(equity, currency)} note={initial != null ? `Starting capital ${money(initial, currency)}` : "Current portfolio value"} />
-        <Metric label="Available balance" value={money(available, currency)} note="Capital available for new positions" />
-        <Metric label="Realised PnL" value={money(realised, currency)} tone={realised > 0 ? "positive" : realised < 0 ? "negative" : ""} note="Closed positions" />
-        <Metric label="Unrealised PnL" value={money(unrealised, currency)} tone={unrealised > 0 ? "positive" : unrealised < 0 ? "negative" : ""} note="Open positions" />
+        <Metric label="Equity" tip={TIPS.equity} value={money(equity, currency)} note={initial != null ? `Started with ${money(initial, currency)}` : "Current portfolio value"} />
+        <Metric label="Available cash" tip={TIPS.availableCash} value={money(available, currency)} note="Not invested in positions" />
+        <Metric label="Realised PnL" tip={TIPS.realised} value={money(realised, currency)} tone={realised > 0 ? "positive" : realised < 0 ? "negative" : ""} note="From closed trades" />
+        <Metric label="Unrealised PnL" tip={TIPS.unrealised} value={money(unrealised, currency)} tone={unrealised > 0 ? "positive" : unrealised < 0 ? "negative" : ""} note="Open positions, marked to market" />
       </div>
     </section>
   );

@@ -56,8 +56,10 @@ def persist_portfolio(
     fills: list[Fill] = (),
     trades: list[dict] = (),
     timestamp: datetime | None = None,
+    signal_id: int | None = None,
     conn=None,
 ) -> dict:
+    # signal_id: the candle evaluation that produced these fills (None for manual exits).
     for fill in fills:
         repository.create_order(
             session_id=session_id,
@@ -74,6 +76,7 @@ def persist_portfolio(
             ask=fill.ask,
             price_source=fill.price_source,
             status="filled",
+            signal_id=signal_id,
             conn=conn,
         )
 

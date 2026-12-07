@@ -61,6 +61,7 @@ class PaperExecutionService:
         quote: Quote | None = None,
         allocation_fraction: float | None = None,
         spread_rates: dict[int, float] | None = None,
+        signal_id: int | None = None,
         conn=None,
         require_running: bool = False,
     ) -> dict | None:
@@ -99,6 +100,7 @@ class PaperExecutionService:
                 fills=fills,
                 trades=trades,
                 timestamp=candle_timestamp,
+                signal_id=signal_id,
                 conn=tx,
             )
 
@@ -116,6 +118,7 @@ class PaperExecutionService:
         quote1: Quote | None = None,
         quote2: Quote | None = None,
         spread_rates: dict[int, float] | None = None,
+        signal_id: int | None = None,
         conn=None,
         require_running: bool = False,
     ) -> list[dict]:
@@ -162,6 +165,7 @@ class PaperExecutionService:
                 fills=fills,
                 trades=trades,
                 timestamp=candle_timestamp,
+                signal_id=signal_id,
                 conn=tx,
             )
             return [snapshot] if fills else []

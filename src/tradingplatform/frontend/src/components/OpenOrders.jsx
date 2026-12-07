@@ -51,9 +51,13 @@ const getInstrumentName = (order, currencies) => {
     : currency.symbol ?? `Unknown (${instrumentId})`;
 };
 
+// onSelect (optional) makes rows clickable; paper trading uses it to show the
+// order's signal in the price chart.
 export default function OpenOrders({
   orders = [],
   currencies = [],
+  onSelect,
+  selectedOrderId,
 }) {
   const {
     currentPage,
@@ -105,6 +109,25 @@ export default function OpenOrders({
                   order.order_id ??
                   `${startIndex}-${index}`
                 }
+                className={onSelect ? "sf-table-row--clickable" : undefined}
+                onClick={onSelect ? () => onSelect(order) : undefined}
+                onKeyDown={
+                  onSelect
+                    ? (event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onSelect(order);
+                      }
+                    }
+                    : undefined
+                }
+                tabIndex={onSelect ? 0 : undefined}
+                aria-selected={
+                  onSelect
+                    ? order.id != null && String(order.id) === String(selectedOrderId)
+                    : undefined
+                }
+                title={onSelect ? "Show this order's signal in the price chart" : undefined}
               >
                 <td className="sf-table__primary">
                   {getInstrumentName(order, currencies)}

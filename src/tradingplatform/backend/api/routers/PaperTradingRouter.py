@@ -112,6 +112,14 @@ def resume_paper_trading_session(session_id: int, user_id: int = Header(...)):
         handle_error(error)
 
 
+@router.post("/sessions/{session_id}/rerun")
+def rerun_paper_trading_session(session_id: int, user_id: int = Header(...)):
+    try:
+        return paper_trading_service.rerun_session(session_id, user_id)
+    except Exception as error:
+        handle_error(error)
+
+
 @router.post("/sessions/{session_id}/stop")
 def stop_paper_trading_session(session_id: int, user_id: int = Header(...)):
     try:

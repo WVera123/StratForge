@@ -2,6 +2,8 @@
 import React, { useMemo, useState } from "react";
 import BacktestMetrics from "./BacktestMetrics";
 import EquityCurve from "./charts/EquityCurve";
+import InfoTip from "./paper/InfoTip";
+import { TIPS } from "./paper/paperUtils";
 
 export default function PerformanceOverview({ performance = {}, initialCapital }) {
   const [activeTab, setActiveTab] = useState("overview");
@@ -35,6 +37,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
     {
       key: "net",
       label: "Total net profit",
+      tip: TIPS.netProfit,
       value:
         netProfit == null
           ? "—"
@@ -49,6 +52,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
     {
       key: "drawdown",
       label: "Max drawdown",
+      tip: TIPS.maxDrawdown,
       value:
         metrics.max_drawdown_percentage == null
           ? "—"
@@ -57,6 +61,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
     {
       key: "factor",
       label: "Profit factor",
+      tip: TIPS.profitFactor,
       value:
         metrics.profit_factor == null
           ? "—"
@@ -65,6 +70,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
     {
       key: "sharpe",
       label: "Sharpe ratio",
+      tip: TIPS.sharpe,
       value:
         metrics.sharpe_ratio == null
           ? "—"
@@ -78,8 +84,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
         <div>
           <h2>Performance</h2>
           <p>
-            Session performance from creation through stop time
-            or the latest available market data.
+            From the session start until now, or until it was stopped.
           </p>
         </div>
 
@@ -126,7 +131,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
                 key={card.key}
               >
                 <span className="sf-metric-card__label">
-                  {card.label}
+                  {card.label} <InfoTip text={card.tip} />
                 </span>
 
                 <strong
@@ -151,6 +156,8 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
               )}
               showBenchmark
               lineColor="#5d5fef"
+              seriesLabel="Paper equity"
+              drawdownLabel="Drawdown"
             />
           ) : (
             <div className="sf-empty sf-empty--compact">
@@ -174,6 +181,10 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
           isPaperTrading
         />
       )}
+      <p className="pt-disclaimer">
+        Simulation: assumes your orders don't move the price and always fill in full.
+        Real results may be different.
+      </p>
     </section>
   );
 }

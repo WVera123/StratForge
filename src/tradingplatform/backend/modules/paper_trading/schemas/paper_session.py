@@ -28,6 +28,7 @@ class PaperSession(BaseModel):
     paused_at: datetime | None = None
     stopped_at: datetime | None = None
     last_processed_at: datetime | None = None
+    parent_session_id: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

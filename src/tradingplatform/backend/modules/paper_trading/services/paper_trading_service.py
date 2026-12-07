@@ -488,6 +488,41 @@ class PaperTradingService:
             settings=settings,
         )
 
+    def rerun_session(self, session_id: int, user_id: int) -> dict:
+        # "Run again": a stopped session stays a frozen result. This starts a new
+        # session with the same strategy, the parameters it ran with and the same
+        # settings snapshot, linked to the stopped session through parent_session_id.
+        previous = self.get_session(session_id, user_id)
+
+        if previous["status"] != "stopped":
+            raise ValueError("Only stopped sessions can be run again.")
+
+        principle = StrategyPrinciple(previous["principle"])
+        parameters = previous.get("parameters") or {}
+        StrategyFactory.validate_parameters(principle, parameters)
+
+        settings = dict(previous.get("settings") or {})
+        if not settings:
+            settings = self._normalize_settings(
+                self.strategy_repository.get_settings(user_id=user_id)
+            )
+
+        strategy_data = {
+            "id": previous["strategy_id"],
+            "timeframe": previous["timeframe"],
+            "crypto1": previous["instrument_id"],
+            "crypto2": previous.get("instrument2_id"),
+            "principle": previous["principle"],
+        }
+
+        return self.repository.create_session(
+            user_id=user_id,
+            strategy=strategy_data,
+            settings=settings,
+            parameters=parameters,
+            parent_session_id=int(previous["id"]),
+        )
+
     def get_session(
         self,
         session_id: int,
@@ -716,10 +751,8 @@ class PaperTradingService:
         session: dict,
         candle_timestamp: datetime,
     ):
-        """
-        Run the strategy on the anchored window [warmup start, closed candle]
-        and return the position the strategy wants to hold after that candle.
-        """
+        # Run the strategy on the anchored window [warmup start, closed candle]
+        # and return the position the strategy wants to hold after that candle.
         principle = StrategyPrinciple(session["principle"])
 
         params = StrategyFactory.validate_parameters(
@@ -841,7 +874,8 @@ class PaperTradingService:
                 return
 
             instrument_id = int(previous_candle["instrument_id"])
-            sessions = self.repository.list_running_sessions()
+            # Running sessions trade; paused sessions are only marked to market.
+            sessions = self.repository.list_markable_sessions()
 
         except Exception:
             logger.exception("Paper-trading candle processing failed")
@@ -904,6 +938,16 @@ class PaperTradingService:
             next_a = current_candle
             next_b = None
 
+        if session.get("status") == "paused":
+            prices = {int(session["instrument_id"]): float(next_a["open"])}
+            if is_pair:
+                prices[int(session["instrument2_id"])] = float(next_b["open"])
+            self._mark_paused_session(int(session["id"]), prices, current_ts)
+            return
+
+        if session.get("status") != "running":
+            return
+
         signal_data = self._calculate_signal(session, closed_ts)
 
         if not signal_data:
@@ -916,12 +960,14 @@ class PaperTradingService:
         # commit together: if execution fails, the claim is rolled back and
         # the candle is not silently marked as processed.
         with self.repository.transaction() as conn:
-            if not self.repository.claim_candle(
+            signal_id = self.repository.claim_candle(
                 session_id,
                 timeframe,
                 closed_ts,
                 conn=conn,
-            ):
+            )
+
+            if signal_id is None:
                 return
 
             if is_pair:
@@ -944,6 +990,7 @@ class PaperTradingService:
                     spread_rates=self._spread_rates(
                         session, session["instrument_id"], session["instrument2_id"]
                     ),
+                    signal_id=signal_id,
                     conn=conn,
                     require_running=True,
                 )
@@ -958,6 +1005,7 @@ class PaperTradingService:
                     candle_timestamp=current_ts,
                     quote=self._get_quote(instrument_id),
                     spread_rates=self._spread_rates(session, instrument_id),
+                    signal_id=signal_id,
                     conn=conn,
                     require_running=True,
                 )
@@ -971,6 +1019,37 @@ class PaperTradingService:
                 refreshed,
                 prices,
                 current_ts,
+                conn=conn,
+            )
+
+    def _mark_paused_session(
+        self,
+        session_id: int,
+        prices: dict[int, float],
+        timestamp: datetime,
+    ):
+        # A paused session places no orders, but its open positions keep their
+        # market value: revalue them at the new candle's open price. The row lock
+        # makes sure a concurrent resume or stop is not overwritten.
+        with self.repository.transaction() as conn:
+            locked = self.repository.get_session(session_id, conn=conn, for_update=True)
+
+            if locked is None or locked.get("status") != "paused":
+                return
+
+            open_positions = [
+                position
+                for position in self.repository.get_positions(session_id, conn=conn)
+                if float(position.get("quantity") or 0) != 0
+            ]
+
+            if not open_positions:
+                return
+
+            self.portfolio_service.mark_to_market(
+                locked,
+                prices,
+                timestamp,
                 conn=conn,
             )
 

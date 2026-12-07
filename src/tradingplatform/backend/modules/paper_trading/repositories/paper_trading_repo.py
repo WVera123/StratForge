@@ -41,7 +41,11 @@ class PaperTradingRepository:
         user_id: int,
         strategy: dict,
         settings: dict,
+        parameters: dict | None = None,
+        parent_session_id: int | None = None,
     ) -> dict:
+        # parameters overrides the strategy's current parameters (used by Run again,
+        # which repeats the stopped session exactly as it ran).
         query = text("""
             INSERT INTO paper_sessions (
                 user_id,
@@ -56,7 +60,8 @@ class PaperTradingRepository:
                 initial_capital,
                 cash,
                 equity,
-                started_at
+                started_at,
+                parent_session_id
             ) VALUES (
                 :user_id,
                 :strategy_id,
@@ -70,7 +75,8 @@ class PaperTradingRepository:
                 :initial_capital,
                 :initial_capital,
                 :initial_capital,
-                NOW()
+                NOW(),
+                :parent_session_id
             )
             RETURNING *
         """)
@@ -82,7 +88,10 @@ class PaperTradingRepository:
             "instrument_id": strategy["crypto1"],
             "instrument2_id": strategy.get("crypto2"),
             "principle": strategy["principle"],
-            "parameters": self._json(strategy.get("parameters")),
+            "parameters": self._json(
+                parameters if parameters is not None else strategy.get("parameters")
+            ),
+            "parent_session_id": parent_session_id,
             "settings": self._json(settings),
             "initial_capital": float(
                 settings.get(
@@ -111,7 +120,11 @@ class PaperTradingRepository:
                 """),
                 {
                     "session_id": session["id"],
-                    "description": "Paper trading engine started.",
+                    "description": (
+                        f"Paper trading engine started (run again of session #{parent_session_id})."
+                        if parent_session_id
+                        else "Paper trading engine started."
+                    ),
                 },
             )
 
@@ -178,6 +191,19 @@ class PaperTradingRepository:
                     SELECT *
                     FROM paper_sessions
                     WHERE status = 'running'
+                    ORDER BY id
+                """))
+            ]
+
+    def list_markable_sessions(self) -> list[dict]:
+        # Running sessions trade; paused sessions only get their open positions revalued.
+        with engine.connect() as conn:
+            return [
+                dict(row._mapping)
+                for row in conn.execute(text("""
+                    SELECT *
+                    FROM paper_sessions
+                    WHERE status IN ('running', 'paused')
                     ORDER BY id
                 """))
             ]
@@ -371,7 +397,9 @@ class PaperTradingRepository:
         timeframe: str,
         candle_timestamp: datetime,
         conn=None,
-    ) -> bool:
+    ) -> int | None:
+        # Returns the id of the new claim (used as the signal id on orders),
+        # or None when this candle was already processed for the session.
         query = text("""
             INSERT INTO paper_candle_executions (
                 session_id, timeframe, candle_timestamp
@@ -398,7 +426,7 @@ class PaperTradingRepository:
             with engine.begin() as connection:
                 row = connection.execute(query, params).fetchone()
 
-        return row is not None
+        return int(row.id) if row is not None else None
 
     def upsert_position(
         self,
@@ -492,6 +520,7 @@ class PaperTradingRepository:
         bid: float | None = None,
         ask: float | None = None,
         price_source: str = "candle",
+        signal_id: int | None = None,
         conn=None,
     ) -> dict:
         # bid/ask: best quote at execution time; price_source tells whether
@@ -500,11 +529,11 @@ class PaperTradingRepository:
             INSERT INTO paper_orders (
                 session_id, instrument_id, candle_timestamp, side, order_type, quantity,
                 signal, reference_price, fill_price, fee, slippage, status,
-                bid, ask, price_source
+                bid, ask, price_source, signal_id
             ) VALUES (
                 :session_id, :instrument_id, :candle_timestamp, :side, 'market', :quantity,
                 :signal, :reference_price, :fill_price, :fee, :slippage, :status,
-                :bid, :ask, :price_source
+                :bid, :ask, :price_source, :signal_id
             )
             RETURNING *
         """)
@@ -524,6 +553,7 @@ class PaperTradingRepository:
             "bid": bid,
             "ask": ask,
             "price_source": price_source,
+            "signal_id": signal_id,
         }
 
         if conn is not None:

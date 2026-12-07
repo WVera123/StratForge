@@ -144,6 +144,14 @@ function normalizeExternalMarkers(markers) {
     .sort((a, b) => a.time - b.time);
 }
 
+const FOCUS_SPAN_CANDLES = 30;
+
+const TIMEFRAME_SECONDS = {
+  "1m": 60,
+  "1h": 3600,
+  "1d": 86400,
+};
+
 function resizeChart(chart, container) {
   if (!chart || !container) return;
 
@@ -310,7 +318,12 @@ export default function PaperTradingChart({
   loading = false,
   error = "",
   parameters = {},
+  focusedOrder = null,
+  onClearFocus,
 }) {
+  // focusedOrder: { id, timestamp, side, label } of an order clicked in the
+  // Orders table. Its candle is highlighted and the chart zooms in on it.
+  const cardRef = useRef(null);
   const priceContainerRef = useRef(null);
   const rsiContainerRef = useRef(null);
   const zscoreContainerRef = useRef(null);
@@ -357,6 +370,36 @@ export default function PaperTradingChart({
       ? normalizeExternalMarkers(markers)
       : getMarkers(normalizedData);
   }, [markers, normalizedData]);
+
+  const focusMarker = useMemo(() => {
+    if (!focusedOrder || candleData.length === 0) return null;
+
+    const orderTime = normalizeTimestamp(focusedOrder.timestamp);
+    if (orderTime === null) return null;
+
+    // The order fills at the open of a candle; snap to that candle.
+    let candleTime = null;
+    for (const candle of candleData) {
+      if (candle.time <= orderTime) {
+        candleTime = candle.time;
+      } else {
+        break;
+      }
+    }
+
+    if (candleTime === null) return null;
+
+    const isBuy = String(focusedOrder.side).toLowerCase() === "buy";
+
+    return {
+      time: candleTime,
+      position: isBuy ? "belowBar" : "aboveBar",
+      color: "#5D5FEF",
+      shape: isBuy ? "arrowUp" : "arrowDown",
+      text: focusedOrder.label ?? "Selected order",
+      size: 2,
+    };
+  }, [focusedOrder, candleData]);
 
   const parameterSignature = useMemo(
     () => JSON.stringify(parameters ?? {}),
@@ -1042,13 +1085,36 @@ export default function PaperTradingChart({
 
     if (!markerApi) return;
 
-    if (!showSignals) {
-      markerApi.setMarkers([]);
-      return;
+    const visible = showSignals ? [...normalizedMarkers] : [];
+
+    if (focusMarker) {
+      visible.push(focusMarker);
+      visible.sort((a, b) => a.time - b.time);
     }
 
-    markerApi.setMarkers(normalizedMarkers);
-  }, [showSignals, normalizedMarkers, hasValidCandles]);
+    markerApi.setMarkers(visible);
+  }, [showSignals, normalizedMarkers, focusMarker, hasValidCandles]);
+
+  const focusTime = focusMarker?.time ?? null;
+  const focusKey = focusedOrder?.id ?? null;
+
+  // Zoom in on the selected order and bring the chart into view.
+  useEffect(() => {
+    if (focusTime === null || !priceChartRef.current) return;
+
+    const span = (TIMEFRAME_SECONDS[timeframe] ?? 3600) * FOCUS_SPAN_CANDLES;
+
+    try {
+      priceChartRef.current.timeScale().setVisibleRange({
+        from: focusTime - span,
+        to: focusTime + span,
+      });
+    } catch (err) {
+      console.warn("Could not zoom to the selected order:", err);
+    }
+
+    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [focusKey, focusTime, timeframe, hasValidCandles]);
 
   useEffect(() => {
     if (!hasValidCandles) return;
@@ -1110,7 +1176,7 @@ export default function PaperTradingChart({
   const displayedError = chartError || error;
 
   return (
-    <section className="sf-card paper-chart-card">
+    <section className="sf-card paper-chart-card" ref={cardRef}>
       <div className="paper-section__heading paper-chart-card__heading">
         <div>
           <h2>Market chart</h2>
@@ -1126,6 +1192,21 @@ export default function PaperTradingChart({
           {isLive ? "Live market data" : "Not live"}
         </span>
       </div>
+
+      {focusedOrder && (
+        <div className="pt-focusbar" role="status">
+          <span>
+            Showing the signal for order <b>#{focusedOrder.id}</b>
+            {focusedOrder.detail ? ` · ${focusedOrder.detail}` : ""}
+            {!focusMarker && hasValidCandles ? " (outside the loaded chart range)" : ""}
+          </span>
+          {onClearFocus && (
+            <button type="button" className="pt-link" onClick={onClearFocus}>
+              Clear
+            </button>
+          )}
+        </div>
+      )}
 
       {displayedError && (
         <div className="sf-empty">{displayedError}</div>

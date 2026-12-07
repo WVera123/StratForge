@@ -106,7 +106,7 @@ CREATE TABLE settings (
     slippage FLOAT NOT NULL DEFAULT 0.0,
     position_sizing VARCHAR(50) NOT NULL DEFAULT 'fixed',
 	position_allocation FLOAT NOT NULL DEFAULT 100.0,
-    spread_mode VARCHAR(16) NOT NULL DEFAULT 'observed' CHECK (spread_mode IN ('observed','fixed')),
+	spread_mode VARCHAR(16) NOT NULL DEFAULT 'observed' CHECK (spread_mode IN ('observed','fixed')),
     spread FLOAT NOT NULL DEFAULT 0.0
 );
 

@@ -41,7 +41,8 @@ function toChartTimestamp(value) {
     : null;
 }
 
-function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor = "#A9792E", showBenchmark = true, benchmarkData = [], initialCapital, }) {
+// seriesLabel / drawdownLabel default to the backtest wording; paper trading passes its own labels.
+function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor = "#A9792E", showBenchmark = true, benchmarkData = [], initialCapital, seriesLabel = "In-Sample", drawdownLabel = "In-Sample DD", }) {
   const eqContainerRef = useRef(null);
   const ddContainerRef = useRef(null);
   const chartRefs = useRef({});
@@ -274,7 +275,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
       : null;
 
     const trainEqSeries = eqChart.addSeries(LineSeries, {
-      color: lineColor, lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 }, title: "In-Sample"
+      color: lineColor, lineWidth: 2, priceFormat: { type: "price", precision: 2, minMove: 0.01 }, title: seriesLabel
     });
 
     const testEqSeries = eqChart.addSeries(LineSeries, {
@@ -283,7 +284,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
 
     const ddTrainSeries = ddChart.addSeries(AreaSeries, {
       topColor: lineColor, bottomColor: withOpacity(lineColor, 0.2), lineColor: lineColor, lineWidth: 2,
-      priceFormat: { type: "custom", formatter: price => `${price.toFixed(2)}%` }, title: "In-Sample DD"
+      priceFormat: { type: "custom", formatter: price => `${price.toFixed(2)}%` }, title: drawdownLabel
     });
 
     const ddTestSeries = ddChart.addSeries(AreaSeries, {
@@ -357,6 +358,8 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
     initialCapital,
     showBenchmark,
     lineColor,
+    seriesLabel,
+    drawdownLabel,
   ]);
 
   // Handle marker updates to target both the equity curve and drawdown charts simultaneously

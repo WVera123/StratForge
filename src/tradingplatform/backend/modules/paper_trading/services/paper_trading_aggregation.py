@@ -59,8 +59,13 @@ def calculate_session_metrics(session: dict[str, Any], trades: list[dict[str, An
     }
 
 
+ACTIVE_STATUSES = {"running", "paused"}
+
+
 def build_portfolio_summary(sessions: list[dict[str, Any]], repository) -> dict[str, Any]:
-    #Combine every user's session while retaining per-session breakdowns.
+    # Combine the user's sessions while retaining per-session breakdowns.
+    # Only active (running or paused) sessions count towards the portfolio totals;
+    # a stopped session keeps its frozen result but no longer holds capital.
     result_sessions: list[dict[str, Any]] = []
     totals = {
         "initial_capital": 0.0,
@@ -69,6 +74,7 @@ def build_portfolio_summary(sessions: list[dict[str, Any]], repository) -> dict[
         "realized_pnl": 0.0,
         "unrealized_pnl": 0.0,
         "number_of_sessions": len(sessions),
+        "active_sessions": 0,
         "running_sessions": 0,
         "paused_sessions": 0,
         "stopped_sessions": 0,
@@ -85,12 +91,14 @@ def build_portfolio_summary(sessions: list[dict[str, Any]], repository) -> dict[
         realised = _number(session.get("realized_pnl", session.get("realised_pnl")))
         unrealised = _number(session.get("unrealized_pnl", session.get("unrealised_pnl")))
 
-        totals["initial_capital"] += initial
-        totals["cash"] += cash
-        totals["equity"] += equity
-        totals["realized_pnl"] += realised
-        totals["unrealized_pnl"] += unrealised
         status = str(session.get("status", "")).lower()
+        if status in ACTIVE_STATUSES:
+            totals["active_sessions"] += 1
+            totals["initial_capital"] += initial
+            totals["cash"] += cash
+            totals["equity"] += equity
+            totals["realized_pnl"] += realised
+            totals["unrealized_pnl"] += unrealised
         if status == "running":
             totals["running_sessions"] += 1
         elif status == "paused":

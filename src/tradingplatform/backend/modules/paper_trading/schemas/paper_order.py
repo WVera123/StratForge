@@ -21,4 +21,5 @@ class PaperOrder(BaseModel):
     bid: float | None = None
     ask: float | None = None
     price_source: str | None = None
+    signal_id: int | None = None
     created_at: datetime | None = None
