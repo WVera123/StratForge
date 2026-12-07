@@ -1,3 +1,6 @@
+import InfoTip from "./paper/InfoTip";
+import { STRATEGY_TIPS } from "./strategyTips";
+
 function TimeRangeSelector({
   trainSplit,
   onSplitChange,
@@ -14,6 +17,7 @@ function TimeRangeSelector({
       <div className="form-group">
         <label htmlFor="dataset-start-date">
           Dataset Start Date
+          <InfoTip label="About the dataset start date" text={STRATEGY_TIPS.datasetStart} />
         </label>
         <input
           id="dataset-start-date"
@@ -25,6 +29,7 @@ function TimeRangeSelector({
 
         <label htmlFor="train-split-slider" style={{ marginTop: "10px", marginBottom: "0px" }}>
           Training Split (In-Sample): {trainSplit}%
+          <InfoTip label="About in-sample and out-of-sample" text={STRATEGY_TIPS.inSample} />
         </label>
 
         <input

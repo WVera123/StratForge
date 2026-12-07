@@ -165,7 +165,7 @@ export default function NewSessionWizard({
                       <strong>
                         {formatPrinciple(strategy.principle)} · {market} · {timeframe}
                       </strong>
-                      <span className="pt-caps pt-caps--teal">Same code as backtest</span>
+                      <span className="pt-caps pt-caps--indigo">Same code as backtest</span>
                     </div>
                     {config.length > 0 ? (
                       <p>
@@ -197,7 +197,7 @@ export default function NewSessionWizard({
 
           {step === 2 && (
             <>
-              <span className="pt-caps pt-caps--teal">Execution assumptions · read-only</span>
+              <span className="pt-caps pt-caps--teal">Execution assumptions</span>
               <p className="pt-wizard__lead">These values decide how realistic the simulation is.</p>
 
               {settingsError && <div className="sf-alert sf-alert--error">{settingsError}</div>}
@@ -219,7 +219,7 @@ export default function NewSessionWizard({
 
               <div className="pt-infobar">
                 <span>Copied into the session when it starts. Later changes in Settings don't affect it.</span>
-                <button type="button" className="pt-link" onClick={onOpenSettings}>
+                <button type="button" className="pt-link pt-link--teal" onClick={onOpenSettings}>
                   Edit in Settings →
                 </button>
               </div>
@@ -273,7 +273,7 @@ export default function NewSessionWizard({
             {step < 3 ? (
               <button
                 type="button"
-                className="sf-button sf-button--primary"
+                className={`sf-button ${step === 2 ? "pt-button--teal" : "sf-button--primary"}`}
                 onClick={() => setStep(step + 1)}
                 disabled={(step === 1 && !strategy) || (step === 2 && !settings)}
               >
@@ -282,7 +282,7 @@ export default function NewSessionWizard({
             ) : (
               <button
                 type="button"
-                className="sf-button sf-button--primary"
+                className="sf-button pt-button--amber"
                 onClick={() => onStart(getId(strategy))}
                 disabled={starting || !strategy}
               >

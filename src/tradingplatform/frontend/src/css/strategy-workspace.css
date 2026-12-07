@@ -2560,3 +2560,60 @@
     background: #dc2626;
     border-radius: 4px 0 0 4px;
 }
+
+/* Trade log hint and price-chart focus (Review step) */
+
+.trade-log-title {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+}
+
+
+.preview-trade-window-note {
+    margin: 10px 0 0;
+    color: #C8468A;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+/* Selected trade: same pink as the table head, without a shadow. */
+.trade-log-table tbody tr.selected-trade-row,
+.trade-log-table tbody tr.selected-trade-row td {
+    background: #fff4f8 !important;
+    box-shadow: none;
+}
+
+/* Stepper: title with a one-line description, as on the Paper Trading page. */
+.workflow-step {
+    min-height: 64px;
+    padding: 12px 14px;
+    text-align: left;
+}
+
+.workflow-step-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.workflow-step-copy strong {
+    color: #34405c;
+    font-size: 13px;
+    font-weight: 650;
+}
+
+.workflow-step-copy small {
+    color: #8992a9;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+@media (max-width: 420px) {
+    .workflow-step-copy small {
+        display: none;
+    }
+}

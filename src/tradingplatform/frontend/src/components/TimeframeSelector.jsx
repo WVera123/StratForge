@@ -1,3 +1,6 @@
+import InfoTip from "./paper/InfoTip";
+import { STRATEGY_TIPS } from "./strategyTips";
+
 function TimeframeSelector({
   value,
   onChange
@@ -9,6 +12,7 @@ function TimeframeSelector({
 
         <label htmlFor="timeframe">
           Candle Timeframe
+          <InfoTip label="About the candle timeframe" text={STRATEGY_TIPS.timeframe} />
         </label>
 
         <select

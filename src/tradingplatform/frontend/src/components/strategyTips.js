@@ -1,0 +1,21 @@
+// Plain-language explanations shown behind the (i) icons on the Strategy page.
+export const STRATEGY_TIPS = {
+  timeframe: "Length of one candle. The strategy is evaluated once per candle, so shorter timeframes give more signals but also more noise and fees.",
+  datasetStart: "Candles before this date are ignored. Early crypto data often has low volume and unrealistic prices.",
+  inSample: "In-sample is the part of the data you tune your parameters on. Out-of-sample is kept apart to check whether the strategy also works on data it has not seen.",
+  preview: "The preview only uses the in-sample period. It shows where the strategy would enter and exit, without simulating money, fees or slippage.",
+  positionSizing: "Fixed uses the same amount of starting capital for every trade. Compounding sizes each trade from the current balance, so profits and losses are reinvested.",
+  positionAllocation: "Share of the available capital that goes into one position. 100% means the full balance is used for each trade.",
+  makerFee: "Fee for limit orders that add liquidity. Stored for reference; the backtest fills signals as market orders, so only the taker fee is charged.",
+  takerFee: "Exchange fee charged on every simulated market order, as a percentage of the order value.",
+  slippage: "Extra price paid on each fill, to account for the price moving while the order is executed.",
+  capital: "Virtual starting balance of the simulation.",
+  execution: "A signal is filled at the close of the candle on which it appears.",
+  direction: "Single-entry holds at most one position at a time. Hedged pairs trades both assets at once, long one and short the other.",
+  netProfit: "Final equity minus the starting capital, over the full backtest period, after fees and slippage.",
+  maxDrawdown: "Largest fall from a peak in equity, as a percentage of that peak. It shows the worst loss you would have had to sit through.",
+  profitFactor: "Gross profit divided by gross loss of closed trades. Above 1 means winners outweigh losers; below 1 the strategy loses money.",
+  sharpe: "Return per unit of volatility. Higher is better; below 1 is usually considered weak.",
+  priceChart: "Candles for the full backtest period with the strategy's signals. Select a trade in the trade log below to zoom in on it here.",
+  equityCurve: "How your account value developed over time, compared with simply buying and holding. The line switches from In-Sample to Out-of-Sample at the split date, so you can see whether results hold up on unseen data.",
+};

@@ -1,5 +1,13 @@
 import React from "react";
 
+// Saved rules may still carry the old "buy"/"sell" labels; the values stay
+// buy/sell for the engine, but they read as a long entry and an exit.
+function ruleTokenLabel(token) {
+    if (token?.type === "action" && token.value === "buy") return "long";
+    if (token?.type === "action" && token.value === "sell") return "exit";
+    return token?.label ?? token?.value ?? "";
+}
+
 export default function RuleBasedParameters({
     values,
     onChange
@@ -56,13 +64,13 @@ export default function RuleBasedParameters({
         },
 
         {
-            label: "buy",
+            label: "long",
             type: "action",
             value: "buy"
         },
 
         {
-            label: "sell",
+            label: "exit",
             type: "action",
             value: "sell"
         }
@@ -222,7 +230,7 @@ export default function RuleBasedParameters({
                                 >
 
                                     <span className="rule-token-label">
-                                        {token.label}
+                                        {ruleTokenLabel(token)}
                                     </span>
 
                                     {shouldShowInput(token) && (

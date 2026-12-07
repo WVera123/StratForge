@@ -128,6 +128,12 @@ export default function SessionList({
           })}
         </ul>
       )}
+
+      {sessions.length > 0 && tab === "active" && (
+        <button type="button" className="pt-list__new" onClick={onNewSession}>
+          New session +
+        </button>
+      )}
     </aside>
   );
 }

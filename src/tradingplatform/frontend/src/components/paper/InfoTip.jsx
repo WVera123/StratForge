@@ -1,4 +1,5 @@
 import React, { useId, useState } from "react";
+import "../../css/guidance.css";
 
 // Small (i) icon that explains a term on hover or keyboard focus.
 export default function InfoTip({ text, label = "More information" }) {

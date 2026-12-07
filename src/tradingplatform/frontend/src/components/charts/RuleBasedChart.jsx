@@ -1,5 +1,6 @@
 import {
     useEffect,
+    useMemo,
     useRef,
     useState
 } from "react";
@@ -9,6 +10,8 @@ import {
     createSeriesMarkers,
     CandlestickSeries
 } from "lightweight-charts";
+import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
+import ChartFocusBar from "./ChartFocusBar";
 
 
 function resizeChart(
@@ -122,7 +125,9 @@ export default function RuleBasedChart({
     result,
     currencies,
     startDate,
-    endDate
+    endDate,
+    focusedTrade = null,
+    onClearFocus
 }) {
 
     const priceChartRef =
@@ -130,6 +135,13 @@ export default function RuleBasedChart({
 
     const signalMarkersRef =
         useRef(null);
+
+    const rootRef = useRef(null);
+    const priceApiRef = useRef(null);
+    const candleTimes = useMemo(
+        () => candleTimesFromData(result?.data),
+        [result]
+    );
 
     const [
         showSignals,
@@ -334,6 +346,8 @@ export default function RuleBasedChart({
                 []
             );
 
+        priceApiRef.current = priceChart;
+
 
         const selectedFrom =
             dateToUnixTime(
@@ -396,6 +410,8 @@ export default function RuleBasedChart({
             signalMarkersRef.current =
                 null;
 
+            priceApiRef.current = null;
+
             priceChart.remove();
 
         };
@@ -419,7 +435,9 @@ export default function RuleBasedChart({
         if (!showSignals) {
 
             signalMarkersRef.current
-                .setMarkers([]);
+                .setMarkers(
+                    withFocusMarker([], candleTimes, focusedTrade)
+                );
 
             return;
         }
@@ -478,7 +496,7 @@ export default function RuleBasedChart({
                             "arrowUp",
 
                         text:
-                            `BUY`
+                            `Long`
                     });
 
                     return;
@@ -496,13 +514,13 @@ export default function RuleBasedChart({
                             "aboveBar",
 
                         color:
-                            "#dc2626",
+                            "#6b7280",
 
                         shape:
-                            "arrowDown",
+                            "circle",
 
                         text:
-                            `SELL`
+                            `Exit`
                     });
 
                 }
@@ -547,18 +565,29 @@ export default function RuleBasedChart({
 
         signalMarkersRef.current
             .setMarkers(
-                uniqueMarkers
+                withFocusMarker(uniqueMarkers, candleTimes, focusedTrade)
             );
 
     }, [
         result,
-        showSignals
+        showSignals,
+        candleTimes,
+        focusedTrade
     ]);
+
+    const { inRange: focusInRange } = useFocusZoom({
+        chartRef: priceApiRef,
+        times: candleTimes,
+        focus: focusedTrade,
+        containerRef: rootRef,
+        dataKey: result,
+        scrollBlock: "start"
+    });
 
 
     return (
 
-        <div className="strategy-chart">
+        <div className="strategy-chart" ref={rootRef}>
 
             <h3>
                 Rule-Based Strategy
@@ -567,6 +596,13 @@ export default function RuleBasedChart({
                     : ""}
             </h3>
 
+
+            <ChartFocusBar
+                focus={focusedTrade}
+                subject="trade"
+                inRange={focusInRange || !candleTimes.length}
+                onClear={onClearFocus}
+            />
 
             <div className="chart-container">
 

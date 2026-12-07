@@ -21,23 +21,92 @@ import EquityCurve from "./components/charts/EquityCurve";
 import BacktestMetrics from "./components/BacktestMetrics";
 import SlippageSensitivity from "./components/SlippageSensitivity";
 import TradeLogTable from "./components/TradeLogTable";
+import InfoTip from "./components/paper/InfoTip";
+import { STRATEGY_TIPS } from "./components/strategyTips";
+import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
 
-export function StrategyChart({ result, currencies, startDate, endDate }) {
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Days of candles loaded either side of a selected trade that is not in the
+// preview (the 1m preview only holds the last 7 days of its range).
+const TRADE_WINDOW_DAYS = { "1m": 1, "1h": 10, "1d": 150 };
+// Review & refine (step 04) is pink, so a trade selected there is too.
+const REVIEW_TONE = { tone: "pink", color: "#E85DAF" };
+
+const EXIT_REASON_LABELS = {
+  target: "target",
+  stop: "stop loss",
+  time: "time limit",
+  force_close: "end of backtest",
+};
+
+function formatFocusDate(timestamp) {
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-US", {
+    month: "short",
+    day: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatFillPrice(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return "-";
+  return number.toLocaleString("en-US", { maximumFractionDigits: number >= 100 ? 2 : 6 });
+}
+
+// Turns a trade-log row into the focus object the price charts understand.
+function buildTradeFocus(trade, trades, isPairs, symA, symB) {
+  if (!trade) return null;
+
+  const index = (trades || []).indexOf(trade);
+  const number = trade.id ?? (index >= 0 ? index + 1 : "?");
+  // Spot backtests record buy/sell; they are shown as a long entry and an exit.
+  const rawAction = String(trade.action || "").toLowerCase();
+  const action = rawAction === "buy" ? "long" : rawAction === "sell" ? "exit" : rawAction;
+  const actionLabel = action ? action.charAt(0).toUpperCase() + action.slice(1) : "Trade";
+
+  const fill = isPairs
+    ? `filled at ${symA} ${formatFillPrice(trade.price)} / ${symB} ${formatFillPrice(trade.price_b)}`
+    : `filled at ${formatFillPrice(trade.price)}`;
+
+  const signal =
+    action === "long" ? "signal: long entry"
+      : action === "short" ? "signal: short entry"
+        : trade.exit_reason ? `signal: exit ${EXIT_REASON_LABELS[trade.exit_reason] || trade.exit_reason}`
+          : "signal: exit";
+
+  return {
+    key: `${index}-${trade.timestamp}`,
+    timestamp: trade.timestamp,
+    action,
+    ...REVIEW_TONE,
+    title: `#${number}`,
+    markerText: `Trade #${number}`,
+    detail: [actionLabel, formatFocusDate(trade.timestamp), fill, signal].filter(Boolean).join(" · "),
+  };
+}
+
+export function StrategyChart({ result, currencies, startDate, endDate, focusedTrade = null, onClearFocus }) {
   if (!result) return null;
+
+  const chartProps = { result, currencies, startDate, endDate, focusedTrade, onClearFocus };
 
   let strategyChart;
   switch (result.principle) {
     case "mean_reversion":
-      strategyChart = <MeanReversionChart result={result} currencies={currencies} startDate={startDate} endDate={endDate} />;
+      strategyChart = <MeanReversionChart {...chartProps} />;
       break;
     case "trend_following":
-      strategyChart = <TrendFollowingChart result={result} currencies={currencies} startDate={startDate} endDate={endDate} />;
+      strategyChart = <TrendFollowingChart {...chartProps} />;
       break;
     case "pairs_trading":
-      strategyChart = <PairsTradingChart result={result} currencies={currencies} startDate={startDate} endDate={endDate} />;
+      strategyChart = <PairsTradingChart {...chartProps} />;
       break;
     case "rule_based":
-      strategyChart = <RuleBasedChart result={result} currencies={currencies} startDate={startDate} endDate={endDate} />;
+      strategyChart = <RuleBasedChart {...chartProps} />;
       break;
     default:
       strategyChart = <div>Unknown strategy type.</div>;
@@ -81,6 +150,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const [dataTab, setDataTab] = useState("combined");
   const [focusedTrade, setFocusedTrade] = useState(null);
   const [focusedTradeCycle, setFocusedTradeCycle] = useState(null);
+  // Candles around a selected trade that lies outside the preview chart.
+  const [tradeWindow, setTradeWindow] = useState({ key: null, result: null, error: "" });
   const [backtestHistory, setBacktestHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [selectedHistoryRunId, setSelectedHistoryRunId] = useState(null);
@@ -109,8 +180,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [previewSuccess, setPreviewSuccess] = useState(false);
 
+  // Saved strategies are also loaded when creating a new one, so step 04 can
+  // show earlier backtest runs straight away.
   useEffect(() => {
-    if (builderMode === "edit" || builderMode === "history") {
+    if (builderMode === "edit" || builderMode === "history" || builderMode === "create") {
       fetchSavedStrategies();
     }
   }, [builderMode]);
@@ -244,11 +317,80 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
     setFocusedTradeCycle({ entry, exit, entryCandle, exitCandle });
 
-    setTimeout(() => {
-      const chartSection = document.getElementById("equity-curve-section");
-      if (chartSection) chartSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 50);
   }, [focusedTrade, combinedResult]);
+
+  const tradeFocus = useMemo(() => {
+    const symbolOf = (id, fallback) =>
+      currencies.find((c) => String(c.id) === String(id))?.symbol || fallback;
+    return buildTradeFocus(
+      focusedTrade,
+      combinedResult?.trades,
+      principle === "pairs_trading",
+      symbolOf(crypto1, "Asset A"),
+      symbolOf(crypto2, "Asset B")
+    );
+  }, [focusedTrade, combinedResult, principle, currencies, crypto1, crypto2]);
+
+  const previewTimes = useMemo(() => candleTimesFromData(previewResult?.data), [previewResult]);
+  const focusInPreview = Boolean(tradeFocus) && snapToCandleTime(previewTimes, tradeFocus.timestamp) !== null;
+  const tradeWindowReady = Boolean(tradeFocus) && tradeWindow.key === tradeFocus.key;
+  const showTradeWindow = Boolean(tradeFocus) && !focusInPreview && tradeWindowReady && Boolean(tradeWindow.result);
+  const loadingTradeWindow = Boolean(tradeFocus) && !focusInPreview && !tradeWindowReady;
+  const previewChartResult = showTradeWindow ? tradeWindow.result : previewResult;
+
+  // A trade clicked in the trade log is shown in the price chart of step 02.
+  // When the preview does not contain it, the candles around the trade are
+  // loaded and shown instead until the selection is cleared.
+  useEffect(() => {
+    if (!tradeFocus || focusInPreview) return undefined;
+
+    const focus = tradeFocus;
+    let cancelled = false;
+    document.getElementById("preview-chart-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    async function loadTradeWindow() {
+      try {
+        const chartTimeframe = combinedResult?.timeframe || timeframe;
+        const padDays = TRADE_WINDOW_DAYS[chartTimeframe] ?? 10;
+        const center = new Date(focus.timestamp).getTime();
+        if (!Number.isFinite(center)) throw new Error("This trade has no valid date.");
+        const dateAt = (offsetDays) => new Date(center + offsetDays * DAY_MS).toISOString().slice(0, 10);
+
+        const response = await fetch(`${BASE_URL}/strategies/preview`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            crypto1: Number(combinedResult?.crypto1 ?? crypto1),
+            crypto2: principle === "pairs_trading" ? Number(combinedResult?.crypto2 ?? crypto2) : null,
+            timeframe: chartTimeframe,
+            start_date: dateAt(-padDays),
+            end_date: dateAt(padDays + 1),
+            principle: combinedResult?.principle || principle,
+            parameters: parameterValues,
+            position_sizing: positionSizing,
+            initial_capital: Number(settings.initialCapital ?? 10000),
+            maker_fee: Number((settings.makerFee ?? 0) / 100),
+            taker_fee: Number((settings.takerFee ?? 0) / 100),
+            slippage_rate: Number((settings.slippage ?? 0) / 100)
+          })
+        });
+        const responseText = await response.text();
+        if (!response.ok) throw new Error(responseText || "Could not load the candles around this trade.");
+        if (!cancelled) setTradeWindow({ key: focus.key, result: JSON.parse(responseText), error: "" });
+      } catch (err) {
+        if (!cancelled) {
+          setTradeWindow({ key: focus.key, result: null, error: err.message || "Could not load the candles around this trade." });
+        }
+      }
+    }
+
+    loadTradeWindow();
+    return () => {
+      cancelled = true;
+    };
+    // Only reload for another trade; the request uses the current settings.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tradeFocus, focusInPreview]);
 
   async function fetchSavedStrategies() {
     setLoadingStrategies(true);
@@ -1097,10 +1239,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
           <nav className="workflow-stepper">
             {[
-              { id: "step-configure", number: "01", title: "Create & configure", color: "purple" },
-              { id: "step-preview", number: "02", title: "Preview signals", color: "teal" },
-              { id: "step-backtest", number: "03", title: "Run backtest", color: "amber" },
-              { id: "step-review", number: "04", title: "Review & refine", color: "pink" }
+              { id: "step-configure", number: "01", title: "Create & configure", text: "Choose your principle, asset and indicators.", color: "purple" },
+              { id: "step-preview", number: "02", title: "Preview signals", text: "Inspect price overlays and entry signals.", color: "teal" },
+              { id: "step-backtest", number: "03", title: "Run backtest", text: "Test performance on historical data.", color: "amber" },
+              { id: "step-review", number: "04", title: "Review & refine", text: "Review risk, adjust parameters and rerun.", color: "pink" }
             ].map((step) => (
               <button
                 key={step.id}
@@ -1108,7 +1250,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 onClick={() => navigateToStep(step.id)}
               >
                 <span className="workflow-step-icon">{step.number}</span>
-                <span>{step.title}</span>
+                <span className="workflow-step-copy">
+                  <strong>{step.title}</strong>
+                  <small>{step.text}</small>
+                </span>
               </button>
             ))}
           </nav>
@@ -1373,7 +1518,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
             )}
             <div className="preview-chart-layout">
               {/* CHART */}
-              <div className="workspace-card preview-chart-card">
+              <div className="workspace-card preview-chart-card" id="preview-chart-card">
                 <div className="workspace-card-heading">
                   <div>
                     <h3>
@@ -1383,22 +1528,46 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         ? ` / ${selectedCrypto2.symbol}`
                         : ""}
                     </h3>
-                    <p>Historical price development and generated signals.</p>
+                    <p>Historical price development and generated signals (in-sample period only). <InfoTip label="About the preview" text={STRATEGY_TIPS.preview} /></p>
                   </div>
                 </div>
 
-                {previewResult ? (
+                {loadingTradeWindow && (
+                  <div className="pt-focusbar pt-focusbar--pink" role="status">
+                    <span>Loading the candles around trade <b>{tradeFocus.title}</b>…</span>
+                  </div>
+                )}
+
+                {tradeFocus && !focusInPreview && tradeWindowReady && tradeWindow.error && (
+                  <div className="pt-focusbar pt-focusbar--pink" role="alert">
+                    <span>Could not show trade <b>{tradeFocus.title}</b> in the price chart: {tradeWindow.error}</span>
+                    <button type="button" className="pt-focusbar__clear" onClick={() => setFocusedTrade(null)}>
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                {previewChartResult ? (
                   <>
                     <StrategyChart
-                      result={previewResult}
+                      result={previewChartResult}
                       currencies={currencies}
-                      startDate={computedDates?.trainStart}
-                      endDate={computedDates?.trainEnd}
+                      startDate={showTradeWindow ? undefined : computedDates?.trainStart}
+                      endDate={showTradeWindow ? undefined : computedDates?.trainEnd}
+                      focusedTrade={tradeWindow.error && !focusInPreview ? null : tradeFocus}
+                      onClearFocus={() => setFocusedTrade(null)}
                     />
-                    <DataRangeSummary
-                      startDate={computedDates?.trainStart}
-                      endDate={computedDates?.trainEnd}
-                    />
+                    {showTradeWindow ? (
+                      <p className="preview-trade-window-note">
+                        Showing the candles around trade {tradeFocus.title} from the backtest.
+                        Clear the selection to return to the in-sample preview.
+                      </p>
+                    ) : (
+                      <DataRangeSummary
+                        startDate={computedDates?.trainStart}
+                        endDate={computedDates?.trainEnd}
+                      />
+                    )}
                   </>
                 ) : (
                   <div className="preview-placeholder">
@@ -1465,7 +1634,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               <div className="backtest-configurable-grid">
 
                 <div className="backtest-configurable-item">
-                  <label htmlFor="position-sizing">Position sizing</label>
+                  <label htmlFor="position-sizing">Position sizing <InfoTip label="About position sizing" text={STRATEGY_TIPS.positionSizing} /></label>
                   <select
                     id="position-sizing"
                     value={positionSizing}
@@ -1487,6 +1656,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 <div className="backtest-configurable-item">
                   <label htmlFor="position-allocation">
                     Position allocation (%)
+                    <InfoTip label="About position allocation" text={STRATEGY_TIPS.positionAllocation} />
                   </label>
                   <input
                     id="position-allocation"
@@ -1520,34 +1690,34 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               <div className="backtest-information-grid">
 
                 <div className="backtest-information-item">
-                  <span>Maker fee</span>
+                  <span>Maker fee <InfoTip label="About the maker fee" text={STRATEGY_TIPS.makerFee} /></span>
                   <strong>{settings.makerFee ?? 0}%</strong>
                 </div>
 
                 <div className="backtest-information-item">
-                  <span>Taker fee</span>
+                  <span>Taker fee <InfoTip label="About the taker fee" text={STRATEGY_TIPS.takerFee} /></span>
                   <strong>{settings.takerFee ?? 0}%</strong>
                 </div>
 
                 <div className="backtest-information-item">
-                  <span>Slippage</span>
+                  <span>Slippage <InfoTip label="About slippage" text={STRATEGY_TIPS.slippage} /></span>
                   <strong>{settings.slippage ?? 0}%</strong>
                 </div>
 
                 <div className="backtest-information-item">
-                  <span>Starting capital</span>
+                  <span>Starting capital <InfoTip label="About starting capital" text={STRATEGY_TIPS.capital} /></span>
                   <strong>
                     {formatCurrency(settings.initialCapital ?? 10000)}
                   </strong>
                 </div>
 
                 <div className="backtest-information-item">
-                  <span>Execution</span>
+                  <span>Execution <InfoTip label="About execution" text={STRATEGY_TIPS.execution} /></span>
                   <strong>Current candle close</strong>
                 </div>
 
                 <div className="backtest-information-item">
-                  <span>Direction</span>
+                  <span>Direction <InfoTip label="About direction" text={STRATEGY_TIPS.direction} /></span>
                   <strong>
                     {isPairsTrading ? "Hedged pairs" : "Single-entry"}
                   </strong>
@@ -1623,7 +1793,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
                 <div className="backtest-data-split-heading">
                   <div>
-                    <h4>Data split</h4>
+                    <h4>Data split <InfoTip label="About the data split" text={STRATEGY_TIPS.inSample} /></h4>
                     <p>Historical data is divided into development and validation periods.</p>
                   </div>
 
@@ -1722,12 +1892,14 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               ) : null}
             </div>
 
-            {selectedStrategyId ? (
+            {/* With saved strategies the review tabs are always available, so
+                earlier runs can be opened before a strategy is selected. */}
+            {selectedStrategyId || savedStrategies.length > 0 ? (
               <div className="workspace-card review-card" id="backtest-results-anchor">
 
                 <div className="review-tabs">
                   <button
-                    className={activeView === "overview" && combinedResult ? "active" : ""}
+                    className={activeView === "overview" ? "active" : ""}
                     onClick={() => setActiveView("overview")}
                   >
                     Overview
@@ -1756,7 +1928,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       <div className="review-metrics-grid">
 
                         <div className="review-metric">
-                          <span>Total net profit</span>
+                          <span>Total net profit <InfoTip label="About total net profit" text={STRATEGY_TIPS.netProfit} /></span>
                           <strong
                             className={
                               Number(combinedResult.metrics?.total_return || 0) >= 0
@@ -1773,7 +1945,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         </div>
 
                         <div className="review-metric">
-                          <span>Max drawdown</span>
+                          <span>Max drawdown <InfoTip label="About max drawdown" text={STRATEGY_TIPS.maxDrawdown} /></span>
                           <strong className="text-negative">
                             -{Number(
                               combinedResult.metrics?.max_drawdown_percentage || 0
@@ -1783,7 +1955,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         </div>
 
                         <div className="review-metric">
-                          <span>Profit factor</span>
+                          <span>Profit factor <InfoTip label="About profit factor" text={STRATEGY_TIPS.profitFactor} /></span>
                           <strong>
                             {combinedResult.metrics?.profit_factor != null
                               ? Number(combinedResult.metrics.profit_factor).toFixed(2)
@@ -1793,7 +1965,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         </div>
 
                         <div className="review-metric">
-                          <span>Sharpe ratio</span>
+                          <span>Sharpe ratio <InfoTip label="About the Sharpe ratio" text={STRATEGY_TIPS.sharpe} /></span>
                           <strong>
                             {Number(
                               combinedResult.metrics?.sharpe_ratio || 0
@@ -1812,7 +1984,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       >
                         <div className="workspace-card-heading">
                           <div>
-                            <h3>Equity curve comparison</h3>
+                            <h3>Equity curve comparison <InfoTip label="About the equity curve" text={STRATEGY_TIPS.equityCurve} /></h3>
                             <p>
                               Strategy performance compared with buy and hold
                               over the same historical period.
@@ -1840,6 +2012,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                           symB={selectedCrypto2?.symbol || "Asset B"}
                           onTradeClick={setFocusedTrade}
                           selectedTrade={focusedTrade}
+                          hint="Click a trade to show its signal in the price chart (step 02) ↑"
+                          hintTone="pink"
                         />
 
                         {renderTradeDetails()}
@@ -1849,15 +2023,27 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                     <div className="workspace-empty">
                       <h3>No backtest results to display</h3>
                       <p>
-                        Run a backtest or restore a previous run from the history tab.
+                        {selectedStrategyId
+                          ? "Run a backtest or restore a previous run from the history tab."
+                          : "Select a strategy and run a backtest, or open one of your earlier runs."}
                       </p>
-                      <button
-                        type="button"
-                        className="button button-outline"
-                        onClick={() => navigateToStep("step-backtest")}
-                      >
-                        Go to backtest
-                      </button>
+                      {selectedStrategyId ? (
+                        <button
+                          type="button"
+                          className="button button-outline"
+                          onClick={() => navigateToStep("step-backtest")}
+                        >
+                          Go to backtest
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="button button-outline"
+                          onClick={() => setActiveView("history")}
+                        >
+                          Open backtest run history
+                        </button>
+                      )}
                     </div>
                   )
                 )}

@@ -2,8 +2,18 @@
 import React, { useState, useMemo } from "react";
 import usePagination from "../hooks/usePagination";
 import Pagination from "../helpers/Pagination";
+import InfoTip from "./paper/InfoTip";
 
 const ITEMS_PER_PAGE = 10;
+
+// Spot (rule-based) backtests record "buy"/"sell"; on screen these are a long
+// entry and an exit, like every other strategy.
+function displayAction(action) {
+    const value = String(action || "").toLowerCase();
+    if (value === "buy") return "long";
+    if (value === "sell") return "exit";
+    return value || "exit";
+}
 
 function formatExitReason(reason) {
     const mapping = {
@@ -24,6 +34,8 @@ function TradeLogTable({
     symB,
     onTradeClick,
     selectedTrade,
+    hint,
+    hintTone,
 }) {
     const [filter, setFilter] = useState("all");
 
@@ -38,13 +50,11 @@ function TradeLogTable({
         if (!trades) return [];
 
         let filtered = trades.filter((t) => {
-            if (filter === "buy") return t.action === "buy";
+            if (filter === "long") return displayAction(t.action) === "long";
 
-            if (filter === "sell") return t.action === "sell";
+            if (filter === "short") return displayAction(t.action) === "short";
 
-            if (filter === "exit") {
-                return t.action === "sell" || t.action === "exit";
-            }
+            if (filter === "exit") return displayAction(t.action) === "exit";
 
             if (filter === "win") {
                 return Number(t.pnl || 0) > 0;
@@ -152,7 +162,10 @@ function TradeLogTable({
     return (
         <div className="trade-log-card">
             <div className="trade-log-header-row">
-                <h4>{title}</h4>
+                <div className="trade-log-title">
+                    <h4>{title}</h4>
+                    {hint && <span className={`pt-hint${hintTone ? ` pt-hint--${hintTone}` : ""}`}>{hint}</span>}
+                </div>
 
                 <select
                     className="trade-log-filter-select"
@@ -160,9 +173,9 @@ function TradeLogTable({
                     onChange={(e) => setFilter(e.target.value)}
                 >
                     <option value="all">All Trades</option>
-                    <option value="buy">Buy Orders</option>
-                    <option value="sell">Sell Orders</option>
-                    <option value="exit">All Exits</option>
+                    <option value="long">Long Entries</option>
+                    <option value="short">Short Entries</option>
+                    <option value="exit">Exits</option>
                     <option value="win">Winning Trades</option>
                     <option value="loss">Losing Trades</option>
                 </select>
@@ -231,6 +244,7 @@ function TradeLogTable({
                                         onClick={() => handleSort("fees")}
                                     >
                                         Fees & Slip.
+                                        <InfoTip label="About fees and slippage" text="Exchange fee plus the slippage cost of this fill, using the fee and slippage values from your global settings." />
                                     </th>
 
                                     <th
@@ -245,6 +259,7 @@ function TradeLogTable({
                                         onClick={() => handleSort("equity_after")}
                                     >
                                         Equity After
+                                        <InfoTip label="About equity after" text="Account value (cash plus open positions) right after this trade was filled." />
                                     </th>
 
                                     <th
@@ -252,6 +267,7 @@ function TradeLogTable({
                                         onClick={() => handleSort("position_percentage")}
                                     >
                                         Current Position
+                                        <InfoTip label="About current position" text="Share of your equity that is invested after this trade. 0% means the strategy is flat (no open position)." />
                                     </th>
                                 </tr>
                             </thead>
@@ -262,16 +278,7 @@ function TradeLogTable({
                                         t.action === "sell" ||
                                         t.action === "exit";
 
-                                    const rowActionClass =
-                                        t.action === "buy"
-                                            ? "buy"
-                                            : t.action === "sell"
-                                                ? "sell"
-                                                : t.action === "long"
-                                                    ? "long"
-                                                    : t.action === "short"
-                                                        ? "short"
-                                                        : "exit";
+                                    const rowActionClass = displayAction(t.action);
 
                                     const pnlClass =
                                         t.pnl > 0
@@ -329,7 +336,7 @@ function TradeLogTable({
                                             <td
                                                 className={`trade-action ${rowActionClass}`}
                                             >
-                                                {t.action.toUpperCase()}
+                                                {rowActionClass.toUpperCase()}
 
                                                 {t.exit_reason && (
                                                     <small className="trade-log-reason">

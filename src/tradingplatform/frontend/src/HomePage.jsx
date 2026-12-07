@@ -33,6 +33,14 @@ function BookIcon() {
   );
 }
 
+// The paper-trading flow, in the colours used on the Paper Trading page.
+const PAPER_STEPS = [
+  { number: "01", tone: "indigo", title: "Choose a strategy", text: "Pick any saved strategy; the same code as your backtest runs." },
+  { number: "02", tone: "teal", title: "Check assumptions", text: "Fees, slippage, spread and capital come from your Settings." },
+  { number: "03", tone: "amber", title: "Start & monitor", text: "Evaluated at every candle close on live Kraken prices." },
+  { number: "04", tone: "pink", title: "Manage the session", text: "Pause to stop trading for a while, stop to end it and keep the result, or run it again." }
+];
+
 function getStrategyTitle(strategy) {
   return strategy.title || strategy.name || `Strategy ${strategy.id}`;
 }
@@ -250,7 +258,8 @@ function HomePage({
   onBacktestStrategy,
   onEditStrategy,
   onRunBacktest,
-  onOpenWiki
+  onOpenWiki,
+  onOpenPaperTrading
 }) {
   const [expandedStep, setExpandedStep] = useState(null);
   const [loadedCurrencies, setLoadedCurrencies] = useState([]);
@@ -299,41 +308,34 @@ function HomePage({
     {
       number: "01",
       title: "Create & configure",
-      description: "Choose your principle, asset and indicators.",
       detail:
         "Define the strategy principle first, then select the features and parameters that belong to it."
     },
     {
       number: "02",
       title: "Preview signals",
-      description: "Inspect price overlays and entry signals.",
       detail:
         "Review how your strategy behaves on historical price data before running a full backtest."
     },
     {
       number: "03",
       title: "Run backtest",
-      description: "Test performance on historical data.",
       detail:
         "Evaluate historical results using your selected market, timeframe and trading settings."
     },
     {
       number: "04",
       title: "Review & refine",
-      description: "Review risk, adjust parameters and rerun.",
       detail:
         "Inspect performance and risk metrics, refine your logic and run the workflow again."
+    },
+    {
+      number: "05",
+      title: "Paper trade",
+      detail:
+        "Start a paper-trading session with a saved strategy. It trades on live Kraken prices with virtual money, so you see how it behaves on new data before risking anything."
     }
   ];
-
-  function openWorkflowStep(step) {
-    if (step === "learn") {
-      onOpenWiki?.();
-      return;
-    }
-
-    onCreateStrategy?.();
-  }
 
   return (
     <div className="home-page">
@@ -349,8 +351,9 @@ function HomePage({
 
           <p className="home-hero-description">
             StratForge is your workspace to build cryptocurrency trading
-            strategies, test them on historical data, and refine the logic
-            behind every decision.
+            strategies, test them on historical data, refine the logic behind
+            every decision, and then paper trade them on live market data
+            with virtual money.
           </p>
 
           <div className="home-hero-actions">
@@ -367,7 +370,8 @@ function HomePage({
           </div>
 
           <p className="home-hero-note">
-            Research with historical data. No live trading or execution.
+            Backtests use historical data; paper trading uses live prices with
+            virtual money. No real orders are ever placed.
           </p>
         </div>
 
@@ -433,7 +437,6 @@ function HomePage({
       <section className="home-section">
         <div className="home-section-heading">
           <h2>What would you like to do?</h2>
-          <p>Start fresh or continue your research</p>
         </div>
 
         <div className="home-action-grid">
@@ -516,24 +519,49 @@ function HomePage({
         </div>
       </section>
 
-      {/* WORKFLOW STEPS */}
-      <section className="home-step-grid" aria-label="Guided workflow steps">
-        {workflowSteps.map((step, index) => (
+      {/* PAPER TRADING */}
+      <section className="home-paper" aria-labelledby="home-paper-title">
+        <div className="home-paper-copy">
+          <span className="home-paper-eyebrow">
+            <i aria-hidden="true" /> Live market data · virtual money
+          </span>
+          <h2 id="home-paper-title">Paper trading: the step after a backtest</h2>
+          <p>
+            A good backtest only shows how a strategy did in the past. Paper
+            trading runs the same strategy on live Kraken prices, candle by
+            candle, with virtual money. Orders fill at the live bid/ask plus
+            your fees and slippage, so you see how it performs on data it has
+            never seen. No real orders are sent.
+          </p>
+          <ul className="home-paper-facts">
+            <li><strong>Backtest</strong> Historical data, results in seconds.</li>
+            <li><strong>Paper trading</strong> Live data, results build up over time.</li>
+          </ul>
           <button
-            className="home-step-card"
-            key={step.number}
-            onClick={() =>
-              openWorkflowStep(index === 0 ? "create" : "workflow")
-            }
+            type="button"
+            className="home-button home-button-primary"
+            onClick={onOpenPaperTrading}
           >
-            <span className="home-step-number">{step.number}</span>
-
-            <span className="home-step-content">
-              <strong>{step.title}</strong>
-              <span>{step.description}</span>
-            </span>
+            Open paper trading <ArrowRightIcon />
           </button>
-        ))}
+          {!strategiesLoading && strategies.length === 0 && (
+            <p className="home-paper-note">
+              You need a saved strategy first. Create one, then start a session.
+            </p>
+          )}
+        </div>
+
+        <ol className="home-paper-steps">
+          {PAPER_STEPS.map((step) => (
+            <li key={step.number} className={`home-paper-step ${step.tone}`}>
+              <span className="home-paper-step-number">{step.number}</span>
+              <span>
+                <strong>{step.title}</strong>
+                <span>{step.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
       </section>
 
       {/* SAVED STRATEGIES */}

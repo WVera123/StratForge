@@ -1,13 +1,18 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createChart, LineSeries, createSeriesMarkers } from "lightweight-charts";
+import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
+import ChartFocusBar from "./ChartFocusBar";
 
-function PairsTradingChart({ result, currencies }) {
+function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFocus }) {
   const normalizedChartRef = useRef(null);
   const zscoreChartRef = useRef(null);
   const correlationChartRef = useRef(null);
   const cointegrationChartRef = useRef(null);
 
   const signalMarkersRef = useRef(null);
+  const rootRef = useRef(null);
+  const priceApiRef = useRef(null);
+  const candleTimes = useMemo(() => candleTimesFromData(result?.data), [result]);
 
   const [showSignals, setShowSignals] = useState(true);
 
@@ -79,6 +84,7 @@ function PairsTradingChart({ result, currencies }) {
     );
 
     signalMarkersRef.current = createSeriesMarkers(seriesA, []);
+    priceApiRef.current = normalizedChart;
     normalizedChart.timeScale().fitContent();
 
     // 2. Z-Score Chart
@@ -222,6 +228,7 @@ function PairsTradingChart({ result, currencies }) {
       if (correlationChart) correlationChart.remove();
       if (cointegrationChart) cointegrationChart.remove();
       signalMarkersRef.current = null;
+      priceApiRef.current = null;
     };
   }, [result, useZscore, useCorrelation, hasPvalueSeries, cointegrationThreshold, symbolA, symbolB]);
 
@@ -230,7 +237,7 @@ function PairsTradingChart({ result, currencies }) {
     if (!signalMarkersRef.current || !result?.data) return;
 
     if (!showSignals) {
-      signalMarkersRef.current.setMarkers([]);
+      signalMarkersRef.current.setMarkers(withFocusMarker([], candleTimes, focusedTrade));
       return;
     }
 
@@ -257,10 +264,19 @@ function PairsTradingChart({ result, currencies }) {
       previousTime = marker.time;
     });
 
-    signalMarkersRef.current.setMarkers(uniqueMarkers);
-  }, [result, showSignals]);
+    signalMarkersRef.current.setMarkers(withFocusMarker(uniqueMarkers, candleTimes, focusedTrade));
+  }, [result, showSignals, candleTimes, focusedTrade]);
+
+  const { inRange: focusInRange } = useFocusZoom({
+    chartRef: priceApiRef,
+    times: candleTimes,
+    focus: focusedTrade,
+    containerRef: rootRef,
+    dataKey: result,
+    scrollBlock: "start",
+  });
   return (
-    <div className="strategy-chart">
+    <div className="strategy-chart" ref={rootRef}>
       <div className="pair-trading-header">
         <h3>Pairs Trading: {symbolA} / {symbolB}</h3>
         {useCointegration && (
@@ -270,6 +286,13 @@ function PairsTradingChart({ result, currencies }) {
           </div>
         )}
       </div>
+
+      <ChartFocusBar
+        focus={focusedTrade}
+        subject="trade"
+        inRange={focusInRange || !candleTimes.length}
+        onClear={onClearFocus}
+      />
 
       <div className="chart-container">
         <div className="chart-title-row">

@@ -7,6 +7,7 @@ import {
   HistogramSeries,
   createSeriesMarkers,
 } from "lightweight-charts";
+import ChartFocusBar from "./ChartFocusBar";
 
 function normalizeTimestamp(value) {
   if (typeof value === "number") {
@@ -394,7 +395,7 @@ export default function PaperTradingChart({
     return {
       time: candleTime,
       position: isBuy ? "belowBar" : "aboveBar",
-      color: "#5D5FEF",
+      color: "#A57329",
       shape: isBuy ? "arrowUp" : "arrowDown",
       text: focusedOrder.label ?? "Selected order",
       size: 2,
@@ -1193,20 +1194,12 @@ export default function PaperTradingChart({
         </span>
       </div>
 
-      {focusedOrder && (
-        <div className="pt-focusbar" role="status">
-          <span>
-            Showing the signal for order <b>#{focusedOrder.id}</b>
-            {focusedOrder.detail ? ` · ${focusedOrder.detail}` : ""}
-            {!focusMarker && hasValidCandles ? " (outside the loaded chart range)" : ""}
-          </span>
-          {onClearFocus && (
-            <button type="button" className="pt-link" onClick={onClearFocus}>
-              Clear
-            </button>
-          )}
-        </div>
-      )}
+      <ChartFocusBar
+        focus={focusedOrder ? { title: `#${focusedOrder.id}`, detail: focusedOrder.detail, tone: "amber" } : null}
+        subject="order"
+        inRange={Boolean(focusMarker) || !hasValidCandles}
+        onClear={onClearFocus}
+      />
 
       {displayedError && (
         <div className="sf-empty">{displayedError}</div>

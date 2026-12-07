@@ -93,7 +93,7 @@ export function AssumptionChips({ settings, onOpenSettings, note }) {
 
   return (
     <div className="pt-assumptions">
-      <span className="pt-caps pt-caps--accent">Execution assumptions · read-only</span>
+      <span className="pt-caps pt-caps--teal">Execution assumptions · read-only</span>
       <div className="pt-chips">
         {chips.map((chip) => (
           <span className="pt-chip" key={chip.label}>
@@ -104,7 +104,7 @@ export function AssumptionChips({ settings, onOpenSettings, note }) {
       </div>
       <div className="pt-infobar">
         <span>{note}</span>
-        <button type="button" className="pt-link" onClick={onOpenSettings}>
+        <button type="button" className="pt-link pt-link--teal" onClick={onOpenSettings}>
           Edit in Settings →
         </button>
       </div>
@@ -144,17 +144,17 @@ export default function SessionHeader({
 
         <div className="pt-header__actions">
           {status === "running" && (
-            <button type="button" className="sf-button sf-button--secondary" onClick={onPause} disabled={busy}>
+            <button type="button" className="sf-button pt-button--pink-outline" onClick={onPause} disabled={busy}>
               Pause
             </button>
           )}
           {status === "paused" && (
-            <button type="button" className="sf-button sf-button--primary" onClick={onResume} disabled={busy}>
+            <button type="button" className="sf-button pt-button--pink" onClick={onResume} disabled={busy}>
               Resume
             </button>
           )}
           {(status === "running" || status === "paused") && (
-            <button type="button" className="sf-button sf-button--danger-outline" onClick={onStop} disabled={busy}>
+            <button type="button" className="sf-button pt-button--pink-outline" onClick={onStop} disabled={busy}>
               Stop
             </button>
           )}

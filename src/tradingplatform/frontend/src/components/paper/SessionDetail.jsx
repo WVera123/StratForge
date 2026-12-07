@@ -134,7 +134,7 @@ export default function SessionDetail({
             ))}
           </div>
           {activeTab === "orders" && orders.length > 0 && (
-            <span className="pt-hint">Click an order to show its signal in the price chart ↑</span>
+            <span className="pt-hint pt-hint--amber">Click an order to show its signal in the price chart ↑</span>
           )}
         </div>
 

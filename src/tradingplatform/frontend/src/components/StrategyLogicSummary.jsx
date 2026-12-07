@@ -23,7 +23,9 @@ const formatRuleTokens = (tokens) => {
             return String(token ?? "");
         }
 
-        const label = token.label || token.value || "";
+        let label = token.label || token.value || "";
+        if (token.type === "action" && token.value === "buy") label = "long";
+        if (token.type === "action" && token.value === "sell") label = "exit";
 
         if (token.type === "operator" || token.type === "action") {
             const value = token.paramValue;
@@ -254,43 +256,43 @@ export default function StrategyLogicSummary({
     } else {
         if (values.use_bollinger) {
             entryConditions.push(
-                "BUY when price crosses below the lower Bollinger Band. SELL when price crosses above the upper band."
+                "LONG when price crosses below the lower Bollinger Band. SHORT when price crosses above the upper band."
             );
         }
 
         if (values.use_bollinger_breakout) {
             entryConditions.push(
-                "BUY when price breaks above upper Bollinger Band. SELL on lower breakout."
+                "LONG when price breaks above the upper Bollinger Band. SHORT on a lower breakout."
             );
         }
 
         if (values.use_moving_averages) {
             entryConditions.push(
-                `BUY when short MA (${values.short_ma_period}) crosses above long MA (${values.long_ma_period}). SELL when short MA crosses below.`
+                `LONG when short MA (${values.short_ma_period}) crosses above long MA (${values.long_ma_period}). SHORT when short MA crosses below.`
             );
         }
 
         if (values.use_triple_ma) {
             entryConditions.push(
-                `BUY on fast (${values.triple_ma_fast}), medium (${values.triple_ma_medium}), and slow (${values.triple_ma_slow}) bullish alignment. SELL on bearish alignment.`
+                `LONG on fast (${values.triple_ma_fast}), medium (${values.triple_ma_medium}), and slow (${values.triple_ma_slow}) bullish alignment. SHORT on bearish alignment.`
             );
         }
 
         if (values.use_donchian) {
             entryConditions.push(
-                "BUY when price breaks above Donchian channel. SELL on lower breakout."
+                "LONG when price breaks above the Donchian channel. SHORT on a lower breakout."
             );
         }
 
         if (values.use_atr_breakout) {
             entryConditions.push(
-                "BUY when price breaks upper ATR band. SELL on lower ATR breakout."
+                "LONG when price breaks the upper ATR band. SHORT on a lower ATR breakout."
             );
         }
 
         if (values.use_vwap) {
             entryConditions.push(
-                "BUY when price crosses below VWAP. SELL when crossing above VWAP."
+                "LONG when price crosses below VWAP. SHORT when crossing above VWAP."
             );
         }
 
@@ -337,7 +339,7 @@ export default function StrategyLogicSummary({
 
     if (principle === "rule_based") {
         exitConditions.push(
-            "Exits are determined by SELL actions in your custom rules."
+            "Exits are determined by EXIT actions in your custom rules."
         );
     } else {
         if (principle === "mean_reversion" && values.use_bollinger) {

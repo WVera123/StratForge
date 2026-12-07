@@ -25,9 +25,9 @@ const REFRESH_INTERVAL = 60000;
 
 const STEPS = [
   { n: "01", tone: "indigo", title: "Choose a strategy", text: "Any saved strategy from your workspace" },
-  { n: "02", tone: "teal", title: "Check assumptions", text: "Fee, slippage, spread, capital · read-only" },
+  { n: "02", tone: "teal", title: "Check assumptions", text: "Fee, slippage, spread and capital" },
   { n: "03", tone: "amber", title: "Start & monitor", text: "Evaluated at every candle close" },
-  { n: "04", tone: "pink", title: "Pause, stop or run again", text: "Pause = temporary · Stop = final" },
+  { n: "04", tone: "pink", title: "Manage sessions", text: "Pause to stop trading, stop to end session, or run again" },
 ];
 
 function toUnixSeconds(value) {
@@ -710,7 +710,7 @@ export default function PaperTradePage({
               {session.status === "running" && (
                 <button
                   type="button"
-                  className="sf-button sf-button--secondary"
+                  className="sf-button pt-button--pink-outline"
                   onClick={async () => {
                     setConfirmStop(false);
                     await sessionAction("pause");
@@ -722,7 +722,7 @@ export default function PaperTradePage({
 
               <button
                 type="button"
-                className="sf-button sf-button--danger"
+                className="sf-button pt-button--pink"
                 onClick={async () => {
                   setConfirmStop(false);
                   await sessionAction("stop");

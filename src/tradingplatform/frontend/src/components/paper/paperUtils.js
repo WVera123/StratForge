@@ -103,8 +103,9 @@ export const sessionReturn = (session) => {
 
 export const statusTone = (status) => {
   const normalized = String(status ?? "").toLowerCase();
-  if (normalized === "running") return "success";
-  if (normalized === "paused") return "warning";
+  // Running is monitoring (step 03, amber); paused and stopped are step 04 (pink).
+  if (normalized === "running") return "running";
+  if (normalized === "paused") return "paused";
   if (normalized === "stopped") return "stopped";
   return "neutral";
 };

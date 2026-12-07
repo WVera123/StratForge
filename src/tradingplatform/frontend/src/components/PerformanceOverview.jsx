@@ -155,7 +155,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
                 10000
               )}
               showBenchmark
-              lineColor="#5d5fef"
+              lineColor="#A57329"
               seriesLabel="Paper equity"
               drawdownLabel="Drawdown"
             />

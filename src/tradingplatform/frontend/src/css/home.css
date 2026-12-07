@@ -990,3 +990,138 @@
     width: 100%;
   }
 }
+
+/* Paper trading on the homepage */
+
+.home-paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 0.9fr);
+  gap: 28px;
+  align-items: center;
+  margin-top: 30px;
+  padding: 26px 28px;
+  border: 1px solid var(--sf-border-soft);
+  border-radius: var(--sf-radius-lg);
+  background: var(--sf-surface);
+  box-shadow: var(--sf-shadow-card);
+}
+
+.home-paper-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #159B70;
+  font-size: 11px;
+  font-weight: var(--sf-weight-bold);
+}
+
+.home-paper-eyebrow i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #159B70;
+}
+
+.home-paper h2 {
+  margin: 10px 0 8px;
+  color: var(--sf-heading);
+  font-size: 21px;
+  font-weight: var(--sf-weight-semibold);
+}
+
+.home-paper-copy > p {
+  margin: 0 0 14px;
+  color: var(--sf-body);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.home-paper-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.home-paper-facts li {
+  padding: 10px 12px;
+  border-radius: var(--sf-radius-sm);
+  background: var(--sf-surface-soft);
+  color: var(--sf-body);
+  font-size: 12px;
+}
+
+.home-paper-facts strong {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--sf-heading);
+  font-weight: var(--sf-weight-semibold);
+}
+
+.home-paper-note {
+  margin: 10px 0 0;
+  color: var(--sf-muted);
+  font-size: 12px;
+}
+
+.home-paper-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.home-paper-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--sf-border-soft);
+  border-radius: var(--sf-radius-md);
+}
+
+.home-paper-step strong {
+  display: block;
+  color: var(--sf-heading);
+  font-size: 13px;
+  font-weight: var(--sf-weight-semibold);
+}
+
+.home-paper-step strong + span {
+  display: block;
+  margin-top: 2px;
+  color: var(--sf-body);
+  font-size: 12px;
+}
+
+.home-paper-step-number {
+  display: grid;
+  place-items: center;
+  flex: 0 0 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: var(--sf-weight-semibold);
+}
+
+.home-paper-step.indigo .home-paper-step-number { background: #5D5FEF; }
+.home-paper-step.teal .home-paper-step-number { background: #267E7A; }
+.home-paper-step.amber .home-paper-step-number { background: #A57329; }
+.home-paper-step.pink .home-paper-step-number { background: #EF5DA8; }
+
+@media (max-width: 900px) {
+  .home-paper {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .home-paper-facts {
+    grid-template-columns: 1fr;
+  }
+}

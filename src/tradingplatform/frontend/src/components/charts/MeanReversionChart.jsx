@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
   createSeriesMarkers,
@@ -6,6 +6,8 @@ import {
   LineSeries,
   HistogramSeries
 } from "lightweight-charts";
+import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
+import ChartFocusBar from "./ChartFocusBar";
 
 function resizeChart(chart, container) {
   if (!chart || !container) return;
@@ -111,13 +113,16 @@ class ChannelBandPrimitive {
   updateAllViews() { if (this._requestUpdate) this._requestUpdate(); }
 }
 
-function MeanReversionChart({ result, currencies, startDate, endDate }) {
+function MeanReversionChart({ result, currencies, startDate, endDate, focusedTrade = null, onClearFocus }) {
   const priceChartRef = useRef(null);
   const rsiChartRef = useRef(null);
   const zscoreChartRef = useRef(null);
   const macdChartRef = useRef(null);
   const adxChartRef = useRef(null);
   const signalMarkersRef = useRef(null);
+  const rootRef = useRef(null);
+  const priceApiRef = useRef(null);
+  const candleTimes = useMemo(() => candleTimesFromData(result?.data), [result]);
   
   const [showSignals, setShowSignals] = useState(true);
 
@@ -185,6 +190,7 @@ function MeanReversionChart({ result, currencies, startDate, endDate }) {
 
     candleSeries.setData(candleData);
     signalMarkersRef.current = createSeriesMarkers(candleSeries, []);
+    priceApiRef.current = priceChart;
 
     const getLineData = (field) => uniqueData
       .filter((item) => isValidNumber(item[field]))
@@ -354,6 +360,7 @@ function MeanReversionChart({ result, currencies, startDate, endDate }) {
       resizeObservers.forEach((observer) => { observer.disconnect(); });
       subscriptions.forEach(({ chart, handler }) => { chart.timeScale().unsubscribeVisibleLogicalRangeChange(handler); });
       signalMarkersRef.current = null;
+      priceApiRef.current = null;
       
       // Cleanup all dynamically added charts
       priceChart.remove();
@@ -384,7 +391,7 @@ function MeanReversionChart({ result, currencies, startDate, endDate }) {
     if (!signalMarkersRef.current || !result?.data) return;
 
     if (!showSignals) {
-      signalMarkersRef.current.setMarkers([]);
+      signalMarkersRef.current.setMarkers(withFocusMarker([], candleTimes, focusedTrade));
       return;
     }
 
@@ -415,13 +422,29 @@ function MeanReversionChart({ result, currencies, startDate, endDate }) {
       previousTime = marker.time;
     });
 
-    signalMarkersRef.current.setMarkers(uniqueMarkers);
+    signalMarkersRef.current.setMarkers(withFocusMarker(uniqueMarkers, candleTimes, focusedTrade));
 
-  }, [result, showSignals]);
+  }, [result, showSignals, candleTimes, focusedTrade]);
+
+  const { inRange: focusInRange } = useFocusZoom({
+    chartRef: priceApiRef,
+    times: candleTimes,
+    focus: focusedTrade,
+    containerRef: rootRef,
+    dataKey: result,
+    scrollBlock: "start",
+  });
   
   return (
-    <div className="strategy-chart">
+    <div className="strategy-chart" ref={rootRef}>
       <h3>Mean Reversion {crypto ? ` — ${crypto.symbol}` : ""}</h3>
+
+      <ChartFocusBar
+        focus={focusedTrade}
+        subject="trade"
+        inRange={focusInRange || !candleTimes.length}
+        onClear={onClearFocus}
+      />
 
       <div className="chart-container">
         <h4>Price and Analysis</h4>
