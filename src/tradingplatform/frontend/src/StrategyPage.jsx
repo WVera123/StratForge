@@ -22,6 +22,7 @@ import BacktestMetrics from "./components/BacktestMetrics";
 import SlippageSensitivity from "./components/SlippageSensitivity";
 import TradeLogTable from "./components/TradeLogTable";
 import InfoTip from "./components/paper/InfoTip";
+import MinimumOrderWarning from "./components/MinimumOrderWarning";
 import { STRATEGY_TIPS } from "./components/strategyTips";
 import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
 import { apiFetch } from "./helpers/auth";
@@ -145,6 +146,9 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const [trainResult, setTrainResult] = useState(null);
   const [testResult, setTestResult] = useState(null);
   const [combinedResult, setCombinedResult] = useState(null);
+  // The result whose minimum order warning the user closed; a new run shows it again.
+  const [dismissedOrderWarning, setDismissedOrderWarning] = useState(null);
+  const skippedOrders = Number(combinedResult?.metrics?.skipped_orders_below_minimum) || 0;
   const [bnhReturnPct, setBnhReturnPct] = useState(0);
   const [bnhReturnAbs, setBnhReturnAbs] = useState(0);
   const [activeView, setActiveView] = useState("overview");
@@ -1896,6 +1900,17 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 earlier runs can be opened before a strategy is selected. */}
             {selectedStrategyId || savedStrategies.length > 0 ? (
               <div className="workspace-card review-card" id="backtest-results-anchor">
+
+                {skippedOrders > 0 && dismissedOrderWarning !== combinedResult && (
+                  <MinimumOrderWarning
+                    title="Some orders were too small"
+                    onDismiss={() => setDismissedOrderWarning(combinedResult)}
+                  >
+                    {skippedOrders} {skippedOrders === 1 ? "order was" : "orders were"} not placed in this backtest
+                    because the order size was below the exchange minimum order for the pair. Increase the initial
+                    capital or the position allocation to trade these signals.
+                  </MinimumOrderWarning>
+                )}
 
                 <div className="review-tabs">
                   <button

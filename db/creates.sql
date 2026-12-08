@@ -189,7 +189,8 @@ CREATE TABLE IF NOT EXISTS paper_session_activity (
             'started',
             'paused',
             'resumed',
-            'stopped'
+            'stopped',
+            'order_skipped'
         )
     ),
     description VARCHAR NOT NULL,

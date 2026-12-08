@@ -4,6 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime
 
 from modules.execution.models import CostModel, Quote
+from modules.execution.order_limits import resolve_order_limits, symbol_for
 from modules.execution.signals import signal_to_target
 from modules.paper_trading.services.paper_state import load_portfolio, persist_portfolio
 
@@ -15,9 +16,15 @@ class PaperExecutionService:
     # accounting come from modules.execution - the same code the event-driven
     # backtest uses. This class only adds locking and persistence.
 
-    def __init__(self, repository, portfolio_service=None):
+    def __init__(self, repository, portfolio_service=None, currencies_fn=None):
         self.repository = repository
         self.portfolio_service = portfolio_service
+        # Returns the instruments (id, symbol) for the exchange minimum order rules.
+        self.currencies_fn = currencies_fn
+
+    def _costs(self, settings: dict, spread_rates, *instrument_ids) -> CostModel:
+        limits = resolve_order_limits(instrument_ids, self.currencies_fn)
+        return CostModel.from_settings(settings).with_spreads(spread_rates).with_order_limits(limits)
 
     @contextmanager
     def _transaction(self, conn=None):
@@ -40,6 +47,20 @@ class PaperExecutionService:
             return None
 
         return locked
+
+    def _log_skipped_orders(self, session_id: int, portfolio, conn) -> None:
+        # An order below the exchange minimum is not placed (research document
+        # 6.2.3); it is logged as activity so the frontend can warn the user.
+        for skipped in portfolio.skipped_order_details:
+            symbol = symbol_for(skipped["instrument_id"], self.currencies_fn) or f"instrument {skipped['instrument_id']}"
+            base = symbol.split("/")[0]
+            description = (
+                f"{skipped['side'].capitalize()} order for {symbol} not placed: "
+                f"{skipped['quantity']:.8f} {base} (value {skipped['order_value']:.2f}) is below the minimum order "
+                f"of {skipped['min_quantity']:g} {base} and a value of {skipped['min_cost']:.2f}. "
+                "Increase the initial capital or the position allocation."
+            )
+            self.repository.add_activity(session_id, "order_skipped", description, conn=conn)
 
     @staticmethod
     def _allocation(settings: dict) -> float:
@@ -83,7 +104,7 @@ class PaperExecutionService:
                 reference_price=float(reference_price),
                 timestamp=candle_timestamp,
                 signal=str(signal).lower(),
-                costs=CostModel.from_settings(settings).with_spreads(spread_rates),
+                costs=self._costs(settings, spread_rates, instrument_id),
                 allocation_fraction=(
                     self._allocation(settings) if allocation_fraction is None else float(allocation_fraction)
                 ),
@@ -92,6 +113,7 @@ class PaperExecutionService:
             )
 
             portfolio.mark({int(instrument_id): float(reference_price)})
+            self._log_skipped_orders(int(locked["id"]), portfolio, tx)
 
             return persist_portfolio(
                 self.repository,
@@ -149,7 +171,7 @@ class PaperExecutionService:
                 hedge_ratio=float(hedge_ratio),
                 timestamp=candle_timestamp,
                 signal=str(signal).lower(),
-                costs=CostModel.from_settings(settings).with_spreads(spread_rates),
+                costs=self._costs(settings, spread_rates, instrument1, instrument2),
                 allocation_fraction=self._allocation(settings),
                 sizing=self._sizing(settings),
                 quote1=quote1,
@@ -157,6 +179,7 @@ class PaperExecutionService:
             )
 
             portfolio.mark({int(instrument1): float(price1), int(instrument2): float(price2)})
+            self._log_skipped_orders(int(locked["id"]), portfolio, tx)
 
             snapshot = persist_portfolio(
                 self.repository,

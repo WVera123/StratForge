@@ -76,6 +76,7 @@ class BacktestRun:
     fills: list[Fill] = field(default_factory=list)
     closed_trades: list[dict] = field(default_factory=list)
     active_bars: int = 0
+    skipped_orders: int = 0  # opening orders below the exchange minimum
 
     @property
     def total_fees(self) -> float:
@@ -168,6 +169,7 @@ class EventDrivenBacktester:
                     self._on_signal(event)
 
         self._force_close()
+        run.skipped_orders = self._portfolio.skipped_orders
         run.active_bars = sum(1 for p in run.equity_curve if p.get("position_active"))
         return run
 

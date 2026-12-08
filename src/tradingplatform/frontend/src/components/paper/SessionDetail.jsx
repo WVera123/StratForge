@@ -7,7 +7,29 @@ import TradeHistory from "../TradeHistory";
 import OpenOrders from "../OpenOrders";
 import SessionActivity from "../SessionActivity";
 import SessionHeader from "./SessionHeader";
+import MinimumOrderWarning from "../MinimumOrderWarning";
 import { fmtDateTime } from "./paperUtils";
+
+// Id of the newest skipped order the user has seen, per session, so closing
+// the warning keeps it closed until a new order is skipped.
+const SKIPPED_SEEN_KEY = "sf_skipped_order_seen_";
+const MAX_LISTED_SKIPS = 3;
+
+function readSeenSkip(sessionId) {
+  try {
+    return Number(window.localStorage.getItem(SKIPPED_SEEN_KEY + sessionId)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function storeSeenSkip(sessionId, id) {
+  try {
+    window.localStorage.setItem(SKIPPED_SEEN_KEY + sessionId, String(id));
+  } catch {
+    // Storage blocked: the warning stays closed for this visit only.
+  }
+}
 
 const ACTIVITY_TABS = [
   { key: "trades", label: "Trades" },
@@ -30,6 +52,7 @@ export default function SessionDetail({
   trades,
   orders,
   activity,
+  skippedOrders = [],
   busy,
   onPause,
   onResume,
@@ -41,6 +64,15 @@ export default function SessionDetail({
 }) {
   const [activeTab, setActiveTab] = useState("trades");
   const [focusedOrder, setFocusedOrder] = useState(null);
+  const [seenSkipId, setSeenSkipId] = useState(() => readSeenSkip(session.id));
+
+  const newSkips = skippedOrders.filter((event) => Number(event.id) > seenSkipId);
+
+  const dismissSkips = () => {
+    const newestId = Math.max(...skippedOrders.map((event) => Number(event.id) || 0));
+    storeSeenSkip(session.id, newestId);
+    setSeenSkipId(newestId);
+  };
 
   const selectOrder = (order) => {
     const side = String(order.side ?? "").toLowerCase();
@@ -73,6 +105,25 @@ export default function SessionDetail({
         onRunAgain={onRunAgain}
         onOpenSettings={onOpenSettings}
       />
+
+      {newSkips.length > 0 && (
+        <MinimumOrderWarning
+          title={newSkips.length === 1 ? "An order was too small" : `${newSkips.length} orders were too small`}
+          onDismiss={dismissSkips}
+        >
+          These orders were not placed because they were below the exchange minimum order for the pair.
+          <ul>
+            {newSkips.slice(0, MAX_LISTED_SKIPS).map((event) => (
+              <li key={event.id}>
+                {fmtDateTime(event.created_at)}: {event.description}
+              </li>
+            ))}
+          </ul>
+          {newSkips.length > MAX_LISTED_SKIPS && (
+            <div>{newSkips.length - MAX_LISTED_SKIPS} more in the session log.</div>
+          )}
+        </MinimumOrderWarning>
+      )}
 
       {chartLoading && candles.length === 0 ? (
         <div className="sf-card pt-module sf-chart-placeholder">Loading chart data…</div>

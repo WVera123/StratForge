@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -7,6 +8,8 @@ from modules.execution.fill_model import base_price, make_fill
 from modules.execution.models import CostModel, Fill, Quote
 
 EPSILON = 1e-12
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -64,6 +67,12 @@ class Portfolio:
         self.realized_pnl = float(realized_pnl)
         self.is_spot = bool(is_spot)
         self.positions: dict[int, Position] = dict(positions or {})
+        # Opening orders not placed because they were below the exchange minimum.
+        self.skipped_order_details: list[dict] = []
+
+    @property
+    def skipped_orders(self) -> int:
+        return len(self.skipped_order_details)
 
     # ------------------------------------------------------------------ state
     def position(self, instrument_id: int) -> Position:
@@ -266,7 +275,29 @@ class Portfolio:
             price_before_slippage, _ = base_price(
                 open_side, reference_price, quote, costs.spread_for(instrument_id) / 2.0
             )
-            quantity = notional / price_before_slippage if price_before_slippage > 0 else 0.0
+            limits = costs.limits_for(instrument_id)
+            quantity = limits.round_quantity(
+                notional / price_before_slippage if price_before_slippage > 0 else 0.0
+            )
+
+            # An order below the exchange minimum would be rejected, so it is
+            # not placed: the position stays flat until the next signal.
+            if quantity > EPSILON and not limits.allows(quantity, price_before_slippage):
+                self.skipped_order_details.append({
+                    "instrument_id": int(instrument_id),
+                    "side": open_side,
+                    "quantity": quantity,
+                    "price": price_before_slippage,
+                    "order_value": quantity * price_before_slippage,
+                    "min_quantity": limits.min_quantity,
+                    "min_cost": limits.min_cost,
+                    "timestamp": timestamp,
+                })
+                logger.info(
+                    "Order for instrument %s skipped: %.8f at %.8f is below the minimum order.",
+                    instrument_id, quantity, price_before_slippage,
+                )
+                quantity = 0.0
 
             if quantity > EPSILON:
                 fill = make_fill(

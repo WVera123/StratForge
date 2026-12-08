@@ -16,6 +16,7 @@ from modules.execution.metrics import annualized_sharpe, periods_per_year
 from modules.execution.backtester import INSTRUMENT_A, INSTRUMENT_B
 from modules.execution.models import CostModel
 from modules.execution.spread import resolve_spreads
+from modules.execution.order_limits import resolve_order_limits
 from modules.execution.signals import candles_to_frame, pair_frame, run_strategy, warmup_candles_for_lookback
 
 
@@ -359,7 +360,15 @@ class BacktestService:
         placeholder_rates = {INSTRUMENT_A: rates.get(int(crypto1), 0.0)}
         if crypto2 is not None:
             placeholder_rates[INSTRUMENT_B] = rates.get(int(crypto2), 0.0)
-        return costs.with_spreads(placeholder_rates), info
+
+        # The exchange minimum order rules apply in the backtest as well.
+        limits = resolve_order_limits(
+            [crypto1, crypto2], getattr(self.market_data_repository, "get_currencies", None)
+        )
+        placeholder_limits = {INSTRUMENT_A: limits.get(int(crypto1))}
+        if crypto2 is not None:
+            placeholder_limits[INSTRUMENT_B] = limits.get(int(crypto2))
+        return costs.with_spreads(placeholder_rates).with_order_limits(placeholder_limits), info
 
     @staticmethod
     def _execution_metrics(run, costs):
@@ -371,6 +380,7 @@ class BacktestService:
             "spread_bps": float(costs.spread_for(INSTRUMENT_A) * 10_000.0),
             "spread_bps_b": float(costs.spread_for(INSTRUMENT_B) * 10_000.0),
             "execution_model": "event_driven_next_open",
+            "skipped_orders_below_minimum": int(run.skipped_orders),
         }
 
     def _backtest_range(

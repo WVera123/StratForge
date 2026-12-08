@@ -237,6 +237,35 @@ class PaperTradingRepository:
 
         return [dict(row._mapping) for row in rows]
 
+    def add_activity(self, session_id: int, event_type: str, description: str, conn=None) -> None:
+        query = text("""
+            INSERT INTO paper_session_activity (session_id, event_type, description)
+            VALUES (:session_id, :event_type, :description)
+        """)
+        params = {"session_id": session_id, "event_type": event_type, "description": description}
+
+        if conn is not None:
+            conn.execute(query, params)
+        else:
+            with engine.begin() as connection:
+                connection.execute(query, params)
+
+    def get_skipped_orders(self, session_id: int, limit: int = 20) -> list[dict]:
+        # Orders that were not placed because they were below the exchange
+        # minimum; the frontend shows a warning for these.
+        query = text("""
+            SELECT id, session_id, event_type, description, created_at
+            FROM paper_session_activity
+            WHERE session_id = :session_id AND event_type = 'order_skipped'
+            ORDER BY created_at DESC, id DESC
+            LIMIT :limit
+        """)
+
+        with engine.connect() as conn:
+            rows = conn.execute(query, {"session_id": session_id, "limit": limit}).fetchall()
+
+        return [dict(row._mapping) for row in rows]
+
     def update_session_status(
         self,
         session_id: int,

@@ -23,7 +23,8 @@ function eventTone(type = "") {
 
   if (
     value.includes("warning") ||
-    value.includes("pause")
+    value.includes("pause") ||
+    value.includes("skip")
   ) {
     return "warning";
   }

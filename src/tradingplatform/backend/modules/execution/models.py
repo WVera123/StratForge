@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from modules.execution.order_limits import NO_LIMITS, OrderLimits
+
 
 def _positive(value) -> float | None:
     try:
@@ -53,6 +55,8 @@ class CostModel:
     spread_rate: float = 0.0
     # Per-instrument overrides of spread_rate: ((instrument_id, rate), ...).
     spread_rates: tuple = ()
+    # Minimum order rules of the exchange: ((instrument_id, OrderLimits), ...).
+    order_limits: tuple = ()
 
     @staticmethod
     def _percent(settings: dict, *keys: str) -> float:
@@ -81,6 +85,20 @@ class CostModel:
         merged = dict(self.spread_rates)
         merged.update({int(k): max(0.0, float(v)) for k, v in rates.items() if v is not None})
         return replace(self, spread_rates=tuple(sorted(merged.items())))
+
+    def with_order_limits(self, limits: dict[int, OrderLimits] | None) -> "CostModel":
+        if not limits:
+            return self
+        merged = dict(self.order_limits)
+        merged.update({int(k): v for k, v in limits.items() if v is not None})
+        return replace(self, order_limits=tuple(sorted(merged.items())))
+
+    def limits_for(self, instrument_id: int | None) -> OrderLimits:
+        if instrument_id is not None:
+            for key, limits in self.order_limits:
+                if key == int(instrument_id):
+                    return limits
+        return NO_LIMITS
 
     def spread_for(self, instrument_id: int | None) -> float:
         if instrument_id is not None:

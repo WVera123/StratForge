@@ -612,6 +612,7 @@ export default function PaperTradePage({
             trades={trades}
             orders={orders}
             activity={details?.activity ?? []}
+            skippedOrders={details?.skipped_orders ?? []}
             busy={busy}
             onPause={() => sessionAction("pause")}
             onResume={() => sessionAction("resume")}

@@ -19,6 +19,7 @@ from modules.paper_trading.services.paper_trading_analytics import PaperTradingA
 from modules.execution.fill_model import MAX_QUOTE_AGE_SECONDS
 from modules.execution.models import Quote
 from modules.execution.spread import resolve_spreads
+from modules.execution.order_limits import resolve_order_limits
 from modules.execution.signals import (
     TIMEFRAME_DELTAS,
     candles_to_frame,
@@ -49,6 +50,7 @@ class PaperTradingService:
         self.execution_service = execution_service or PaperExecutionService(
             self.repository,
             self.portfolio_service,
+            currencies_fn=getattr(self.market_data_repository, "get_currencies", None),
         )
         self.analytics = PaperTradingAnalytics(
             self.repository,
@@ -116,6 +118,44 @@ class PaperTradingService:
             return strategy.to_dict()
 
         return dict(strategy)
+
+    def _check_minimum_order(self, principle, strategy_data: dict, settings: dict) -> None:
+        # Refuse a session whose orders would always be below the exchange
+        # minimum (research document 6.2.3); it would otherwise never trade.
+        # Same defaults as the repository (capital) and the execution service (allocation).
+        capital = settings.get("initialCapital", settings.get("initial_capital", 10000))
+        allocation = settings.get("positionAllocation", settings.get("position_allocation", 1.0))
+        order_value = float(10000 if capital is None else capital) * float(1.0 if allocation is None else allocation)
+        instruments = [strategy_data.get("crypto1")]
+
+        if principle == StrategyPrinciple.PAIRS_TRADING:
+            # Each leg gets part of the allocation; half is the estimate for a
+            # hedge ratio of 1. Other ratios are caught per order.
+            order_value /= 2.0
+            instruments.append(strategy_data.get("crypto2"))
+
+        limits = resolve_order_limits(instruments, getattr(self.market_data_repository, "get_currencies", None))
+
+        for instrument_id in instruments:
+            if instrument_id is None:
+                continue
+
+            rules = limits[int(instrument_id)]
+            price = 0.0
+            try:
+                candle = self.repository.get_latest_market_candle(int(instrument_id), strategy_data["timeframe"])
+                price = float(candle["close"]) if candle else 0.0
+            except Exception:
+                logger.exception("Could not read the latest price for the minimum order check")
+
+            minimum = rules.minimum_value(price)
+
+            if order_value < minimum:
+                raise ValueError(
+                    f"The order size ({order_value:.2f}) is below the exchange minimum order of "
+                    f"{minimum:.2f} for this pair. Increase the initial capital or the position "
+                    "allocation in the settings."
+                )
 
     @staticmethod
     def _normalize_settings(raw: dict) -> dict:
@@ -482,6 +522,8 @@ class PaperTradingService:
                 "Position sizing must be 'fixed' or 'compounding'."
             )
 
+        self._check_minimum_order(principle_enum, strategy_data, settings)
+
         return self.repository.create_session(
             user_id=user_id,
             strategy=strategy_data,
@@ -514,6 +556,8 @@ class PaperTradingService:
             "crypto2": previous.get("instrument2_id"),
             "principle": previous["principle"],
         }
+
+        self._check_minimum_order(principle, strategy_data, settings)
 
         return self.repository.create_session(
             user_id=user_id,
@@ -562,6 +606,7 @@ class PaperTradingService:
         orders = self.repository.list_orders(session_id)
         trades = self.repository.list_trades(session_id)
         activity = self.repository.get_session_activity(session_id)
+        skipped_orders = self.repository.get_skipped_orders(session_id)
 
         return {
             "session": session,
@@ -569,6 +614,7 @@ class PaperTradingService:
             "orders": orders,
             "trades": trades,
             "activity": activity,
+            "skipped_orders": skipped_orders,
             "performance": analytics["performance"],
             "equity_curve": analytics["equity_curve"],
             "analytics_updated_at": analytics["analytics_updated_at"],
