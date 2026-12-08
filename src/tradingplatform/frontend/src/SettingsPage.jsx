@@ -91,24 +91,30 @@ function SettingsPage({ settings, onSaveSettings }) {
             </div>
             <div className="form-group">
               <p className="settings-eyebrow">Bid/Ask Spread</p>
-              <label htmlFor="spreadMode">Backtest Spread Source</label>
+              <label htmlFor="spreadMode">Spread Source</label>
               <select id="spreadMode" name="spreadMode" value={formData.spreadMode} onChange={handleChange}>
                 <option value="observed">Observed (live Kraken feed)</option>
                 <option value="fixed">Fixed value</option>
               </select>
+              {formData.spreadMode === "observed"
+                ? <small>Observed: per instrument, the median spread recorded from the Kraken feed over the last 30 days. Realistic, and different per coin.</small>
+                : <small>Fixed: the percentage below is used for every instrument. Predictable and reproducible, but ignores that some coins are more liquid than others.</small>}
 
               <label htmlFor="spread" style={{ marginTop: '9px' }}>
                 {formData.spreadMode === "observed" ? "Fallback Spread (%)" : "Spread (%)"}
               </label>
               <input id="spread" name="spread" type="number" step="0.001" min="0" max="5" value={formData.spread} onChange={handleChange} required />
+              {formData.spreadMode === "observed"
+                ? <small>Fallback: used instead of the observed spread when less than 30 minutes of spread data has been recorded for an instrument (e.g. a new coin, or the feed hasn't run yet). With 0 such fills get no spread cost.</small>
+                : <small>Full bid/ask spread as a percentage of the price, e.g. 0.02 = 0.02%. Buys pay half of it, sells pay the other half.</small>}
             </div>
             <div className="form-group">
+              <p className="settings-eyebrow">How the spread is applied</p>
               <small>
-                Historical candles have no bid/ask, so backtests buy half a spread above and sell half a spread below the candle price.
-                {formData.spreadMode === "observed"
-                  ? " Observed uses the median spread recorded from the live feed over the last 30 days; the fallback is used until at least 30 minutes have been recorded."
-                  : " The fixed value is used for every instrument."}
-                {" "}Paper trading uses the live bid/ask instead.
+                <strong>Backtests / strategy creation:</strong> historical candles have no bid/ask, so every fill uses the estimated spread from the setting on the left: buys half a spread above, sells half a spread below the candle price.
+              </small>
+              <small>
+                <strong>Paper trading:</strong> orders fill at the live best ask (buy) or bid (sell), so this setting is normally not used. Only when no fresh quote (under 30 seconds old) is available does it fall back to the same estimate as backtests. A session keeps the settings it was started with.
               </small>
             </div>
           </div>

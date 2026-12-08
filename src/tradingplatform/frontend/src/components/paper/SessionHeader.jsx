@@ -88,6 +88,7 @@ export function AssumptionChips({ settings, onOpenSettings, note }) {
     { label: `Taker fee ${fmtPercent(a.takerFee, 3)}`, tip: TIPS.takerFee },
     { label: `Slippage ${fmtPercent(a.slippage, 3)}`, tip: TIPS.slippage },
     { label: `Spread: ${describeSpread(a)}`, tip: TIPS.spread },
+    { label: `Sizing: ${describeSizing(a)}`, tip: TIPS.sizing },
     { label: describeSizing(a), tip: TIPS.sizing },
   ];
 
