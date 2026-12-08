@@ -98,18 +98,24 @@ class Portfolio:
     def has_open_position(self) -> bool:
         return any(p.direction != 0 for p in self.positions.values())
 
-    def exposure_percentage(self) -> float:
-        equity = self.equity()
+    def exposure_percentage(self, equity: float | None = None) -> float:
+        if equity is None:
+            equity = self.equity()
         if equity <= 0:
             return 0.0
         exposure = sum(abs(p.quantity * p.current_price) for p in self.positions.values())
         return exposure / equity * 100.0
 
-    def mark(self, prices: dict[int, float]) -> dict:
-        #Update mark prices and return a portfolio snapshot.
+    def update_prices(self, prices: dict[int, float]) -> None:
+        # Update mark prices only; the backtest calls this every candle and
+        # does not need the snapshot.
         for instrument_id, price in prices.items():
             if price and price > 0:
                 self.position(instrument_id).current_price = float(price)
+
+    def mark(self, prices: dict[int, float]) -> dict:
+        #Update mark prices and return a portfolio snapshot.
+        self.update_prices(prices)
         return self.snapshot()
 
     def snapshot(self) -> dict:
@@ -260,6 +266,13 @@ class Portfolio:
                 capital = allocation_base
             else:
                 capital = self.initial_capital
+
+            if not self.is_spot:
+                # No leverage: a position is never larger than the equity the
+                # account still has. Without this cap "fixed" sizing would keep
+                # opening initial-capital-sized positions after losses, and
+                # equity could fall far below zero.
+                capital = min(capital, max(0.0, allocation_base))
 
             notional = max(0.0, capital * float(allocation_fraction))
 

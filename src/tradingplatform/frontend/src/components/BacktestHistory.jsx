@@ -14,7 +14,7 @@ function formatNumber(value) {
 
 function formatCurrency(value) {
     if (value == null || isNaN(value)) return "—";
-    const prefix = Number(value) >= 0 ? "+" : "";
+    const prefix = Number(value) > 0 ? "+" : Number(value) < 0 ? "-" : "";
     return `${prefix}$${Math.abs(Number(value)).toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
@@ -32,6 +32,34 @@ function getHelperMetrics(run) {
         profitFactor: formatNumber(run.profit_factor),
         sharpeRatio: formatNumber(run.sharpe_ratio),
         tradeCount: run.trade_count ?? 0
+    };
+}
+
+// Green for a profit, red for a loss (classes in strategy-workspace.css).
+function returnTone(value) {
+    if (Number(value) > 0) return "metric-positive";
+    if (Number(value) < 0) return "metric-negative";
+    return "";
+}
+
+function formatDay(value) {
+    if (!value) return "—";
+    return String(value).slice(0, 10);
+}
+
+// Train/test split of a run, from the dates it was run with. The workspace
+// rounds the split point to a whole day, so the percentage is rounded too.
+function getDataSplit(run) {
+    const start = new Date(formatDay(run?.train_start_date)).getTime();
+    const split = new Date(formatDay(run?.train_end_date)).getTime();
+    const end = new Date(formatDay(run?.test_end_date)).getTime();
+    if (![start, split, end].every(Number.isFinite) || end <= start || split < start || split > end) {
+        return null;
+    }
+    const train = Math.round(((split - start) / (end - start)) * 100);
+    return {
+        label: `${train} / ${100 - train}`,
+        detail: `Train ${formatDay(run.train_start_date)} – ${formatDay(run.train_end_date)} · Test ${formatDay(run.test_start_date)} – ${formatDay(run.test_end_date)}`,
     };
 }
 
@@ -316,7 +344,7 @@ export default function BacktestHistory({
                                                 </div>
                                             )}
                                         </td>
-                                        <td className={`table-text-cell`}>
+                                        <td className={`table-text-cell ${latestMetrics ? returnTone(latestMetrics.totalReturnNum) : ""}`}>
                                             {latestMetrics ? latestMetrics.totalReturn : "—"}
                                         </td>
                                         <td className="table-text-cell">{latestMetrics ? latestMetrics.maxDrawdown : "—"}</td>
@@ -377,6 +405,9 @@ export default function BacktestHistory({
                                         <thead>
                                             <tr>
                                                 <th>Run / status</th>
+                                                <th>Timeframe</th>
+                                                <th>Start date</th>
+                                                <th>Data split (train / test)</th>
                                                 <th>Total return</th>
                                                 <th>Max drawdown</th>
                                                 <th>Win rate</th>
@@ -389,13 +420,24 @@ export default function BacktestHistory({
                                         <tbody>
                                             {sortedRuns.map((run, index) => {
                                                 const historicalMetrics = getHelperMetrics(run) || {};
+                                                const split = getDataSplit(run);
                                                 return (
                                                     <tr key={run.id ?? `${strategy.id}-${index}`}>
                                                         <td className="table-text-cell">
                                                             <div className="bold-run-text">{getRunLabel(run, runs.length - index - 1)} {" · "} {getStatus(run)}</div>
                                                             <div className="sub-run-text">{index === 0 ? "Latest" : "Earlier"}</div>
                                                         </td>
-                                                        <td className={`table-text-cell`}>
+                                                        <td className="table-text-cell">{run.timeframe || "—"}</td>
+                                                        <td className="table-text-cell">{formatDay(run.train_start_date)}</td>
+                                                        <td className="table-text-cell">
+                                                            {split ? (
+                                                                <>
+                                                                    <div className="bold-run-text">{split.label}</div>
+                                                                    <div className="sub-run-text">{split.detail}</div>
+                                                                </>
+                                                            ) : "—"}
+                                                        </td>
+                                                        <td className={`table-text-cell ${returnTone(historicalMetrics.totalReturnNum)}`}>
                                                             {historicalMetrics.totalReturn ?? "—"}
                                                         </td>
                                                         <td className="table-text-cell">{historicalMetrics.maxDrawdown ?? "—"}</td>

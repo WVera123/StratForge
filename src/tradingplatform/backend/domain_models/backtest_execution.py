@@ -56,6 +56,8 @@ class BacktestExecution:
         strategy_snapshot = cls._parse_json(data.get("strategy_snapshot"))
 
         combined = result_snapshot.get("combined") or {}
+        training = result_snapshot.get("training") or {}
+        testing = result_snapshot.get("testing") or {}
         metrics = combined.get("metrics") or data.get("metrics") or {}
         equity_curve = combined.get("equity_curve") or data.get("equity_curve") or []
 
@@ -74,10 +76,10 @@ class BacktestExecution:
             id=int(data["id"]),
             strategy_id=int(data["strategy_id"]),
             created_at=cls._parse_datetime(data.get("created_at")),
-            train_start_date=cls._parse_date(data.get("train_start_date") or start_time),
-            train_end_date=cls._parse_date(data.get("train_end_date") or start_time),
-            test_start_date=cls._parse_date(data.get("test_start_date") or start_time),
-            test_end_date=cls._parse_date(data.get("test_end_date") or end_time),
+            train_start_date=cls._parse_date(data.get("train_start_date") or training.get("start_date") or start_time),
+            train_end_date=cls._parse_date(data.get("train_end_date") or training.get("end_date") or start_time),
+            test_start_date=cls._parse_date(data.get("test_start_date") or testing.get("start_date") or start_time),
+            test_end_date=cls._parse_date(data.get("test_end_date") or testing.get("end_date") or end_time),
             initial_capital=float(data.get("initial_capital") or 0),
             metrics=metrics,
             equity_curve=equity_curve,

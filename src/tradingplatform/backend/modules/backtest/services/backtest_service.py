@@ -22,6 +22,23 @@ from modules.execution.signals import candles_to_frame, pair_frame, run_strategy
 
 class BacktestService:
     STARTING_CAPITAL = 10_000.0
+    # Backtests use market data up to and including this day. The candles
+    # after it have a gap that still has to be repaired; move this date (or
+    # set it to None) once the data is complete again.
+    BACKTEST_DATA_END = date(2026, 9, 30)
+
+    @classmethod
+    def _cap_end_date(cls, end_date, start_date=None):
+        # Clamp a requested end date to BACKTEST_DATA_END.
+        if cls.BACKTEST_DATA_END is None or end_date is None:
+            return end_date
+        limit = cls.BACKTEST_DATA_END
+        if start_date is not None and start_date > limit:
+            raise ValueError(
+                f"Backtests can only use market data up to {limit.isoformat()}; "
+                "the period after that has a data gap."
+            )
+        return min(end_date, limit)
 
     def __init__(
         self,
@@ -63,6 +80,17 @@ class BacktestService:
 
         return start_date
 
+    @staticmethod
+    def _end_exclusive(end_date):
+        # A plain date (or "YYYY-MM-DD") includes that whole day.
+        if end_date is None:
+            return None
+        if isinstance(end_date, str) and len(end_date) == 10:
+            return pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1)
+        if isinstance(end_date, date) and not isinstance(end_date, datetime):
+            return pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1)
+        return pd.Timestamp(end_date, tz="UTC")
+
     def _filter_requested_range(self, df, start_date, end_date):
         if df.empty:
             return df
@@ -74,14 +102,7 @@ class BacktestService:
             result = result[result["timestamp"] >= pd.Timestamp(start_date, tz="UTC")]
 
         if end_date is not None:
-            if isinstance(end_date, str) and len(end_date) == 10:
-                end_timestamp = pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1)
-            elif isinstance(end_date, date) and not isinstance(end_date, datetime):
-                end_timestamp = pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1)
-            else:
-                end_timestamp = pd.Timestamp(end_date, tz="UTC")
-
-            result = result[result["timestamp"] < end_timestamp]
+            result = result[result["timestamp"] < self._end_exclusive(end_date)]
 
         return result.reset_index(drop=True)
 
@@ -91,18 +112,10 @@ class BacktestService:
 
         result = []
         start_timestamp = None
-        end_timestamp = None
+        end_timestamp = self._end_exclusive(end_date)
 
         if start_date is not None:
             start_timestamp = pd.Timestamp(start_date, tz="UTC")
-
-        if end_date is not None:
-            if isinstance(end_date, str) and len(end_date) == 10:
-                end_timestamp = pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1)
-            elif isinstance(end_date, date) and not isinstance(end_date, datetime):
-                end_timestamp = pd.Timestamp(end_date, tz="UTC") + pd.Timedelta(days=1)
-            else:
-                end_timestamp = pd.Timestamp(end_date, tz="UTC")
 
         for item in equity_curve:
             timestamp = pd.Timestamp(item["timestamp"])
@@ -113,6 +126,15 @@ class BacktestService:
             result.append(item)
 
         return result
+
+    @staticmethod
+    def _period_returns(equity_values):
+        # Return per candle relative to the equity before it. Candles that
+        # start from an equity <= 0 have no meaningful return (the sign
+        # flips), so they are left out; the backtest stops at that point.
+        previous = equity_values.shift(1)
+        valid = previous > 0
+        return ((equity_values[valid] - previous[valid]) / previous[valid]).tolist()
 
     def _calculate_equity_metrics(self, equity_curve, trades=None, initial_capital=10000.0, active_bars=0, timeframe=None):
         if trades is None:
@@ -158,7 +180,9 @@ class BacktestService:
 
         equity_values = pd.Series([item["equity"] for item in equity_curve], dtype=float)
 
-        starting_capital = float(equity_curve[0]["equity"])
+        # The first candle never has a fill (orders execute at the next open),
+        # so its equity is the initial capital.
+        starting_capital = float(initial_capital)
         ending_capital = float(equity_curve[-1]["equity"])
         total_return = ending_capital - starting_capital
         
@@ -166,9 +190,10 @@ class BacktestService:
         if starting_capital != 0:
             total_return_percentage = (total_return / starting_capital) * 100.0
 
-        running_max = equity_values.cummax()
-        drawdown = (equity_values - running_max) / running_max
-        max_drawdown_percentage = abs(float(drawdown.min())) * 100.0
+        # Peak includes the starting capital; a loss of everything is 100 %.
+        running_max = equity_values.cummax().clip(lower=starting_capital)
+        drawdown = ((running_max - equity_values) / running_max).clip(lower=0.0, upper=1.0)
+        max_drawdown_percentage = float(drawdown.max()) * 100.0
 
         sharpe = 0.0
         win_rate = 0.0
@@ -209,8 +234,7 @@ class BacktestService:
         # sqrt(365) for 1d (crypto trades 24/7).
         per_year = periods_per_year(timeframe, (point.get("timestamp") for point in equity_curve))
         if len(equity_values) > 1:
-            ret = equity_values.pct_change().dropna()
-            sharpe = float(annualized_sharpe(ret.tolist(), per_year))
+            sharpe = float(annualized_sharpe(self._period_returns(equity_values), per_year))
 
         if num_trades > 0:
             winning_trades = [t for t in closed_trades if t.get("pnl", 0) > 0]
@@ -235,16 +259,18 @@ class BacktestService:
 
                 entry_timestamp = None
 
+                # Entries: buy (spot) or long/short; exits: sell or exit.
+                # A reversal logs the exit before the new entry.
                 for trade in trades:
                     action = trade.get("action")
 
-                    if action == "buy":
+                    if action in {"buy", "long", "short"}:
                         entry_timestamp = pd.Timestamp(
                             trade["timestamp"]
                         )
 
                     elif (
-                        action == "sell"
+                        action in {"sell", "exit"}
                         and entry_timestamp is not None
                     ):
                         exit_timestamp = pd.Timestamp(
@@ -301,42 +327,65 @@ class BacktestService:
         timestamp = pd.Timestamp(start_date)
         return timestamp.tz_localize("UTC") if timestamp.tzinfo is None else timestamp.tz_convert("UTC")
 
+    def _load_candles(self, crypto, timeframe, start_date, end_date):
+        # The DataFrame variant skips building a dict per candle; repositories
+        # without it (e.g. test doubles) fall back to the list of dicts.
+        load_frame = getattr(self.market_data_repository, "get_market_data_frame", None)
+        if load_frame is not None:
+            return load_frame(crypto=crypto, timeframe=timeframe, start_date=start_date, end_date=end_date)
+        return self.market_data_repository.get_market_data_one_currency(
+            crypto=crypto, timeframe=timeframe, start_date=start_date, end_date=end_date,
+        )
+
     def _load_strategy_frame(self, principle, crypto1, crypto2, timeframe, calculation_start_date, end_date):
         if principle == StrategyPrinciple.PAIRS_TRADING:
-            data_a, data_b = self.market_data_repository.get_pair_market_data(
-                crypto1=crypto1,
-                crypto2=crypto2,
-                timeframe=timeframe,
-                start_date=calculation_start_date,
-                end_date=end_date,
-            )
+            if crypto1 == crypto2:
+                raise ValueError("Pairs Trading requires two different cryptocurrencies.")
 
-            if not data_a or not data_b:
+            data_a = self._load_candles(crypto1, timeframe, calculation_start_date, end_date)
+            data_b = self._load_candles(crypto2, timeframe, calculation_start_date, end_date)
+
+            if len(data_a) == 0 or len(data_b) == 0:
                 raise ValueError("Market data is missing for one or both assets.")
 
             frame = pair_frame(candles_to_frame(data_a), candles_to_frame(data_b))
-
-            if len(frame) < 20:
-                raise ValueError("Not enough overlapping market data between the two pairs.")
-
+            self._check_frame(principle, frame)
             return frame
 
-        raw_data = self.market_data_repository.get_market_data_one_currency(
-            crypto=crypto1,
-            timeframe=timeframe,
-            start_date=calculation_start_date,
-            end_date=end_date,
-        )
+        raw_data = self._load_candles(crypto1, timeframe, calculation_start_date, end_date)
 
-        if not raw_data:
+        if len(raw_data) == 0:
             raise ValueError("No market data found.")
 
         frame = candles_to_frame(raw_data)
+        self._check_frame(principle, frame)
+        return frame
 
-        if frame.empty:
+    @staticmethod
+    def _check_frame(principle, frame):
+        if principle == StrategyPrinciple.PAIRS_TRADING:
+            if len(frame) < 20:
+                raise ValueError("Not enough overlapping market data between the two pairs.")
+        elif frame.empty:
             raise ValueError("No valid market data found.")
 
-        return frame
+    def _slice_frame(self, principle, frame, calculation_start_date, end_date):
+        # Cut one period (with its own warmup) out of a frame that was loaded
+        # once for the whole backtest. Same bounds as the database query, so
+        # the strategy sees exactly the candles it would have loaded itself.
+        mask = np.ones(len(frame), dtype=bool)
+        start = self._range_start(calculation_start_date)
+        if start is not None:
+            mask &= (frame["timestamp"] >= start).to_numpy()
+        end = self._end_exclusive(end_date)
+        if end is not None:
+            mask &= (frame["timestamp"] < end).to_numpy()
+
+        sliced = frame[mask].reset_index(drop=True)
+        if principle != StrategyPrinciple.PAIRS_TRADING and sliced.empty:
+            raise ValueError("No market data found.")
+        self._check_frame(principle, sliced)
+        return sliced
 
     def _simulate(self, principle, strategy_result, start_date, costs, initial_capital, position_sizing, position_allocation):
         backtester = EventDrivenBacktester(
@@ -381,6 +430,9 @@ class BacktestService:
             "spread_bps_b": float(costs.spread_for(INSTRUMENT_B) * 10_000.0),
             "execution_model": "event_driven_next_open",
             "skipped_orders_below_minimum": int(run.skipped_orders),
+            "skipped_order_attempts": int(run.skipped_order_attempts),
+            "first_skipped_order": run.first_skipped_order,
+            "account_depleted_at": run.ruined_at,
         }
 
     def _backtest_range(
@@ -399,6 +451,7 @@ class BacktestService:
         period_request,
         is_backtest,
         spread_info=None,
+        loaded_frame=None,
     ):
         calculation_start_date = self._calculate_warmup_start(
             start_date=start_date,
@@ -406,9 +459,12 @@ class BacktestService:
             lookback=self._get_max_lookback(parameters),
         )
 
-        frame = self._load_strategy_frame(
-            principle, crypto1, crypto2, timeframe, calculation_start_date, end_date
-        )
+        if loaded_frame is not None:
+            frame = self._slice_frame(principle, loaded_frame, calculation_start_date, end_date)
+        else:
+            frame = self._load_strategy_frame(
+                principle, crypto1, crypto2, timeframe, calculation_start_date, end_date
+            )
 
         strategy_result, hedge_ratio, intercept = run_strategy(principle, parameters, frame)
 
@@ -747,6 +803,9 @@ class BacktestService:
         crypto2 = saved_strategy.crypto2
         timeframe = saved_strategy.timeframe
 
+        request.train_end_date = self._cap_end_date(request.train_end_date, request.train_start_date)
+        request.test_end_date = self._cap_end_date(request.test_end_date, request.test_start_date)
+
         if request.train_start_date >= request.train_end_date:
             raise ValueError(
                 "Training start date must be before training end date."
@@ -784,55 +843,59 @@ class BacktestService:
         taker_fee = float(user_settings.get("taker_fee", 0.0)) / 100.0
         slippage_rate = float(user_settings.get("slippage", 0.0)) / 100.0
 
-        train_result = self._run_backtest_period(
+        # Spreads/order limits and the candles are fetched once for the whole
+        # range (warmup before training start up to testing end); each period
+        # then takes its own slice. Every period still runs the strategy on
+        # its own candles and warmup, so the results equal separate runs.
+        costs, spread_info = self._with_spread(
+            CostModel(taker_fee_rate=float(taker_fee), slippage_rate=float(slippage_rate)),
+            user_settings,
+            crypto1,
+            crypto2,
+        )
+        loaded_frame = self._load_strategy_frame(
+            principle,
+            crypto1,
+            crypto2,
+            timeframe,
+            self._calculate_warmup_start(
+                start_date=request.train_start_date,
+                timeframe=timeframe,
+                lookback=self._get_max_lookback(parameters),
+            ),
+            request.test_end_date,
+        )
+
+        period_settings = dict(
             principle=principle,
             parameters=parameters,
             crypto1=crypto1,
             crypto2=crypto2,
             timeframe=timeframe,
+            position_sizing=position_sizing,
+            position_allocation=position_allocation,
+            initial_capital=initial_capital,
+            costs=costs,
+            spread_info=spread_info,
+            loaded_frame=loaded_frame,
+        )
+
+        train_result = self._run_backtest_period(
             start_date=request.train_start_date,
             end_date=request.train_end_date,
-            position_sizing=position_sizing,
-            position_allocation=position_allocation,
-            initial_capital=initial_capital,
-            maker_fee=maker_fee,
-            taker_fee=taker_fee,
-            slippage_rate=slippage_rate,
-            user_settings=user_settings,
+            **period_settings,
         )
-        
+
         test_result = self._run_backtest_period(
-            principle=principle,
-            parameters=parameters,
-            crypto1=crypto1,
-            crypto2=crypto2,
-            timeframe=timeframe,
             start_date=request.test_start_date,
             end_date=request.test_end_date,
-            position_sizing=position_sizing,
-            position_allocation=position_allocation,
-            initial_capital=initial_capital,
-            maker_fee=maker_fee,
-            taker_fee=taker_fee,
-            slippage_rate=slippage_rate,
-            user_settings=user_settings,
+            **period_settings,
         )
 
         combined_result = self._run_backtest_period(
-            principle=principle,
-            parameters=parameters,
-            crypto1=crypto1,
-            crypto2=crypto2,
-            timeframe=timeframe,
             start_date=request.train_start_date,
             end_date=request.test_end_date,
-            position_sizing=position_sizing,
-            position_allocation=position_allocation,
-            initial_capital=initial_capital,
-            maker_fee=maker_fee,
-            taker_fee=taker_fee,
-            slippage_rate=slippage_rate,
-            user_settings=user_settings,
+            **period_settings,
         )
 
         result_snapshot = {
@@ -906,15 +969,19 @@ class BacktestService:
         taker_fee=0.0,
         slippage_rate=0.0,
         user_settings=None,
+        costs=None,
+        spread_info=None,
+        loaded_frame=None,
     ):
         # maker_fee is kept for the stored settings; signals are executed as
         # market orders, so only the taker fee is charged.
-        costs, spread_info = self._with_spread(
-            CostModel(taker_fee_rate=float(taker_fee), slippage_rate=float(slippage_rate)),
-            user_settings or {},
-            crypto1,
-            crypto2,
-        )
+        if costs is None:
+            costs, spread_info = self._with_spread(
+                CostModel(taker_fee_rate=float(taker_fee), slippage_rate=float(slippage_rate)),
+                user_settings or {},
+                crypto1,
+                crypto2,
+            )
 
         period_request = type("BacktestPeriod", (), {
             "principle": principle, "crypto1": crypto1, "crypto2": crypto2,
@@ -936,6 +1003,7 @@ class BacktestService:
             period_request=period_request,
             is_backtest=True,
             spread_info=spread_info,
+            loaded_frame=loaded_frame,
         )
 
     # ------------------------------------------------------------------
@@ -973,6 +1041,8 @@ class BacktestService:
 
         if int(saved_strategy.user_id) != int(user_id):
             raise PermissionError("You do not have access to this strategy.")
+
+        request.end_date = self._cap_end_date(request.end_date, request.start_date)
 
         if request.start_date >= request.end_date:
             raise ValueError("Start date must be before end date.")

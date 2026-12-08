@@ -28,6 +28,9 @@ import { candleTimesFromData, snapToCandleTime } from "./components/charts/chart
 import { apiFetch } from "./helpers/auth";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+// Last day of market data a backtest may use. Keep equal to
+// BacktestService.BACKTEST_DATA_END in the backend.
+const BACKTEST_DATA_END = "2026-09-30";
 // Days of candles loaded either side of a selected trade that is not in the
 // preview (the 1m preview only holds the last 7 days of its range).
 const TRADE_WINDOW_DAYS = { "1m": 1, "1h": 10, "1d": 150 };
@@ -149,6 +152,13 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   // The result whose minimum order warning the user closed; a new run shows it again.
   const [dismissedOrderWarning, setDismissedOrderWarning] = useState(null);
   const skippedOrders = Number(combinedResult?.metrics?.skipped_orders_below_minimum) || 0;
+  const firstSkippedOrder = combinedResult?.metrics?.first_skipped_order || null;
+  const backtestStartCapital = Number(combinedResult?.metrics?.starting_capital) || 0;
+  // Orders usually only get too small after losses and costs have shrunk
+  // the account; then more capital or allocation would not help.
+  const skippedAfterDepletion = Boolean(
+    firstSkippedOrder && backtestStartCapital > 0 && Number(firstSkippedOrder.equity) < backtestStartCapital * 0.5
+  );
   const [bnhReturnPct, setBnhReturnPct] = useState(0);
   const [bnhReturnAbs, setBnhReturnAbs] = useState(0);
   const [activeView, setActiveView] = useState("overview");
@@ -166,6 +176,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
   const [loading, setLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  // `loading` is shared by the preview and the backtest; this one is only
+  // true while a backtest runs, so saving (which refreshes the preview) is
+  // not shown as a running backtest.
+  const [isBacktesting, setIsBacktesting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [error, setError] = useState("");
@@ -268,7 +282,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const computedDates = useMemo(() => {
     if (!dataRange.start || !dataRange.end || !datasetStartDate) return null;
     const dbStartTs = new Date(dataRange.start).getTime();
-    const dbEndTs = new Date(dataRange.end).getTime();
+    // Backtests stop at BACKTEST_DATA_END (data gap after it, see backend).
+    const dbEndTs = Math.min(
+      new Date(dataRange.end).getTime(),
+      new Date(`${BACKTEST_DATA_END}T00:00:00Z`).getTime()
+    );
     const userStartTs = new Date(datasetStartDate).getTime();
     const startTs = Math.max(dbStartTs, userStartTs);
     const endTs = dbEndTs;
@@ -862,6 +880,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     }
 
     setLoading(true);
+    setIsBacktesting(true);
     setCriticalError("");
     clearContextualError();
     setActiveView("overview");
@@ -932,6 +951,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       showContextualError(error.message || "Failed to run backtest.", "backtest");
     } finally {
       setLoading(false);
+      setIsBacktesting(false);
     }
   }
 
@@ -1146,11 +1166,14 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     c => String(c.id) === String(crypto2)
   );
 
-  const formatCurrency = (value) =>
-    `$${Number(value || 0).toLocaleString("en-US", {
+  const formatCurrency = (value) => {
+    const number = Number(value || 0);
+    const amount = Math.abs(number).toLocaleString("en-US", {
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
-    })}`;
+    });
+    return `${number < 0 ? "-" : ""}$${amount}`;
+  };
 
   return (
     <>
@@ -1462,7 +1485,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   onClick={handlePreviewStrategy}
                   disabled={loading || isSaving}
                 >
-                  {loading ? "Generating preview..." : "Preview strategy"}
+                  {loading && !isBacktesting ? "Generating preview..." : "Preview strategy"}
                 </button>
               </div>
             </div>
@@ -1856,11 +1879,13 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   onClick={handleRunBacktest}
                   disabled={loading || isSaving || !canPreview}
                 >
-                  {loading
+                  {isBacktesting
                     ? "Running backtest..."
                     : isSaving
                       ? "Saving strategy..."
-                      : hasUnsavedChanges
+                      : loading
+                        ? "Updating preview..."
+                        : hasUnsavedChanges
                         ? "Save strategy first"
                         : !selectedStrategyId
                           ? "Save strategy first"
@@ -1885,7 +1910,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </p>
               </div>
 
-              {loading ? (
+              {isBacktesting ? (
                 <span className="section-status status-success-pink">
                   Backtest running...
                 </span>
@@ -1903,12 +1928,24 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
                 {skippedOrders > 0 && dismissedOrderWarning !== combinedResult && (
                   <MinimumOrderWarning
-                    title="Some orders were too small"
+                    title={skippedAfterDepletion
+                      ? "Account almost empty: later orders were too small"
+                      : "Some orders were too small"}
                     onDismiss={() => setDismissedOrderWarning(combinedResult)}
                   >
-                    {skippedOrders} {skippedOrders === 1 ? "order was" : "orders were"} not placed in this backtest
-                    because the order size was below the exchange minimum order for the pair. Increase the initial
-                    capital or the position allocation to trade these signals.
+                    {skippedOrders} {skippedOrders === 1 ? "signal was" : "signals were"} not traded in this backtest
+                    because the order was below the exchange minimum
+                    {firstSkippedOrder ? ` (${formatCurrency(firstSkippedOrder.minimum_value)})` : ""} for the pair.{" "}
+                    {skippedAfterDepletion ? (
+                      <>
+                        This started on {new Date(firstSkippedOrder.timestamp).toLocaleDateString()}, when losses and
+                        trading costs had brought the account from {formatCurrency(backtestStartCapital)} down
+                        to {formatCurrency(firstSkippedOrder.equity)}. A higher initial capital or allocation would
+                        only postpone this; look at the number of trades and the costs per trade instead.
+                      </>
+                    ) : (
+                      "Increase the initial capital or the position allocation to trade these signals."
+                    )}
                   </MinimumOrderWarning>
                 )}
 
@@ -1956,7 +1993,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                               : ""}
                             {formatCurrency(combinedResult.metrics?.total_return)}
                           </strong>
-                          <small>Strategy return</small>
+                          <small>
+                            {combinedResult.metrics?.account_depleted_at
+                              ? `Account depleted on ${new Date(combinedResult.metrics.account_depleted_at).toLocaleString()}; trading stopped`
+                              : "Strategy return"}
+                          </small>
                         </div>
 
                         <div className="review-metric">

@@ -1,4 +1,7 @@
 from datetime import date, datetime, timedelta
+import io
+import re
+import pandas as pd
 from sqlalchemy import text
 from database import engine
 
@@ -13,6 +16,37 @@ class MarketDataRepository:
                      "quote_asset": row.quote_asset} for row in connection.execute(query)]
 
     def get_market_data_one_currency(self, crypto: int, timeframe: str, start_date=None, end_date=None, limit: int | None = None):
+        query, params = self._candle_query(crypto, timeframe, start_date, end_date, limit)
+        with engine.connect() as connection:
+            return [dict(row._mapping) for row in connection.execute(text(query), params)]
+
+    def get_market_data_frame(self, crypto: int, timeframe: str, start_date=None, end_date=None, limit: int | None = None):
+        # Same candles as get_market_data_one_currency, for backtests over
+        # hundreds of thousands of 1m candles. Postgres streams them with COPY
+        # as CSV (prices as float8, timestamp as epoch milliseconds) and pandas
+        # parses that in C. Fetching rows through psycopg2 builds a Decimal per
+        # price and a datetime per candle, which was about twice as slow.
+        query, params = self._candle_query(crypto, timeframe, start_date, end_date, limit, as_float=True)
+        # ":name" placeholders -> psycopg2's "%(name)s" for mogrify.
+        psycopg_query = re.sub(r"(?<![:\w]):(\w+)", r"%(\1)s", query)
+        buffer = io.StringIO()
+        with engine.connect() as connection:
+            cursor = connection.connection.dbapi_connection.cursor()
+            try:
+                select = cursor.mogrify(psycopg_query, params).decode()
+                cursor.copy_expert(f"COPY ({select}) TO STDOUT WITH CSV HEADER", buffer)
+            finally:
+                cursor.close()
+        buffer.seek(0)
+        # Explicit float64: whole-number prices would otherwise become int64.
+        frame = pd.read_csv(buffer, dtype={
+            "timestamp_ms": "int64", "open": "float64", "high": "float64",
+            "low": "float64", "close": "float64", "volume": "float64",
+        })
+        frame["timestamp"] = pd.to_datetime(frame.pop("timestamp_ms"), unit="ms", utc=True)
+        return frame[["timestamp", "open", "high", "low", "close", "volume"]]
+
+    def _candle_query(self, crypto: int, timeframe: str, start_date=None, end_date=None, limit: int | None = None, as_float: bool = False):
         if timeframe not in SUPPORTED_TIMEFRAMES:
             raise ValueError("Unsupported timeframe. Use 1m, 1h or 1d.")
         params = {"crypto": crypto, "timeframe": timeframe}
@@ -26,7 +60,15 @@ class MarketDataRepository:
             else:
                 end_exclusive = end_date
             params["end_date_exclusive"] = end_exclusive
-        query = "SELECT instrument_id, timeframe, timestamp, open, high, low, close, volume FROM candles WHERE instrument_id = :crypto AND timeframe = :timeframe"
+        if as_float:
+            columns = (
+                "CAST(EXTRACT(EPOCH FROM timestamp) * 1000 AS bigint) AS timestamp_ms, "
+                "CAST(open AS float8) AS open, CAST(high AS float8) AS high, CAST(low AS float8) AS low, "
+                "CAST(close AS float8) AS close, CAST(volume AS float8) AS volume"
+            )
+        else:
+            columns = "instrument_id, timeframe, timestamp, open, high, low, close, volume"
+        query = f"SELECT {columns} FROM candles WHERE instrument_id = :crypto AND timeframe = :timeframe"
         if start_date is not None:
             query += " AND timestamp >= :created_at"
         if end_date is not None:
@@ -35,8 +77,7 @@ class MarketDataRepository:
         if limit is not None:
             query += " LIMIT :limit"
             params["limit"] = limit
-        with engine.connect() as connection:
-            return [dict(row._mapping) for row in connection.execute(text(query), params)]
+        return query, params
 
     def get_recent_market_data_one_currency(self, crypto: int, timeframe: str, limit: int = 1000):
         if timeframe not in SUPPORTED_TIMEFRAMES:

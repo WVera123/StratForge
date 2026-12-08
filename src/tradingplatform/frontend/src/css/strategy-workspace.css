@@ -2570,6 +2570,15 @@
     gap: 4px 14px;
 }
 
+.trade-log-net {
+    font-size: 11px;
+    color: #8992a8;
+}
+
+.trade-log-net strong {
+    font-size: 12px;
+}
+
 
 .preview-trade-window-note {
     margin: 10px 0 0;

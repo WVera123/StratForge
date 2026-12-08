@@ -473,5 +473,307 @@ class CointegrationFilterTests(unittest.TestCase):
         )
 
 
+class MackinnonVectorisedTests(unittest.TestCase):
+    def test_equals_statsmodels_for_every_branch(self):
+        from statsmodels.tsa.adfvalues import mackinnonp
+        from indicators.indicator_service import IndicatorService
+
+        # Covers below min, the small-p and large-p polynomials and above max.
+        tstats = np.concatenate([np.linspace(-25, 5, 601), [-np.inf, np.nan]])
+        result = IndicatorService.mackinnon_pvalues(tstats)
+
+        for value, pvalue in zip(tstats, result):
+            if np.isnan(value):
+                self.assertTrue(np.isnan(pvalue))
+            else:
+                self.assertAlmostEqual(pvalue, mackinnonp(value, regression="c", N=2), places=12)
+
+
+class BacktesterEquityCurveTests(unittest.TestCase):
+    def test_points_use_candle_timestamps_and_prices(self):
+        principle = StrategyPrinciple.TREND_FOLLOWING
+        params = StrategyFactory.validate_parameters(principle, STRATEGY_CASES[principle])
+        frame = candles(random_walk(300, seed=4), step=timedelta(minutes=1))
+        result, _, _ = run_strategy(principle, params, frame)
+        run = EventDrivenBacktester(principle, CostModel(0.001, 0.0005)).run(result)
+
+        self.assertEqual(len(run.equity_curve), len(frame))
+        for point, (_, row) in zip(run.equity_curve, frame.iterrows()):
+            self.assertEqual(point["timestamp"], pd.Timestamp(row["timestamp"]).isoformat())
+            self.assertEqual(point["price"], float(row["close"]))
+            if not point["position_active"]:
+                self.assertEqual(point["position_percentage"], 0.0)
+        self.assertTrue(any(p["position_active"] for p in run.equity_curve))
+
+
+class AccountDepletionTests(unittest.TestCase):
+    # High costs on many 1m trades used to push the equity far below zero,
+    # which flipped the sign of the returns (positive Sharpe on a big loss).
+
+    def _run(self):
+        # Short at 100, then the price jumps to 250: the loss is larger than
+        # the equity. The later "long" signal must not be traded any more.
+        closes = [100, 100, 100, 101, 250, 240, 230, 220, 210, 200]
+        signals = ["short", "hold", "hold", "hold", "hold", "hold", "long", "hold", "hold", "hold"]
+        frame = candles(closes, step=timedelta(minutes=1))
+        frame["open"] = frame["close"]
+        frame["signal"] = signals
+        run = EventDrivenBacktester(StrategyPrinciple.TREND_FOLLOWING, CostModel(0.001, 0.0005)).run(frame)
+        metrics = BacktestService.__new__(BacktestService)._calculate_equity_metrics(
+            run.equity_curve, run.trades, initial_capital=10_000, timeframe="1m"
+        )
+        return run, metrics
+
+    def test_costs_alone_do_not_push_equity_below_zero(self):
+        principle = StrategyPrinciple.TREND_FOLLOWING
+        params = StrategyFactory.validate_parameters(
+            principle, {"use_moving_averages": True, "short_ma_period": 3, "long_ma_period": 8}
+        )
+        frame = candles(random_walk(6000, seed=31), step=timedelta(minutes=1))
+        result, _, _ = run_strategy(principle, params, frame)
+        run = EventDrivenBacktester(principle, CostModel(0.01, 0.005)).run(result)
+        self.assertTrue(all(p["equity"] > 0 for p in run.equity_curve))
+
+    def test_trading_stops_when_equity_is_used_up(self):
+        run, _ = self._run()
+        self.assertIsNotNone(run.ruined_at)
+        equity = [p["equity"] for p in run.equity_curve]
+        ruin = next(i for i, p in enumerate(run.equity_curve) if p["timestamp"] == run.ruined_at)
+        self.assertTrue(all(e > 0 for e in equity[:ruin]))
+        self.assertEqual(len(set(equity[ruin:])), 1)
+        self.assertTrue(all(not p["position_active"] for p in run.equity_curve[ruin:]))
+        self.assertEqual(run.trades[-1]["exit_reason"], "ruin")
+        self.assertLessEqual(run.fills[-1].timestamp.isoformat(), run.ruined_at)
+
+    def test_metrics_stay_meaningful(self):
+        _, metrics = self._run()
+        self.assertLess(metrics["total_return"], -9_000)
+        self.assertLess(metrics["sharpe_ratio"], 0)
+        self.assertLessEqual(metrics["max_drawdown_percentage"], 100.0)
+
+    def test_negative_equity_returns_are_ignored_for_sharpe(self):
+        curve = [
+            {"timestamp": (T0 + timedelta(minutes=i)).isoformat(), "equity": e}
+            for i, e in enumerate([10_000, 5_000, -1_000, -2_000, -1_500])
+        ]
+        metrics = BacktestService.__new__(BacktestService)._calculate_equity_metrics(
+            curve, [], initial_capital=10_000, timeframe="1m"
+        )
+        self.assertLess(metrics["sharpe_ratio"], 0)
+        self.assertEqual(metrics["max_drawdown_percentage"], 100.0)
+
+
+class FixedSizingCapTests(unittest.TestCase):
+    def test_position_is_not_larger_than_equity(self):
+        portfolio = Portfolio(10_000)
+        portfolio.cash = 2_000  # after losses
+        fills, _ = portfolio.rebalance(
+            instrument_id=1, target=1, reference_price=100.0, timestamp=T0,
+            signal="long", costs=CostModel(), allocation_fraction=1.0, sizing="fixed",
+        )
+        self.assertAlmostEqual(fills[0].quantity * fills[0].price, 2_000)
+
+    def test_no_new_position_without_equity(self):
+        portfolio = Portfolio(10_000)
+        portfolio.cash = -50
+        fills, _ = portfolio.rebalance(
+            instrument_id=1, target=-1, reference_price=100.0, timestamp=T0,
+            signal="short", costs=CostModel(), allocation_fraction=1.0, sizing="fixed",
+        )
+        self.assertEqual(fills, [])
+
+
+class TradeDurationTests(unittest.TestCase):
+    def test_long_and_short_trades_have_a_duration(self):
+        trades = [
+            {"timestamp": T0.isoformat(), "action": "long", "pnl": 0.0},
+            {"timestamp": (T0 + timedelta(hours=2)).isoformat(), "action": "exit", "pnl": 10.0},
+            {"timestamp": (T0 + timedelta(hours=2)).isoformat(), "action": "short", "pnl": 0.0},
+            {"timestamp": (T0 + timedelta(hours=6)).isoformat(), "action": "exit", "pnl": -5.0},
+        ]
+        curve = [{"timestamp": T0.isoformat(), "equity": 10_000}, {"timestamp": T0.isoformat(), "equity": 10_005}]
+        metrics = BacktestService.__new__(BacktestService)._calculate_equity_metrics(
+            curve, trades, initial_capital=10_000, timeframe="1h"
+        )
+        self.assertAlmostEqual(metrics["avg_trade_duration"], 3.0)
+        self.assertEqual(metrics["number_of_trades"], 2)
+        self.assertAlmostEqual(metrics["win_rate"], 50.0)
+
+
+class BacktestDataEndTests(unittest.TestCase):
+    def test_end_date_is_capped(self):
+        from datetime import date
+        limit = BacktestService.BACKTEST_DATA_END
+        self.assertEqual(BacktestService._cap_end_date(date(2030, 1, 1), date(2026, 1, 1)), limit)
+        self.assertEqual(BacktestService._cap_end_date(date(2026, 5, 1), date(2026, 1, 1)), date(2026, 5, 1))
+
+    def test_period_after_the_limit_is_refused(self):
+        from datetime import date, timedelta as days
+        start = BacktestService.BACKTEST_DATA_END + days(days=1)
+        with self.assertRaises(ValueError):
+            BacktestService._cap_end_date(start + days(days=10), start)
+
+
+class BacktestExecutionDatesTests(unittest.TestCase):
+    def test_split_dates_come_from_the_history_row_or_snapshot(self):
+        from datetime import date
+        from domain_models.backtest_execution import BacktestExecution
+
+        row = {
+            "id": 1, "strategy_id": 2, "created_at": "2026-12-08T10:00:00+00:00",
+            "start_time": "2026-01-01", "end_time": "2026-09-30", "initial_capital": 10_000,
+            "train_end_date": "2026-06-30", "test_start_date": "2026-06-30", "timeframe": "1m",
+        }
+        result = BacktestExecution.from_dict(row).to_dict()
+        self.assertEqual(result["train_start_date"], date(2026, 1, 1))
+        self.assertEqual(result["train_end_date"], date(2026, 6, 30))
+        self.assertEqual(result["test_start_date"], date(2026, 6, 30))
+        self.assertEqual(result["test_end_date"], date(2026, 9, 30))
+        self.assertEqual(result["timeframe"], "1m")
+
+        snapshot_row = {k: v for k, v in row.items() if k not in {"train_end_date", "test_start_date"}}
+        snapshot_row["result_snapshot"] = {
+            "training": {"start_date": "2026-01-01", "end_date": "2026-05-15"},
+            "testing": {"start_date": "2026-05-15", "end_date": "2026-09-30"},
+        }
+        result = BacktestExecution.from_dict(snapshot_row).to_dict()
+        self.assertEqual(result["train_end_date"], date(2026, 5, 15))
+        self.assertEqual(result["test_start_date"], date(2026, 5, 15))
+
+
+class SkippedOrderCountTests(unittest.TestCase):
+    # A signal whose order is too small is retried every candle while the
+    # strategy keeps that target; it must count as one skipped signal.
+
+    def _run(self, signals, capital):
+        from modules.execution.order_limits import OrderLimits
+        frame = candles([100.0] * len(signals), step=timedelta(minutes=1))
+        frame["open"] = frame["close"]
+        frame["signal"] = signals
+        costs = CostModel().with_order_limits({1: OrderLimits(min_cost=50.0)})
+        return EventDrivenBacktester(
+            StrategyPrinciple.TREND_FOLLOWING, costs, initial_capital=capital
+        ).run(frame)
+
+    def test_retries_of_one_signal_count_once(self):
+        run = self._run(["long"] + ["hold"] * 9, capital=20.0)
+        self.assertEqual(run.skipped_orders, 1)
+        self.assertEqual(run.skipped_order_attempts, 9)
+        self.assertEqual(run.fills, [])
+        first = run.first_skipped_order
+        self.assertAlmostEqual(first["equity"], 20.0)
+        self.assertAlmostEqual(first["minimum_value"], 50.0)
+        self.assertLess(first["order_value"], 50.0)
+
+    def test_a_new_signal_counts_again(self):
+        run = self._run(["long", "hold", "exit_target", "hold", "short", "hold", "hold"], capital=20.0)
+        self.assertEqual(run.skipped_orders, 2)
+
+    def test_no_skips_with_enough_capital(self):
+        run = self._run(["long"] + ["hold"] * 4, capital=10_000.0)
+        self.assertEqual(run.skipped_orders, 0)
+        self.assertIsNone(run.first_skipped_order)
+
+
+class FakeStrategyRepository:
+    def __init__(self, strategy):
+        self.strategy = strategy
+
+    def get_strategy_by_id(self, strategy_id):
+        return self.strategy
+
+    def get_settings(self, user_id):
+        return {"taker_fee": 0.1, "slippage": 0.05}
+
+
+class FakeMarketData:
+    # Serves candles like the database query (start inclusive, end exclusive)
+    # and counts how often candles are loaded.
+    def __init__(self, frames):
+        self.frames = frames
+        self.calls = 0
+
+    def get_market_data_one_currency(self, crypto, timeframe, start_date=None, end_date=None):
+        self.calls += 1
+        frame = self.frames[crypto]
+        mask = np.ones(len(frame), dtype=bool)
+        if start_date is not None:
+            mask &= (frame["timestamp"] >= BacktestService._range_start(start_date)).to_numpy()
+        if end_date is not None:
+            mask &= (frame["timestamp"] < BacktestService._end_exclusive(end_date)).to_numpy()
+        return frame[mask].to_dict(orient="records")
+
+
+class FakeBacktestRepository:
+    def save_backtest_execution(self, **kwargs):
+        return 1
+
+
+class RunBacktestLoadsOnceTests(unittest.TestCase):
+    def _service(self, principle, raw_parameters, frames, crypto2=None):
+        from types import SimpleNamespace
+        strategy = SimpleNamespace(
+            id=1, user_id=1, title="t", principle=principle, parameters=raw_parameters,
+            crypto1=1, crypto2=crypto2, timeframe="1m",
+        )
+        market_data = FakeMarketData(frames)
+        service = BacktestService(
+            strategy_repository=FakeStrategyRepository(strategy),
+            market_data_repository=market_data,
+            backtest_repository=FakeBacktestRepository(),
+        )
+        return service, market_data, strategy
+
+    def _check(self, principle, raw_parameters, frames, crypto2=None):
+        from datetime import date
+        from types import SimpleNamespace
+        service, market_data, strategy = self._service(principle, raw_parameters, frames, crypto2)
+        request = SimpleNamespace(
+            strategy_id=1,
+            train_start_date=date(2026, 1, 2), train_end_date=date(2026, 1, 3),
+            test_start_date=date(2026, 1, 4), test_end_date=date(2026, 1, 5),
+            position_sizing="fixed", position_allocation=1.0, initial_capital=10_000.0,
+        )
+        result = service.run_backtest(request, user_id=1)
+        legs = 2 if crypto2 is not None else 1
+        self.assertEqual(market_data.calls, legs)
+
+        # Reference: each period loaded and run on its own, as before.
+        parameters = StrategyFactory.validate_parameters(principle, raw_parameters)
+        periods = {
+            "training": (request.train_start_date, request.train_end_date),
+            "testing": (request.test_start_date, request.test_end_date),
+            "combined": (request.train_start_date, request.test_end_date),
+        }
+        for name, (start, end) in periods.items():
+            expected = service._run_backtest_period(
+                principle=principle, parameters=parameters, crypto1=1, crypto2=crypto2,
+                timeframe="1m", start_date=start, end_date=end, taker_fee=0.001,
+                slippage_rate=0.0005, user_settings={"taker_fee": 0.1, "slippage": 0.05},
+            )
+            self.assertEqual(result[name]["metrics"], expected["metrics"], name)
+            self.assertEqual(result[name]["trades"], expected["trades"], name)
+            self.assertEqual(result[name]["equity_curve"], expected["equity_curve"], name)
+            self.assertTrue(result[name]["trades"], name)
+
+    def test_single_asset(self):
+        principle = StrategyPrinciple.MEAN_REVERSION
+        frame = candles(random_walk(5 * 1440, seed=21, start=100.0), step=timedelta(minutes=1))
+        self._check(principle, STRATEGY_CASES[principle], {1: frame})
+
+    def test_pairs(self):
+        rng = np.random.default_rng(8)
+        a = candles(random_walk(5 * 1440, seed=22), step=timedelta(minutes=1))
+        b = a.copy()
+        b["close"] = a["close"] * np.exp(rng.normal(0, 0.003, len(a)))
+        b["open"] = a["open"] * np.exp(rng.normal(0, 0.003, len(a)))
+        self._check(
+            StrategyPrinciple.PAIRS_TRADING,
+            {"use_zscore": True, "zscore_period": 60, "use_cointegration": True},
+            {1: a, 2: b},
+            crypto2=2,
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

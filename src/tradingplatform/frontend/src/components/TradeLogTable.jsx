@@ -21,9 +21,33 @@ function formatExitReason(reason) {
         stop: "Stop Loss Hit",
         time: "Time Limit Reached",
         force_close: "System Force Close",
+        ruin: "Account Depleted",
     };
 
     return mapping[reason] || reason;
+}
+
+function isExitAction(action) {
+    return action === "sell" || action === "exit";
+}
+
+// Signed amount, so a loss reads as "-$30.00" and a profit as "+$12.50".
+function formatPnl(value) {
+    const number = Number(value || 0);
+    const amount = Math.abs(number).toLocaleString(undefined, {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+    });
+    if (number > 0) return `+$${amount}`;
+    if (number < 0) return `-$${amount}`;
+    return `$${amount}`;
+}
+
+function pnlTone(value) {
+    const number = Number(value || 0);
+    if (number > 0) return "positive";
+    if (number < 0) return "negative";
+    return "";
 }
 
 function TradeLogTable({
@@ -45,6 +69,15 @@ function TradeLogTable({
     });
 
     const [hoveredRow, setHoveredRow] = useState(null);
+
+    // Sum of the closed trades (net of fees and slippage) over all trades,
+    // independent of the filter.
+    const netPnl = useMemo(
+        () => (trades || [])
+            .filter((t) => isExitAction(t.action))
+            .reduce((sum, t) => sum + Number(t.pnl || 0), 0),
+        [trades]
+    );
 
     const processedTrades = useMemo(() => {
         if (!trades) return [];
@@ -164,6 +197,12 @@ function TradeLogTable({
             <div className="trade-log-header-row">
                 <div className="trade-log-title">
                     <h4>{title}</h4>
+                    <span className="trade-log-net">
+                        Net PnL{" "}
+                        <strong className={`trade-pnl ${pnlTone(netPnl)}`}>
+                            {formatPnl(netPnl)}
+                        </strong>
+                    </span>
                     {hint && <span className={`pt-hint${hintTone ? ` pt-hint--${hintTone}` : ""}`}>{hint}</span>}
                 </div>
 
@@ -274,18 +313,11 @@ function TradeLogTable({
 
                             <tbody>
                                 {currentTrades.map((t, idx) => {
-                                    const isExit =
-                                        t.action === "sell" ||
-                                        t.action === "exit";
+                                    const isExit = isExitAction(t.action);
 
                                     const rowActionClass = displayAction(t.action);
 
-                                    const pnlClass =
-                                        t.pnl > 0
-                                            ? "positive"
-                                            : t.pnl < 0
-                                                ? "negative"
-                                                : "";
+                                    const pnlClass = isExit ? pnlTone(t.pnl) : "";
 
                                     const qtyAClass =
                                         Number(t.quantity) > 0
@@ -403,9 +435,7 @@ function TradeLogTable({
                                             </td>
 
                                             <td className={`trade-pnl ${pnlClass}`}>
-                                                {isExit
-                                                    ? `$${Number(t.pnl || 0).toFixed(2)}`
-                                                    : "-"}
+                                                {isExit ? formatPnl(t.pnl) : "-"}
                                             </td>
 
                                             <td>

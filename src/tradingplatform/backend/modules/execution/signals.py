@@ -39,11 +39,12 @@ def warmup_start(start: datetime, timeframe: str, parameters) -> datetime:
 
 
 def candles_to_frame(rows) -> pd.DataFrame:
-    # Normalise repository rows into a clean, sorted OHLCV frame.
-    if not rows:
+    # Normalise repository rows (list of dicts or a DataFrame) into a clean,
+    # sorted OHLCV frame.
+    if rows is None or len(rows) == 0:
         return pd.DataFrame(columns=["timestamp", *OHLCV])
 
-    frame = pd.DataFrame(rows)
+    frame = rows.copy() if isinstance(rows, pd.DataFrame) else pd.DataFrame(rows)
     frame["timestamp"] = pd.to_datetime(frame["timestamp"], utc=True)
 
     for column in OHLCV:

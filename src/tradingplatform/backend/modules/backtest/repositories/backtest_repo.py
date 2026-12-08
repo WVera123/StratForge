@@ -90,21 +90,32 @@ class BacktestRepository:
             backtest_id = res.fetchone()[0]
 
             if trades:
+                # All trades in one statement: executemany sends one INSERT
+                # per row, which took ~100 s for 15k trades of a 1m backtest.
                 trade_records = [{
-                    "backtest_id": backtest_id, "timestamp": trade["timestamp"],
-                    "action": trade["action"], "price": trade["price"],
-                    "quantity": trade.get("quantity"), "pnl": trade.get("pnl"),
-                    "fees": trade.get("fees", 0), "equity_after": trade["equity_after"]
+                    "timestamp": trade["timestamp"],
+                    "action": trade["action"],
+                    "price": self._safe_float(trade.get("price")),
+                    "quantity": self._safe_float(trade.get("quantity")),
+                    "pnl": self._safe_float(trade.get("pnl")),
+                    "fees": self._safe_float(trade.get("fees", 0)),
+                    "equity_after": self._safe_float(trade.get("equity_after")),
                 } for trade in trades]
 
                 query_trades = text("""
                     INSERT INTO backtest_trades (
                         backtest_id, timestamp, action, price, quantity, pnl, fees, equity_after
-                    ) VALUES (
-                        :backtest_id, :timestamp, :action, :price, :quantity, :pnl, :fees, :equity_after
+                    )
+                    SELECT :backtest_id, t.timestamp, t.action, t.price, t.quantity, t.pnl, t.fees, t.equity_after
+                    FROM jsonb_to_recordset(CAST(:trades AS jsonb)) AS t(
+                        timestamp timestamptz, action varchar, price numeric, quantity numeric,
+                        pnl numeric, fees numeric, equity_after numeric
                     )
                 """)
-                connection.execute(query_trades, trade_records)
+                connection.execute(query_trades, {
+                    "backtest_id": backtest_id,
+                    "trades": json.dumps(trade_records, default=str),
+                })
 
         return backtest_id
     
@@ -133,7 +144,13 @@ class BacktestRepository:
                 b.position_allocation,
                 b.maker_fee,
                 b.taker_fee,
-                b.slippage_rate
+                b.slippage_rate,
+                -- Settings of this run, from its snapshot (the strategy may
+                -- have been edited since); only these fields, not the whole
+                -- snapshot with its equity curves.
+                COALESCE(b.result_snapshot->'combined'->>'timeframe', s.timeframe) AS timeframe,
+                b.result_snapshot->'training'->>'end_date' AS train_end_date,
+                b.result_snapshot->'testing'->>'start_date' AS test_start_date
             FROM backtests b
             JOIN strategies s ON s.id = b.strategy_id
             JOIN instruments i ON i.id = b.instrument_id

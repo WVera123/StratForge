@@ -499,13 +499,46 @@ class IndicatorService:
             tstat = np.where(se > 0, rho / se, -np.inf)
         tstat = pd.Series(tstat, index=df.index).where(rho.notna())
 
-        values = tstat.to_numpy()
-        pvalues = np.full(n_rows, np.nan)
-        finite = ~np.isnan(values)
-        pvalues[finite] = [float(mackinnonp(v, regression="c", N=2)) for v in values[finite]]
+        pvalues = IndicatorService.mackinnon_pvalues(tstat.to_numpy())
+        if pvalues is None:
+            return None
 
         # Shift: the p-value used at candle t comes from candles before t.
         return pd.Series(pvalues, index=df.index).shift(1).to_numpy()
+
+    @staticmethod
+    def mackinnon_pvalues(tstats: np.ndarray, regression: str = "c", n_series: int = 2) -> np.ndarray | None:
+        # Vectorised statsmodels.tsa.adfvalues.mackinnonp: same coefficients
+        # and same branches, but for a whole array at once instead of one
+        # Python call per candle. NaN stays NaN.
+        try:
+            from scipy.stats import norm
+            from statsmodels.tsa import adfvalues
+        except Exception:
+            return None
+
+        k = n_series - 1
+        max_stat = adfvalues._tau_maxs[regression][k]
+        min_stat = adfvalues._tau_mins[regression][k]
+        star_stat = adfvalues._tau_stars[regression][k]
+        small = np.asarray(adfvalues._tau_smallps[regression][k], dtype=float)[::-1]
+        large = np.asarray(adfvalues._tau_largeps[regression][k], dtype=float)[::-1]
+
+        values = np.asarray(tstats, dtype=float)
+        result = np.full(values.shape, np.nan)
+        known = ~np.isnan(values)
+
+        above = known & (values > max_stat)
+        below = known & (values < min_stat)
+        middle = known & ~above & ~below
+        use_small = middle & (values <= star_stat)
+        use_large = middle & (values > star_stat)
+
+        result[above] = 1.0
+        result[below] = 0.0
+        result[use_small] = norm.cdf(np.polyval(small, values[use_small]))
+        result[use_large] = norm.cdf(np.polyval(large, values[use_large]))
+        return result
 
     @staticmethod
     def calculate_cointegration_pvalue(

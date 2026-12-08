@@ -48,6 +48,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
   const chartRefs = useRef({});
 
   const [drawdownStats, setDrawdownStats] = useState(null);
+  const [showBnh, setShowBnh] = useState(true);
 
   useEffect(() => {
     if (!eqContainerRef.current || !ddContainerRef.current) return;
@@ -227,6 +228,9 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
       layout: { background: { color: "transparent" }, textColor: "#666" },
       grid: { vertLines: { color: "rgba(128,128,128,0.15)" }, horzLines: { color: "rgba(128,128,128,0.15)" } },
       crosshair: { mode: CrosshairMode.Normal },
+      // Buy & hold has its own axis (left) so a large move of the coin does
+      // not flatten the strategy line on the right axis.
+      leftPriceScale: { visible: showBenchmark && showBnh, minimumWidth: 80 },
       timeScale: {
         timeVisible: true,
         secondsVisible: false,
@@ -244,6 +248,8 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
       layout: { background: { color: "transparent" }, textColor: "#666" },
       grid: { vertLines: { color: "rgba(128,128,128,0.15)" }, horzLines: { color: "rgba(128,128,128,0.15)" } },
       crosshair: { mode: CrosshairMode.Normal },
+      // Empty left axis of the same width, so both panes share the time axis.
+      leftPriceScale: { visible: showBenchmark && showBnh, minimumWidth: 80, borderVisible: false },
       timeScale: {
         timeVisible: true,
         secondsVisible: false,
@@ -260,7 +266,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
         ? `Buy & Hold (50% ${symA} / 50% ${symB})`
         : "Buy & Hold";
 
-    const bnhSeries = showBenchmark
+    const bnhSeries = showBenchmark && showBnh
       ? eqChart.addSeries(LineSeries, {
         color: "#9ca3af",
         lineWidth: 2,
@@ -271,6 +277,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
           minMove: 0.01,
         },
         title: bnhTitle,
+        priceScaleId: "left",
       })
       : null;
 
@@ -357,6 +364,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
     benchmarkData,
     initialCapital,
     showBenchmark,
+    showBnh,
     lineColor,
     seriesLabel,
     drawdownLabel,
@@ -417,10 +425,21 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
     ddTrainMarkers.setMarkers(newTrainMarkers);
     ddTestMarkers.setMarkers(newTestMarkers);
 
-  }, [focusedTradeCycle, splitDate]);
+  }, [focusedTradeCycle, splitDate, data, showBnh]);
 
   return (
     <div className="equity-curve-wrapper">
+      <div className="chart-control-row chart-control-right">
+        {showBenchmark && (
+          <div className="toggle-container">
+            <label className="toggle-switch">
+              <input type="checkbox" checked={showBnh} onChange={(event) => setShowBnh(event.target.checked)} />
+              <span className="toggle-slider"></span>
+            </label>
+            <span className="toggle-label-text">Buy &amp; Hold {showBnh ? "(On)" : "(Off)"}</span>
+          </div>
+        )}
+      </div>
       <div ref={eqContainerRef} className="equity-chart-pane" />
       <h4 className="drawdown-title">Drawdown Depth</h4>
       <div ref={ddContainerRef} className="drawdown-chart-pane" />
