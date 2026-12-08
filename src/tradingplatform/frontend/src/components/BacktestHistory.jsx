@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import "./../css/strategy-workspace.css";
+import { apiFetch } from "../helpers/auth";
 
 function formatPercent(value) {
     if (value == null || isNaN(value)) return "—";
@@ -136,7 +137,7 @@ export default function BacktestHistory({
     useEffect(() => {
         async function loadCurrencies() {
             try {
-                const response = await fetch(`${BASE_URL}/currencies`);
+                const response = await apiFetch(`${BASE_URL}/currencies`);
 
                 if (!response.ok) {
                     throw new Error("Could not load currencies.");
@@ -166,7 +167,7 @@ export default function BacktestHistory({
         setError("");
 
         try {
-            const response = await fetch(`${BASE_URL}/backtests/history?strategy_id=${encodeURIComponent(strategyId)}`);
+            const response = await apiFetch(`${BASE_URL}/backtests/history?strategy_id=${encodeURIComponent(strategyId)}`);
             const body = await response.text();
             if (!response.ok) throw new Error(body || `Could not load history for strategy ${strategyId}.`);
 

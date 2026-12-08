@@ -1,10 +1,13 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+
+from api.dependencies.auth import get_current_user_id
 
 from modules.market_data.services.market_data_service import market_data_service
 from modules.market_data.schemas.currency import Currency
 from modules.market_data.schemas.market_data import MarketData
 
-router = APIRouter()
+# Every route here requires a login, also for data that is not per user.
+router = APIRouter(dependencies=[Depends(get_current_user_id)])
 
 @router.get("/currencies", response_model=list[Currency])
 def get_currencies():

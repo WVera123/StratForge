@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { apiFetch } from "../helpers/auth";
 
 // Re-runs the event-driven backtest at several slippage levels and shows how
 // return degrades, plus the break-even slippage where net profit hits zero.
@@ -64,12 +65,10 @@ export default function SlippageSensitivity({
     setLoading(true);
     setError(null);
     try {
-      const userId = localStorage.getItem("user-id");
-      const response = await fetch(`${BASE_URL}/backtests/sensitivity/slippage`, {
+      const response = await apiFetch(`${BASE_URL}/backtests/sensitivity/slippage`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(userId ? { "user-id": String(userId) } : {}),
         },
         body: JSON.stringify({
           strategy_id: Number(strategyId),

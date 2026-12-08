@@ -40,8 +40,51 @@ ON candles (instrument_id, timeframe, timestamp);
 
 CREATE TABLE users (
     id SERIAL PRIMARY KEY,
-	name VARCHAR(100) NOT NULL
+	name VARCHAR(100) NOT NULL,
+    email VARCHAR(254) UNIQUE,
+    password_hash TEXT,
+    totp_secret_encrypted TEXT,
+    totp_pending_secret_encrypted TEXT,
+    totp_enabled_at TIMESTAMPTZ,
+    totp_last_used_step BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_login_at TIMESTAMPTZ
 );
+
+CREATE TABLE refresh_tokens (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    family_id UUID NOT NULL,
+    token_hash CHAR(64) NOT NULL UNIQUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    replaced_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    mfa_verified_at TIMESTAMPTZ
+);
+
+CREATE INDEX refresh_tokens_family_idx ON refresh_tokens (family_id);
+
+CREATE TABLE recovery_codes (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    code_hash TEXT NOT NULL,
+    used_at TIMESTAMPTZ
+);
+
+CREATE INDEX recovery_codes_user_idx ON recovery_codes (user_id);
+
+CREATE TABLE auth_events (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    email VARCHAR(254),
+    event VARCHAR(40) NOT NULL,
+    ip_address INET,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX auth_events_failed_email_idx ON auth_events (email, created_at) WHERE event = 'login_failed';
+CREATE INDEX auth_events_failed_ip_idx ON auth_events (ip_address, created_at) WHERE event = 'login_failed';
 
 CREATE TABLE strategies (
     id SERIAL PRIMARY KEY,

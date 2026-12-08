@@ -17,6 +17,11 @@ dependencies = [
     "websockets>=14.0",
     "psycopg2-binary>=2.9.9",
     "statsmodels>=0.14.5",
+    "argon2-cffi>=23.1.0",
+    "pyjwt>=2.10.0",
+    "pyotp>=2.9.0",
+    "cryptography>=44.0.0",
+    "segno>=1.6.0",
 ]
 
 [project.scripts]

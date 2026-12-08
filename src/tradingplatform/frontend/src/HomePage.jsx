@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { apiFetch } from "./helpers/auth";
 
 function ArrowRightIcon() {
   return (
@@ -277,7 +278,7 @@ function HomePage({
 
     async function loadCurrencies() {
       try {
-        const response = await fetch(`${BASE_URL}/currencies`);
+        const response = await apiFetch(`${BASE_URL}/currencies`);
 
         if (!response.ok) {
           throw new Error("Could not load currencies.");

@@ -24,6 +24,7 @@ import TradeLogTable from "./components/TradeLogTable";
 import InfoTip from "./components/paper/InfoTip";
 import { STRATEGY_TIPS } from "./components/strategyTips";
 import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
+import { apiFetch } from "./helpers/auth";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Days of candles loaded either side of a selected trade that is not in the
@@ -206,7 +207,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       setDataRange({ start: null, end: null });
       return;
     }
-    fetch(`${BASE_URL}/market-data/${crypto1}/range?timeframe=${timeframe}`)
+    apiFetch(`${BASE_URL}/market-data/${crypto1}/range?timeframe=${timeframe}`)
       .then((response) => response.json())
       .then((data) => {
         if (data.start_date && data.end_date) {
@@ -356,7 +357,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         if (!Number.isFinite(center)) throw new Error("This trade has no valid date.");
         const dateAt = (offsetDays) => new Date(center + offsetDays * DAY_MS).toISOString().slice(0, 10);
 
-        const response = await fetch(`${BASE_URL}/strategies/preview`, {
+        const response = await apiFetch(`${BASE_URL}/strategies/preview`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -396,7 +397,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     setLoadingStrategies(true);
     clearContextualError();
     try {
-      const response = await fetch(`${BASE_URL}/strategies/get`);
+      const response = await apiFetch(`${BASE_URL}/strategies/get`);
       const responseText = await response.text();
       if (!response.ok) throw new Error(responseText || "Could not load saved strategies.");
       const data = JSON.parse(responseText);
@@ -417,7 +418,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     setLoadingHistory(true);
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${BASE_URL}/backtests/history?strategy_id=${selectedStrategyId}`
       );
 
@@ -449,7 +450,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     clearContextualError();
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${BASE_URL}/backtests/history/${backtestId}`
       );
 
@@ -560,7 +561,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   async function loadPrincipleForExistingStrategy(selectedPrinciple, existingValues) {
     setPrinciple(selectedPrinciple);
     try {
-      const response = await fetch(`${BASE_URL}/strategies/${selectedPrinciple}/parameters`);
+      const response = await apiFetch(`${BASE_URL}/strategies/${selectedPrinciple}/parameters`);
       const responseText = await response.text();
       if (!response.ok) throw new Error(responseText || "Could not load strategy parameters.");
       const data = JSON.parse(responseText);
@@ -591,7 +592,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
   async function fetchStrategyParameters(selectedPrinciple) {
     try {
-      const response = await fetch(`${BASE_URL}/strategies/${selectedPrinciple}/parameters`);
+      const response = await apiFetch(`${BASE_URL}/strategies/${selectedPrinciple}/parameters`);
       const responseText = await response.text();
       if (!response.ok) throw new Error(responseText || "Could not load strategy parameters.");
       const data = JSON.parse(responseText);
@@ -658,7 +659,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         taker_fee: Number((settings.takerFee ?? 0) / 100),
         slippage_rate: Number((settings.slippage ?? 0) / 100)
       };
-      const response = await fetch(`${BASE_URL}/strategies/preview`, {
+      const response = await apiFetch(`${BASE_URL}/strategies/preview`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody)
@@ -684,7 +685,6 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
     try {
       const requestBody = {
-        user_id: 1,
         title: strategyName.trim(),
         crypto1: Number(crypto1),
         crypto2: principle === "pairs_trading" ? Number(crypto2) : null,
@@ -700,7 +700,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
           ? `${BASE_URL}/strategies/edit/${selectedStrategyId}`
           : `${BASE_URL}/strategies/create`;
 
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -769,7 +769,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     setDeleteStrategyName("");
 
     try {
-      const response = await fetch(
+      const response = await apiFetch(
         `${BASE_URL}/strategies/delete/${selectedStrategyId}`,
         {
           method: "POST"
@@ -882,7 +882,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         slippage_rate: Number((settings.slippage ?? 0) / 100)
       };
 
-      const response = await fetch(`${BASE_URL}/backtests`, {
+      const response = await apiFetch(`${BASE_URL}/backtests`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(requestBody)

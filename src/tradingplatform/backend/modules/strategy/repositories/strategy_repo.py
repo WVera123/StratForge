@@ -7,13 +7,13 @@ import math
 from domain_models.strategy_entity import StrategyEntity
 
 class StrategyRepository:
-    def get_settings(self, user_id: int = 1):
+    def get_settings(self, user_id: int):
         query = text("SELECT * FROM settings WHERE user_id = :user_id")
         with engine.connect() as connection:
             row = connection.execute(query, {"user_id": user_id}).mappings().first()
         return dict(row) if row else {}
 
-    # 2. Scrub pandas NaN/Infinity values to safely insert into Postgres
+    #Scrub pandas NaN/Infinity values to safely insert into Postgres
     def _safe_float(self, value):
         if value is None:
             return None

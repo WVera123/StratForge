@@ -18,11 +18,11 @@ import StrategyPage from "./StrategyPage";
 import SettingsPage from "./SettingsPage";
 import WikiPage from "./WikiPage";
 import PaperTradePage from "./PaperTradePage";
+import { API_BASE_URL, apiFetch } from "./helpers/auth";
 
-const BASE_URL = "http://localhost:8001";
+const BASE_URL = API_BASE_URL;
 
 export default function App() {
-  localStorage.setItem("user-id", "1"); // Temporary user ID
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -57,7 +57,7 @@ export default function App() {
     setStrategiesError("");
 
     try {
-      const response = await fetch(`${BASE_URL}/strategies/get`);
+      const response = await apiFetch(`${BASE_URL}/strategies/get`);
 
       if (!response.ok) {
         throw new Error("Could not load saved strategies.");
@@ -85,7 +85,7 @@ export default function App() {
 
   async function fetchSettings() {
     try {
-      const response = await fetch(`${BASE_URL}/settings`);
+      const response = await apiFetch(`${BASE_URL}/settings`);
 
       if (!response.ok) {
         throw new Error("Could not load settings.");
@@ -129,7 +129,7 @@ export default function App() {
 
   const handleSaveSettings = async (newSettings) => {
     try {
-      const response = await fetch(`${BASE_URL}/settings`, {
+      const response = await apiFetch(`${BASE_URL}/settings`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json"
@@ -149,7 +149,7 @@ export default function App() {
 
   async function fetchCurrencies() {
     try {
-      const response = await fetch(`${BASE_URL}/currencies`);
+      const response = await apiFetch(`${BASE_URL}/currencies`);
 
       if (!response.ok) {
         throw new Error("Could not load currencies.");
@@ -164,7 +164,7 @@ export default function App() {
 
   async function fetchPrinciples() {
     try {
-      const response = await fetch(`${BASE_URL}/principles`);
+      const response = await apiFetch(`${BASE_URL}/principles`);
 
       if (!response.ok) {
         throw new Error("Could not load principles.");

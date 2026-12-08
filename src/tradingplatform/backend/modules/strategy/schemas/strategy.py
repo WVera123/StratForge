@@ -211,7 +211,7 @@ class RuleBasedParameters(BaseModel):
     tokens: list[dict[str, Any]] = Field(default_factory=list, description="User-built rule tokens.")
     
 class StrategyCreate(BaseModel):
-    user_id: int
+    # The owner comes from the access token; a user_id in the body is ignored.
     title: str
     crypto1: int
     crypto2: int | None = None

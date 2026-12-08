@@ -74,9 +74,27 @@ Then create `src/tradingplatform/backend/.env` if it does not already exist:
 
 ```env
 DATABASE_URL=postgresql+psycopg2://username:password@localhost:5432/stratforge
+JWT_SECRET=<a random value of at least 32 characters>
+TOTP_ENCRYPTION_KEY=<a Fernet key>
 ```
 
 Replace `username`, `password`, and the port if they differ from your PostgreSQL configuration.
+
+`JWT_SECRET` signs the login tokens. Generate one with:
+
+```powershell
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Changing it logs every user out. Never commit it.
+
+`TOTP_ENCRYPTION_KEY` encrypts the two-step verification secrets in the database. Generate one with:
+
+```powershell
+uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+```
+
+Keep it safe and do not change it. If it changes, users with two-step verification can only log in with a recovery code.
 
 ### 4. Initialize the database schema
 
@@ -85,6 +103,31 @@ Run the SQL file:
 ```powershell
 psql -U postgres -d stratforge -f db/creates.sql
 ```
+
+For an existing database, run the files in `db/migrations/` that have not been applied yet, as the owner of the tables. For the login, run them in this order:
+1. `2026-12-07_auth.sql`
+2. `2026-12-07_auth_grants.sql`
+3. `2026-12-07_auth_2fa.sql`
+
+The grants give the API's database role (`stratforge_app`) access to the new tables.
+
+### Accounts
+
+Every page requires a login. Create an account on the login page, or from the command line:
+
+```powershell
+uv run python src/tradingplatform/backend/scripts/create_user.py
+```
+
+Existing users from before the login (such as the test user `1`) have no password yet. To give one a login while keeping their strategies, backtests and sessions, run:
+
+```powershell
+uv run python src/tradingplatform/backend/scripts/create_user.py --claim-user-id 1
+```
+
+Two-step verification, the password and logging out are on the Settings page (the profile icon in the header).
+
+Open the frontend on `http://localhost:5173`, not `127.0.0.1`. The login cookie is only sent within the same site as the API (`localhost`).
 
 The schema includes tables for:
 

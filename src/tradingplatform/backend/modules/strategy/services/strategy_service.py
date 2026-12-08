@@ -27,8 +27,17 @@ class StrategyService:
             result.append(strategy.to_dict())
         return result
 
-    def get_strategy(self, strategy_id: int):
+    def get_owned_strategy(self, strategy_id: int, user_id: int):
+        # Another user's strategy is reported as missing, so its id reveals nothing.
         strategy = self.repository.get_strategy_by_id(strategy_id)
+
+        if int(strategy.user_id) != int(user_id):
+            raise ValueError(f"Strategy with id {strategy_id} was not found.")
+
+        return strategy
+
+    def get_strategy(self, strategy_id: int, user_id: int):
+        strategy = self.get_owned_strategy(strategy_id, user_id)
         try:
             validated = StrategyFactory.validate_parameters(strategy.principle, strategy.parameters)
             strategy.parameters = self._get_enabled_parameters(strategy.principle, validated)
@@ -151,12 +160,12 @@ class StrategyService:
     def _get_enabled_parameters(self, principle, parameters):
         return StrategyFactory.get_enabled_parameters(principle, parameters)
 
-    def create_strategy(self, strategy):
+    def create_strategy(self, strategy, user_id: int):
         validated_parameters = StrategyFactory.validate_parameters(strategy.principle, strategy.parameters)
         strategy.parameters = self._get_enabled_parameters(strategy.principle, validated_parameters)
 
         created = self.repository.create_strategy(
-            user_id=strategy.user_id,
+            user_id=user_id,
             title=strategy.title,
             crypto1=strategy.crypto1,
             crypto2=strategy.crypto2,
@@ -168,16 +177,18 @@ class StrategyService:
         )
         return created.to_dict() if hasattr(created, "to_dict") else created
         
-    def delete_strategy(self, strategy_id: int):
+    def delete_strategy(self, strategy_id: int, user_id: int):
+        self.get_owned_strategy(strategy_id, user_id)
         return self.repository.delete_strategy(strategy_id)
     
-    def edit_strategy(self, strategy_id: int, strategy):
+    def edit_strategy(self, strategy_id: int, strategy, user_id: int):
+        self.get_owned_strategy(strategy_id, user_id)
         validated_parameters = StrategyFactory.validate_parameters(strategy.principle, strategy.parameters)
         strategy.parameters = self._get_enabled_parameters(strategy.principle, validated_parameters)
 
         edited = self.repository.edit_strategy(
             strategy_id=strategy_id,
-            user_id=strategy.user_id,
+            user_id=user_id,
             title=strategy.title,
             crypto1=strategy.crypto1,
             crypto2=strategy.crypto2,

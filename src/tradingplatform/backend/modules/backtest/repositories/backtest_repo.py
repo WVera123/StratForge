@@ -108,7 +108,7 @@ class BacktestRepository:
 
         return backtest_id
     
-    def get_backtest_history(self, strategy_id: int | None = None):
+    def get_backtest_history(self, strategy_id: int | None, user_id: int):
         query = text("""
             SELECT
                 b.id,
@@ -138,20 +138,20 @@ class BacktestRepository:
             JOIN strategies s ON s.id = b.strategy_id
             JOIN instruments i ON i.id = b.instrument_id
             LEFT JOIN instruments i2 ON i2.id = b.instrument2_id
-            WHERE (b.strategy_id = :strategy_id)
+            WHERE b.strategy_id = :strategy_id AND s.user_id = :user_id
             ORDER BY b.created_at DESC, b.id DESC
         """)
 
         with engine.connect() as connection:
             rows = connection.execute(
                 query,
-                {"strategy_id": strategy_id}
+                {"strategy_id": strategy_id, "user_id": user_id}
             ).mappings().all()
 
         return [BacktestExecution.from_dict(dict(row)) for row in rows]
 
 
-    def get_backtest_by_id(self, backtest_id: int):
+    def get_backtest_by_id(self, backtest_id: int, user_id: int):
         query = text("""
             SELECT
                 b.id,
@@ -183,13 +183,13 @@ class BacktestRepository:
             JOIN strategies s ON s.id = b.strategy_id
             JOIN instruments i ON i.id = b.instrument_id
             LEFT JOIN instruments i2 ON i2.id = b.instrument2_id
-            WHERE b.id = :backtest_id
+            WHERE b.id = :backtest_id AND s.user_id = :user_id
         """)
 
         with engine.connect() as connection:
             row = connection.execute(
                 query,
-                {"backtest_id": backtest_id}
+                {"backtest_id": backtest_id, "user_id": user_id}
             ).mappings().first()
 
             if row is None:

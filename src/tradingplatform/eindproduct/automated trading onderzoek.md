@@ -61,7 +61,7 @@ Hoe kan Automated Trading verantwoord worden geïntegreerd binnen StratForge, zo
 
 ## 5. Onderzoeksafbakening
 
-Het onderzoek richt zich op het automatisch uitvoeren van de bestaande strategy principles (mean reversion, trend following, pairs trading en rule-based) via **Kraken**. Kraken is in het Paper Trading-onderzoek gekozen vanwege de API-functionaliteit, de WebSocket-ondersteuning en het API Partner Program. De marktdata-integratie met Kraken is inmiddels gerealiseerd. Andere exchanges vallen buiten dit onderzoek.
+Het onderzoek richt zich op het automatisch uitvoeren van de bestaande strategy principles (mean reversion, trend following, pairs trading en rule-based) via **Kraken**. Kraken is in het Paper Trading-onderzoek gekozen vanwege de API-functionaliteit, de WebSocket-ondersteuning en het API Partner Program (Kraken, z.d.-e). De marktdata-integratie met Kraken is inmiddels gerealiseerd. Andere exchanges vallen buiten dit onderzoek.
 
 Het onderzoek gaat uit van **market orders**, net als bij Paper Trading. Limit orders, geavanceerde ordertypes en strategieën die op basis van het orderboek handelen vallen buiten de eerste versie.
 
@@ -73,17 +73,90 @@ Een groot deel van de technische basis is aanwezig (zie hoofdstuk 7). De opensta
 
 ### 6.1 Wet- en regelgeving
 
-Het automatisch plaatsen van orders voor gebruikers kan worden gezien als het uitvoeren van orders namens klanten of als vermogensbeheer. Binnen de Europese Unie vallen cryptodiensten onder de Markets in Crypto-Assets Regulation (MiCA, 2023). MiCA noemt onder meer *het uitvoeren van orders betreffende cryptoactiva voor rekening van cliënten*, *het ontvangen en doorgeven van orders* en *het verstrekken van portefeuillebeheer* als cryptoactivadiensten (MiCA, 2023, art. 3 lid 1 punt 16). Wie zulke diensten aanbiedt, heeft daarvoor een vergunning nodig (MiCA, 2023, art. 59). In Nederland houdt de AFM hier toezicht op.
+Het automatisch plaatsen van orders voor gebruikers kan worden gezien als het uitvoeren van orders namens klanten of als vermogensbeheer. Binnen de Europese Unie vallen cryptodiensten onder de Markets in Crypto-Assets Regulation (EUR-Lex, 2023). In Nederland houdt de AFM hier toezicht op.
 
-Te onderzoeken:
+Onderzochte vragen:
 
 - Of StratForge met Automated Trading een vergunningplichtige cryptodienst aanbiedt, en onder welke voorwaarden dit niet het geval is. Bijvoorbeeld wanneer de gebruiker zelf de strategie samenstelt en zelf de opdracht geeft.
 - Welke informatie, waarschuwingen en toestemming van de gebruiker nodig zijn.
 - Of het API Partner Program van Kraken hierin een rol speelt, bijvoorbeeld doordat Kraken als vergunninghoudende partij optreedt.
 
-**Methode:** Literature Study (MiCA en AFM-publicaties) en een Expert Interview met iemand met juridische of compliance-kennis.
+**Methode:** Literature Study (Europese regelgeving voor cryptoactiva (MiCA), ESMA-publicaties en de documentatie van Kraken).
 
-**Betekenis voor StratForge:** dit is het belangrijkste openstaande punt. Wanneer Automated Trading vergunningplichtig blijkt, is de functionaliteit voor een studentenproject niet commercieel aan te bieden. Dan kan de functionaliteit hoogstens als Proof of Concept worden gebouwd voor eigen gebruik.
+*Dit is een verkenning door een student en geen juridisch advies. De uitkomst moet door een jurist of compliance-expert worden bevestigd.*
+
+#### 6.1.1 Relevante cryptoactivadiensten
+
+MiCA somt tien cryptoactivadiensten op (EUR-Lex, 2023, art. 3 lid 1 punt 16). Vier daarvan liggen dicht bij Automated Trading:
+
+| Dienst | Omschrijving in MiCA (samengevat) | Artikel |
+| ------ | --------------------------------- | ------- |
+| Uitvoeren van orders voor rekening van cliënten | Namens cliënten overeenkomsten sluiten om cryptoactiva te kopen of te verkopen | art. 3 lid 1 punt 21 |
+| Ontvangen en doorgeven van orders (RTO) | Een order van een persoon ontvangen om cryptoactiva te kopen of te verkopen, en die order doorgeven aan een derde voor uitvoering | art. 3 lid 1 punt 23 |
+| Advies over cryptoactiva | Gepersonaliseerde aanbevelingen aan een cliënt over transacties of het gebruik van cryptoactivadiensten | art. 3 lid 1 punt 24 |
+| Portefeuillebeheer | Portefeuilles beheren op basis van een mandaat dat per cliënt op discretionaire basis is gegeven | art. 3 lid 1 punt 25 |
+
+Wie een van deze diensten in de Unie verleent, moet een vergunning als cryptoactivadienstverlener (CASP) hebben, of een instelling zijn die al een andere financiële vergunning heeft, zoals een bank of beleggingsonderneming (EUR-Lex, 2023, art. 59 lid 1).
+
+MiCA kent geen aparte definitie van *auto trading* of *copy trading*. Volgens ESMA moet daarom per geval worden bepaald welke cryptoactivadienst(en) worden verleend. Daarbij gelden de eerdere ESMA-richtsnoeren voor copy trading onder MiFID II "mutatis mutandis" ook voor MiCA, omdat portefeuillebeheer en advies in beide regelingen vrijwel gelijk zijn gedefinieerd (ESMA, 2025).
+
+#### 6.1.2 Kwalificatie van Automated Trading in StratForge
+
+ESMA (2023) maakt in de richtsnoeren voor copy trading het volgende onderscheid:
+
+- **Automatische uitvoering zonder actie van de cliënt** is in de regel **portefeuillebeheer**. Een firma die orders uitvoert of doorgeeft op basis van signalen die de cliënt heeft gekozen, "without further intervention from the client", heeft volgens ESMA een vergunning voor portefeuillebeheer nodig (ESMA, 2023, p. 8). Een knop zoals *auto-follow* geldt daarbij al als mandaat.
+- Ook als de cliënt een transactie binnen een termijn nog kan **wijzigen of weigeren**, en de order daarna vanzelf wordt uitgevoerd, blijft het portefeuillebeheer. Hetzelfde geldt wanneer de cliënt alleen limieten zoals een stop-loss kan instellen (ESMA, 2023, p. 9).
+- Als de cliënt **iedere transactie vooraf zelf bevestigt**, is er geen portefeuillebeheer. Er kan dan nog wel sprake zijn van advies (bij gepersonaliseerde aanbevelingen) en van RTO of het uitvoeren van orders (ESMA, 2023, p. 8).
+- Wanneer twee partijen samenwerken, kan iedere partij een andere dienst verlenen. De partij die de signalen levert en automatisch doorgeeft, verleent portefeuillebeheer of advies met RTO. De partij die uitvoert, verleent het uitvoeren van orders (ESMA, 2023, p. 9).
+
+In de voorgestelde architectuur (8.2 en 8.3) voert de worker van StratForge bij iedere candle close de strategie uit en plaatst hij zonder tussenkomst van de gebruiker een order op diens Kraken-account. Toegepast op de richtsnoeren levert dat het volgende beeld op:
+
+| Scenario | Waarschijnlijke kwalificatie | Vergunning nodig? |
+| -------- | ---------------------------- | ----------------- |
+| A. De gebruiker kiest een door StratForge ontworpen strategy principle (mean reversion, trend following, pairs trading) en de worker plaatst de orders automatisch | Portefeuillebeheer: de signalen komen van een strategie van StratForge en worden zonder actie van de gebruiker uitgevoerd. Dit lijkt sterk op het geval uit ESMA (2023, p. 8). | Ja, zeer waarschijnlijk |
+| B. De gebruiker stelt een rule-based strategie volledig zelf samen en de worker plaatst de orders automatisch | Grijs gebied. De beslisregels komen van de gebruiker, dus StratForge heeft minder discretie. Toch ontvangt StratForge de opdracht (de regels) en geeft het automatisch orders door aan Kraken. Dit kan als RTO worden gezien. | Waarschijnlijk, te bevestigen door een expert |
+| C. StratForge toont alleen signalen; de gebruiker bevestigt iedere order, waarna StratForge deze naar Kraken stuurt | Geen portefeuillebeheer. Het doorsturen van de bevestigde order blijft mogelijk RTO. | Mogelijk, te bevestigen door een expert |
+| D. StratForge toont alleen signalen; de gebruiker plaatst de order zelf bij Kraken | StratForge verstuurt geen orders. Wel moet worden voorkomen dat de signalen als gepersonaliseerd advies worden gezien. | Waarschijnlijk niet |
+| E. De ontwikkelaar handelt met StratForge alleen op het eigen account. | Er is geen cliënt, dus geen dienst voor rekening van cliënten. | Nee |
+
+Het voorbeeld uit de vraag, *de gebruiker stelt zelf de strategie samen en geeft zelf de opdracht*, valt dus alleen buiten de vergunningplicht als de gebruiker ook echt zelf de opdracht geeft (scenario C of D). Zodra StratForge de orders automatisch plaatst (scenario A en B), is de kans groot dat er een vergunningplichtige dienst wordt verleend. Bij scenario C hangt het af van de vraag of het technisch doorgeven van een door de gebruiker bevestigde order als RTO geldt.
+
+#### 6.1.3 Informatie, waarschuwingen en toestemming
+
+Als StratForge een cryptoactivadienstverlener is, gelden onder meer:
+
+- **Eerlijk en in het belang van de cliënt handelen** (EUR-Lex, 2023, art. 66 lid 1).
+- **Informatie die correct, duidelijk en niet misleidend is**, ook in marketing. De voordelen van een cryptoactivum mogen niet worden overdreven (EUR-Lex, 2023, art. 66 lid 2). Voor StratForge betekent dit dat resultaten uit backtests en Paper Trading niet mogen worden gepresenteerd als verwachting voor live trading.
+- **Waarschuwen voor de risico's** van transacties in cryptoactiva. Bij portefeuillebeheer en advies hoort daar ook een link naar de whitepaper van het betreffende cryptoactivum bij (EUR-Lex, 2023, art. 66 lid 3).
+- **Geschiktheidstoets** bij portefeuillebeheer en advies: vóór de dienst wordt beoordeeld of deze past bij de kennis en ervaring van de gebruiker, diens beleggingsdoelen en risicobereidheid, en diens financiële situatie, inclusief het vermogen om verliezen te dragen (EUR-Lex, 2023, art. 81 lid 1).
+- **Een expliciet mandaat.** Bij automatische uitvoering geldt de handeling waarmee de gebruiker de automatische uitvoering aanzet, zoals een *auto-follow*-knop, als mandaat (ESMA, 2023, p. 8). Voor StratForge is dat de bevestiging bij *Ga live*.
+
+Ook als StratForge geen vergunning nodig blijkt te hebben, zijn deze punten een goede ondergrens voor zorgvuldige productontwikkeling. Ze zijn daarom als requirements opgenomen (ATN-06, ATN-09 en ATN-10): een duidelijke risicowaarschuwing, een expliciete bevestiging die met tijdstempel wordt vastgelegd, en geen misleidende presentatie van eerdere resultaten. Een geschiktheidstoets is alleen nodig als StratForge portefeuillebeheer of advies verleent.
+
+#### 6.1.4 Rol van het Kraken Broker Program
+
+Kraken heeft in de EU twee CASP-vergunningen van de Central Bank of Ireland, die naar alle EER-landen zijn gepaspoort. Payward Europe Solutions Limited is volgens Kraken bevoegd voor onder meer "orderuitvoering, ontvangst/verzending van orders [...] en portfoliobeheer van crypto-assets" (Kraken, 2026).
+
+Het Kraken Broker Program (voorheen API Partner Program) is volgens Kraken "speciaal gebouwd voor tradingterminals, geautomatiseerde trading en portfoliobeheerplatformen". Partners krijgen toegang tot de API's en liquiditeit van Kraken en ontvangen een commissie op de handel van hun gebruikers (Kraken, z.d.-e). De openbare pagina zegt echter niet dat de vergunning van Kraken ook de dienst van de partner dekt. Een MiCA-vergunning hoort bij de partij die de dienst verleent (EUR-Lex, 2023, art. 59 lid 1). De vergunning van Kraken dekt daardoor de diensten die Kraken zelf aan de gebruiker verleent, zoals bewaring en uitvoering, maar niet vanzelf het automatisch genereren en doorgeven van orders door StratForge.
+
+Het Broker Program lost de vergunningsvraag dus niet vanzelf op. Het kan wel op twee manieren een rol spelen:
+
+1. Het programma bevestigt dat Kraken externe platformen voor geautomatiseerde trading toestaat en ondersteunt. Dat beantwoordt een deel van vraag 6.2.
+2. Mogelijk kan Kraken, of een andere vergunninghouder, de gereguleerde dienst zelf verlenen, met StratForge alleen als leverancier van de technologie. Of en onder welke voorwaarden Kraken zo'n constructie aanbiedt, staat niet in de openbare informatie en moet via het contactformulier van het programma worden nagevraagd.
+
+#### 6.1.5 Conclusie en openstaande punten
+
+- Automatisch handelen voor andere gebruikers via de worker van StratForge (scenario A en B) is naar verwachting een vergunningplichtige cryptoactivadienst, waarschijnlijk portefeuillebeheer en anders RTO. Een MiCA-vergunning is voor een studentenproject niet haalbaar.
+- Buiten de vergunningplicht blijven vermoedelijk alleen het gebruik voor het eigen account van de ontwikkelaar (scenario E) en een variant waarin StratForge alleen signalen toont en de gebruiker de orders zelf plaatst (scenario D).
+- Het Broker Program van Kraken neemt de vergunningsplicht niet over, maar kan een route zijn als Kraken de gereguleerde dienst wil verlenen.
+
+Nog te doen:
+
+- Een **Expert Interview** met een jurist of compliance-expert over scenario B en C. De vraag is vooral of het automatisch doorgeven van orders op basis van regels die de gebruiker zelf heeft opgesteld, RTO of portefeuillebeheer is.
+- **Contact met Kraken** over het Broker Program: wie verantwoordelijk is voor de gereguleerde dienst, en of een constructie met Kraken als vergunninghouder mogelijk is.
+- Eventueel een **vraag aan de AFM** over de kwalificatie, zodra het ontwerp vastligt.
+
+**Betekenis voor StratForge:** de implementatieaanpak blijft gelijk. Fase 5 (Proof of Concept op het eigen account van de ontwikkelaar) kan zonder vergunning worden uitgevoerd. Fase 7 (aanbieden aan andere gebruikers) is alleen mogelijk met een vergunning, via een vergunninghoudende partner, of in een vorm waarin de gebruiker zelf iedere order plaatst.
 
 ### 6.2 Exchange-voorwaarden en accountmogelijkheden
 
@@ -97,15 +170,13 @@ Te onderzoeken:
 - Welke handelsparen geschikt zijn. Paper Trading gebruikt BTC/USD, ETH/USD en SOL/USD, terwijl Nederlandse gebruikers meestal in euro's handelen.
 - De minimale ordergroottes, het aantal decimalen per handelspaar, de fee-structuur per handelsvolume en de rate limits voor het plaatsen van orders.
 
-**Methode:** Available Product Analysis (officiële Kraken-documentatie en voorwaarden) en eventueel contact met Kraken.
+**Methode:** Available Product Analysis (officiële Kraken-documentatie en voorwaarden).
 
 ### 6.3 Beveiliging en toegang tot het account
 
 StratForge heeft op dit moment geen inlogfunctionaliteit. De frontend zet bij het opstarten een vaste `user-id` (`1`) in de localStorage, en de backend leest de gebruiker uit een header, een query-parameter of de request body (`user_id: int = Header(...)`). Voor Automated Trading is dit niet acceptabel: iedereen die een `user_id` meestuurt, zou dan orders kunnen plaatsen met het geld van een andere gebruiker.
 
-**Status:** authenticatie onderzocht (6.3.1 t/m 6.3.5); sleutelbeheer nog te onderzoeken (6.3.6).
-
-**Methode:** Literature Study. Hiervoor zijn de door het project gekozen bronnen gebruikt (Mizrachi, 2026; Lukic, 2024; Solomon, 2026), aangevuld met de richtlijnen van OWASP en NIST. Deze aanvullende bronnen zijn gekozen omdat het onafhankelijke, breed gebruikte en actueel onderhouden standaarden zijn, en omdat de eerste drie bronnen van leveranciers van authenticatiesoftware komen.
+**Methode:** Literature Study. Hiervoor zijn bronnen gebruikt (Mizrachi, 2026; Lukic, 2024; Solomon, 2026), aangevuld met de richtlijnen van OWASP en NIST. Deze aanvullende bronnen zijn gekozen omdat het onafhankelijke, breed gebruikte en actueel onderhouden standaarden zijn, en omdat de eerste drie bronnen van leveranciers van authenticatiesoftware komen.
 
 #### 6.3.1 Keuze van de authenticatiemethode
 
@@ -120,7 +191,7 @@ Mizrachi (2026) beschrijft zes veelgebruikte methoden voor de authenticatie en a
 | JWT | Een door de server ondertekend token met claims, dat bij ieder verzoek in de `Authorization`-header wordt meegestuurd. De server controleert de handtekening zonder databaseverzoek. Geschikt wanneer authenticatie en autorisatie in één token nodig zijn (Mizrachi, 2026). | **Ja.** Past bij de bestaande opzet, waarin de frontend al bij ieder verzoek een header meestuurt. |
 | OpenID Connect (OIDC) | Een identiteitslaag bovenop OAuth 2.0, waarmee gebruikers inloggen via een identity provider zoals Google (Mizrachi, 2026). | Mogelijk later. Maakt StratForge afhankelijk van een externe partij en vervangt de eigen gebruikerstabel niet. |
 
-**Keuze:** inloggen met e-mail en wachtwoord, waarna de backend een kortlevend, ondertekend **JWT** als access token uitgeeft, aangevuld met een **refresh token** en **tweestapsverificatie** (6.3.3). Inloggen via Google (OIDC) is een mogelijke uitbreiding voor later (AUTH-14).
+**Keuze:** inloggen met e-mail en wachtwoord, waarna de backend een kortlevend, ondertekend **JWT** als access token uitgeeft, aangevuld met een **refresh token** en **tweestapsverificatie** (6.3.3). Inloggen via Google (OIDC) is een mogelijke uitbreiding voor later.
 
 #### 6.3.2 Veilig opslaan van wachtwoorden
 
@@ -132,13 +203,13 @@ De minimale instellingen verschillen tussen de bronnen. Lukic (2024) noemt voor 
 
 Voor de wachtwoordregels is NIST SP 800-63B-4 gevolgd (NIST, 2025):
 
-- Een wachtwoord dat als enige factor wordt gebruikt, moet minimaal **15 tekens** lang zijn. In combinatie met een tweede factor mag dat minimaal 8 tekens zijn.
+- Een wachtwoord dat als enige factor wordt gebruikt, moet minimaal **15 tekens** lang zijn. In combinatie met een tweede factor mag dat minimaal **8 tekens** zijn.
 - Wachtwoorden van minimaal 64 tekens moeten worden toegestaan.
 - Er mogen geen samenstellingsregels worden opgelegd, zoals verplichte cijfers of hoofdletters.
 - Nieuwe wachtwoorden moeten worden vergeleken met een lijst van veelgebruikte of gelekte wachtwoorden.
 - Gebruikers mogen niet worden verplicht hun wachtwoord periodiek te wijzigen. Beveiligingsvragen zijn niet toegestaan.
 
-Omdat tweestapsverificatie bij StratForge alleen verplicht is voor live trading (6.3.3), wordt voor alle accounts een minimale lengte van 15 tekens aangehouden.
+De OWASP Application Security Verification Standard (ASVS) 5.0 hanteert dezelfde ondergrens. Requirement 6.2.1 luidt: "Verify that user set passwords are at least 8 characters in length although a minimum of 15 characters is strongly recommended" (OWASP, 2025, p. 46). Omdat tweestapsverificatie bij StratForge voor ieder account verplicht is (6.3.3), is het wachtwoord nooit de enige factor. Daarom geldt een minimale lengte van **8 tekens**.
 
 #### 6.3.3 Tweestapsverificatie
 
@@ -149,15 +220,16 @@ OWASP vult dit aan (OWASP, z.d.-b):
 - Sms en telefoongesprekken gelden als beperkte (restricted) methoden, onder andere omdat ze gevoelig zijn voor SIM-swapping.
 - Eenmalige codes moeten kort geldig zijn, mogen maar één keer worden gebruikt en het aantal pogingen moet strikt worden beperkt. TOTP-secrets moeten versleuteld worden opgeslagen.
 - Bij het instellen van 2FA krijgt de gebruiker eenmalige herstelcodes (recovery codes), voor het geval de telefoon kwijt is.
-- 2FA is het belangrijkst bij het inloggen, maar ook bij het wijzigen van het wachtwoord of e-mailadres en bij het uitschakelen van 2FA.
+- 2FA is het belangrijkst bij het inloggen, maar ook bij het wijzigen van het wachtwoord of e-mailadres.
 
 NIST (2025) vereist voor het hogere zekerheidsniveau AAL2 twee verschillende factoren, en schrijft voor dat daarbij ook een phishing-bestendige optie, zoals passkeys, wordt aangeboden.
 
-**Keuze voor StratForge:** tweestapsverificatie met een **authenticator-app (TOTP)**, zoals Google Authenticator of Microsoft Authenticator, en herstelcodes. Dit is een vorm van 2FA met de factoren *iets wat je weet* en *iets wat je hebt* (Solomon, 2026). Sms wordt niet gebruikt vanwege SIM-swapping (OWASP, z.d.-b), en omdat het een betaalde externe dienst vereist die een single point of failure kan worden (Solomon, 2026). In lijn met de risicogerichte aanpak van Solomon (2026) is 2FA:
+**Keuze voor StratForge:** tweestapsverificatie met een **authenticator-app (TOTP)**, zoals Google Authenticator of Microsoft Authenticator, en herstelcodes. Dit is een vorm van 2FA met de factoren *iets wat je weet* en *iets wat je hebt* (Solomon, 2026). Sms wordt niet gebruikt vanwege SIM-swapping (OWASP, z.d.-b), en omdat het een betaalde externe dienst vereist die een single point of failure kan worden (Solomon, 2026). 2FA is:
 
-- **optioneel** voor accounts die alleen backtesten en Paper Trading gebruiken (geen echt geld);
-- **verplicht** voordat een Kraken-account kan worden gekoppeld of een live sessie kan worden gestart;
-- **opnieuw vereist** (step-up) bij gevoelige acties: een Kraken-sleutel koppelen, een live sessie starten, het wachtwoord of e-mailadres wijzigen en 2FA uitschakelen (OWASP, z.d.-b).
+- **verplicht voor ieder account.** Na het registreren, of bij de eerste login van een bestaand account zonder 2FA, moet de gebruiker eerst 2FA instellen. Tot die tijd geeft de backend alleen toegang tot het instellen van 2FA. 2FA kan niet worden uitgeschakeld; bij verlies van de telefoon zijn er de herstelcodes;
+- **opnieuw vereist** (step-up) bij gevoelige acties: een Kraken-sleutel koppelen, een live sessie starten en het wachtwoord of e-mailadres wijzigen (OWASP, z.d.-b).
+
+Oorspronkelijk was 2FA optioneel voor accounts die alleen backtesten en Paper Trading gebruiken, in lijn met de risicogerichte aanpak van Solomon (2026). Op 08 december 2026 is gekozen voor verplichte 2FA. Het account bevat strategieën en straks gekoppelde Kraken-sleutels, en met een verplichte tweede factor mag het wachtwoord korter zijn (6.3.2), wat het registreren eenvoudiger maakt.
 
 Passkeys (WebAuthn) zijn als phishing-bestendige optie opgenomen als *Could*-requirement voor een latere versie (AUTH-13), omdat NIST (2025) dit bij AAL2 vereist.
 
@@ -178,11 +250,13 @@ Voor AAL2 adviseert NIST (2025) dat een gebruiker na maximaal 24 uur opnieuw moe
 
 Bij het herladen van de pagina vraagt de frontend met de cookie een nieuw access token op. Door de korte geldigheid van het access token kan een gestolen token maar kort worden misbruikt. Doordat het refresh token stateful is, kan de sessie bij uitloggen of verdachte activiteit direct worden ingetrokken.
 
+**Cookies:** het refresh token (`sf_refresh`) is de enige cookie van StratForge. Het is een functionele cookie zonder tracking, analytics of advertenties. Voor zulke strikt noodzakelijke cookies is volgens artikel 11.7a van de Telecommunicatiewet geen toestemming nodig, wel duidelijke informatie (Overheid.nl, 2026). StratForge toont daarom bij het eerste bezoek rechtsonder een korte melding over deze cookie, die met *OK* wordt weggeklikt. De melding blokkeert de app niet: inloggen en alle andere verzoeken werken ook zolang de melding nog in beeld staat. Dat de melding is weggeklikt, wordt in de localStorage onthouden; dit bevat geen token of gegevens over de gebruiker.
+
 #### 6.3.5 Autorisatie
 
 Mizrachi (2026) stelt dat autorisatie in de businesslogica van de applicatie moet worden ingebouwd, en noemt modellen zoals RBAC. StratForge heeft (nog) geen verschillende rollen. De autorisatie bestaat daarom uit twee regels:
 
-1. **Eigendom:** de gebruiker wordt alleen nog bepaald door het `sub`-claim in het token. Iedere query naar strategieën, backtests, instellingen en sessies filtert op deze gebruiker. Een verzoek voor een object van een andere gebruiker levert `404 Not Found` op.
+1. **Eigendom:** de gebruiker wordt alleen nog bepaald door het `sub`-claim in het token. Een token zonder geslaagde 2FA-controle (claim `mfa_at`) geeft alleen toegang tot het instellen van 2FA; alle andere endpoints geven `403`. Iedere query naar strategieën, backtests, instellingen en sessies filtert op deze gebruiker. Een verzoek voor een object van een andere gebruiker levert `404 Not Found` op.
 2. **Zekerheidsniveau:** acties met echt geld vereisen een token waarin staat dat de gebruiker in het afgelopen uur een 2FA-code heeft ingevoerd (claim `mfa_at`).
 
 Rate limiting op de inlog- en 2FA-endpoints voorkomt dat wachtwoorden of codes kunnen worden geraden (Mizrachi, 2026; OWASP, z.d.-b).
@@ -218,7 +292,7 @@ Te onderzoeken:
 - Hoe de positie en het saldo in de database regelmatig worden vergeleken met het werkelijke saldo en de open orders op de exchange (reconciliatie), en wat er gebeurt bij een verschil. Het uitgangspunt is dat de exchange leidend is.
 - Hoe wordt omgegaan met wijzigingen die de gebruiker zelf op de exchange doet, zoals handmatig verkopen of geld opnemen.
 
-**Methode:** Available Product Analysis (Kraken order- en executions-API) en Proof of Concept met kleine orders.
+**Methode:** Available Product Analysis (Kraken order- en executions-API: Kraken, z.d.-a; Kraken, z.d.-c; Kraken, z.d.-d) en Proof of Concept met kleine orders.
 
 ### 6.5 Risicobeheersing
 
@@ -249,7 +323,7 @@ Te onderzoeken:
 
 | Onderwerp                         | Nog te onderzoeken | Prioriteit | Methode                                       |
 | --------------------------------- | ------------------ | ---------- | --------------------------------------------- |
-| Wet- en regelgeving (MiCA, AFM)   | Ja                 | Must       | Literature Study, Expert Interview            |
+| Wet- en regelgeving (MiCA, AFM)   | Deels: literatuur uitgevoerd (6.1.1–6.1.5), Expert Interview open | Must | Literature Study, Expert Interview |
 | Kraken-voorwaarden en margin      | Ja                 | Must       | Available Product Analysis                    |
 | Authenticatie                     | Nee, uitgevoerd (6.3.1–6.3.5) | Must | Literature Study                      |
 | Sleutelbeheer Kraken              | Ja                 | Must       | Available Product Analysis, Security Test     |
@@ -269,7 +343,7 @@ Het belangrijkste architectuurprincipe uit het Paper Trading-onderzoek was *gede
 | Execution Core: `Portfolio` en `CostModel`          | Berekent ordergrootte, fees en PnL                                                | Berekent de gewenste ordergrootte. De werkelijke uitvoering komt van de exchange.                                  |
 | Execution Core: `fill_model`                        | Simuleert de uitvoering op bid/ask plus slippage                                  | Blijft in gebruik voor Paper Trading. Wordt gebruikt om vooraf de verwachte prijs te berekenen en achteraf te vergelijken met de werkelijke prijs. |
 | `PaperTradingService.on_candle_completed`           | Voert bij iedere candle close de strategie uit voor actieve sessies               | Wordt uitgebreid met live sessies. Dezelfde listener, dezelfde verwerking.                                          |
-| Candle claim (`paper_candle_executions`) en signal ID | Voorkomt dat één candle meerdere keren tot een order leidt                      | Het signal ID wordt de eigen order-ID (client order ID) bij Kraken. Hierdoor kan een order na een storing niet twee keer worden geplaatst. |
+| Candle claim (`paper_candle_executions`) en signal ID | Voorkomt dat één candle meerdere keren tot een order leidt                      | Het signal ID wordt de eigen order-ID (client order ID) bij Kraken (Kraken, z.d.-a; Kraken, z.d.-c). Hierdoor kan een order na een storing niet twee keer worden geplaatst. |
 | Row locks en `transaction()` in de repository       | Serialiseert de worker en de API                                                   | Ongewijzigd en nog belangrijker bij echte orders.                                                                  |
 | `recover_sessions`                                  | Herstelt actieve sessies na een herstart                                          | Wordt uitgebreid met reconciliatie: eerst de werkelijke stand bij Kraken ophalen, daarna verder gaan.              |
 | Sessiebeheer (pauzeren, hervatten, stoppen, Run again) | Beheert de levenscyclus van een sessie                                         | Hergebruikt. Stoppen sluit de positie met een echte order. *Run again* wordt *Ga live* vanaf een Paper Trading-sessie. |
@@ -297,8 +371,8 @@ Op basis van de modus van de sessie (`paper` of `live`) wordt de juiste venue ge
 
 | Component                    | Taak                                                                                                                                               |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kraken Trading Client        | Ondertekent private API-verzoeken en plaatst, volgt en annuleert orders via de Kraken REST- en/of geauthenticeerde WebSocket API.                  |
-| Execution Listener           | Ontvangt orderupdates en uitvoeringen van Kraken en werkt de order, positie en het saldo in de database bij.                                      |
+| Kraken Trading Client        | Ondertekent private API-verzoeken en plaatst, volgt en annuleert orders via de Kraken REST- en/of geauthenticeerde WebSocket API (Kraken, z.d.-a; Kraken, z.d.-c). Voor de geauthenticeerde WebSocket API wordt eerst via de REST API een token opgevraagd (Kraken, z.d.-b).                  |
+| Execution Listener           | Ontvangt orderupdates en uitvoeringen van Kraken (Kraken, z.d.-d) en werkt de order, positie en het saldo in de database bij.                                      |
 | Risk Manager                 | Controleert iedere order vóór het versturen tegen de limieten van de sessie en de gebruiker, en kan een sessie automatisch stoppen.               |
 | Reconciliation Service       | Vergelijkt periodiek en na een herstart de database met het werkelijke saldo en de open orders bij Kraken.                                        |
 | Credential Service           | Slaat API-sleutels versleuteld op en stelt ze alleen beschikbaar aan de worker.                                                                    |
@@ -361,13 +435,14 @@ Deze paragraaf werkt de keuzes uit paragraaf 6.3 uit voor de bestaande code van 
 **Registreren**
 
 1. De gebruiker vult een e-mailadres en wachtwoord in.
-2. De backend controleert de wachtwoordregels uit 6.3.2: minimaal 15 tekens, maximaal 128 tekens, en niet op de lijst van gelekte wachtwoorden.
+2. De backend controleert de wachtwoordregels uit 6.3.2: minimaal 8 tekens, maximaal 128 tekens, geen herhalingen of reeksen (zoals `aaaa…` of `1234…`), niet gebaseerd op de naam, het e-mailadres of 'StratForge', en niet op de lijst van veelgebruikte wachtwoorden.
 3. Het wachtwoord wordt gehasht met Argon2id en opgeslagen. De salt en de instellingen staan in de hash zelf.
+4. De gebruiker moet direct daarna 2FA instellen (QR-code scannen, code bevestigen, herstelcodes opslaan). Pas dan opent de app.
 
 **Inloggen**
 
 1. De gebruiker stuurt een e-mailadres en wachtwoord naar `POST /auth/login`.
-2. Zonder 2FA ontvangt de frontend direct een access token, en zet de backend het refresh token als cookie.
+2. Een account dat 2FA nog niet heeft ingesteld (een ouder account) krijgt een sessie die alleen geldig is voor het instellen van 2FA, en moet dat eerst doen.
 3. Met 2FA geeft de backend eerst een kortlevend `mfa_token` terug (5 minuten, alleen geldig voor `POST /auth/login/2fa`). Na een geldige TOTP-code of herstelcode volgen het access token en het refresh token.
 
 **Gebruik**
@@ -397,23 +472,25 @@ De authenticatie wordt een nieuwe module volgens de bestaande opbouw van de back
 | Service | `modules/auth/services/password_service.py` | Hashen en controleren met Argon2id, wachtwoordregels, blocklist |
 | Service | `modules/auth/services/totp_service.py` | TOTP-secret aanmaken, versleutelen en codes controleren; herstelcodes |
 | Repository | `modules/auth/repositories/auth_repo.py` | Tabellen uit 8.6.3 |
-| Dependency | `api/dependencies/auth.py` | `get_current_user` en `require_recent_mfa` |
+| Dependency | `api/dependencies/auth.py` | `get_current_user_id` (vereist een geslaagde 2FA-controle), `get_setup_user_id` (alleen voor het instellen van 2FA) en `require_recent_mfa` |
 
 **Endpoints**
 
 | Endpoint | Doel |
 | -------- | ---- |
 | `POST /auth/register` | Account aanmaken |
-| `POST /auth/login` | Wachtwoord controleren. Geeft tokens terug, of een `mfa_token` als 2FA aan staat |
+| `POST /auth/login` | Wachtwoord controleren. Geeft een `mfa_token` terug, of zonder ingestelde 2FA een sessie die alleen 2FA kan instellen |
 | `POST /auth/login/2fa` | TOTP-code of herstelcode controleren, daarna tokens uitgeven |
 | `POST /auth/refresh` | Nieuw access token op basis van de cookie, met rotation van het refresh token |
 | `POST /auth/logout` | Refresh token intrekken |
 | `GET /auth/me` | Gegevens van de ingelogde gebruiker, inclusief of 2FA aan staat |
 | `POST /auth/2fa/setup` | Nieuw TOTP-secret en een `otpauth://`-link voor de QR-code |
 | `POST /auth/2fa/enable` | Eerste code bevestigen; geeft eenmalig 10 herstelcodes terug |
-| `POST /auth/2fa/disable` | 2FA uitschakelen, alleen met wachtwoord en een geldige code |
+| `POST /auth/2fa/recovery-codes` | Nieuwe herstelcodes met een geldige code; de oude codes vervallen |
 | `POST /auth/reauth` | Step-up: nieuwe 2FA-code, nieuw access token met actuele `mfa_at` |
-| `POST /auth/password` | Wachtwoord wijzigen; trekt alle andere sessies in |
+| `POST /auth/password` | Wachtwoord wijzigen met het huidige wachtwoord en een code in hetzelfde verzoek (step-up). Trekt alle andere sessies in. |
+
+`GET /auth/me`, `POST /auth/2fa/setup` en `POST /auth/2fa/enable` accepteren ook een sessie zonder 2FA-controle. Alle andere endpoints, ook die van strategieën, backtests en Paper Trading, geven dan `403` met `two_factor_setup_required`. Het endpoint om 2FA uit te schakelen is vervallen, omdat 2FA verplicht is.
 
 **Bibliotheken**
 
@@ -422,9 +499,28 @@ De authenticatie wordt een nieuwe module volgens de bestaande opbouw van de back
 | `argon2-cffi` | Argon2id-hashing. Voldoet met de standaardinstellingen aan het minimum van OWASP (z.d.-a), in lijn met het advies om geen eigen cryptografie te bouwen (Lukic, 2024) |
 | `PyJWT` | Ondertekenen en controleren van de access tokens (HS256) |
 | `pyotp` | TOTP-codes (30 seconden, 6 cijfers) |
-| `cryptography` (Fernet) | Versleutelen van het TOTP-secret in de database (OWASP, z.d.-b) |
+| `cryptography` (Fernet) | Versleutelen van het TOTP-secret in de database (OWASP, z.d.-b), met de sleutel `TOTP_ENCRYPTION_KEY` uit `.env` |
+| `segno` | QR-code voor de authenticator-app als SVG, op de server gemaakt; het secret gaat dus niet naar een externe QR-dienst |
 
-De geheimen `JWT_SECRET` en `TOTP_ENCRYPTION_KEY` staan in de bestaande `.env` van de backend, net als `DATABASE_URL`.
+**Configuratie en geheimen**
+
+De geheimen `JWT_SECRET` en `TOTP_ENCRYPTION_KEY` staan in de bestaande `.env` van de backend (`src/tradingplatform/backend/.env`), net als `DATABASE_URL`. Dit bestand staat in `.gitignore` en komt dus niet in de repository. `JWT_SECRET` moet minimaal 32 tekens lang zijn en `TOTP_ENCRYPTION_KEY` moet een geldige Fernet-sleutel zijn. Ontbreekt een van beide, dan geeft de backend een duidelijke foutmelding zodra er een token wordt gemaakt of een 2FA-secret wordt versleuteld.
+
+De geheimen zijn alleen nodig op de machine waarop de API (`main.py`) draait:
+
+| Onderdeel | Benodigde variabelen |
+| --------- | -------------------- |
+| API (FastAPI) | `DATABASE_URL`, `JWT_SECRET`, `TOTP_ENCRYPTION_KEY`, optioneel `COOKIE_SECURE` |
+| Market Data Worker op de server | `DATABASE_URL`, optioneel `LOG_LEVEL` |
+| Database (PostgreSQL) | Geen; de database leest geen `.env` |
+
+De worker en de database hebben de geheimen niet nodig. De TOTP-secrets worden door de API versleuteld voordat ze in de database komen. Wie toegang krijgt tot de server of de database, kan ze daardoor niet ontsleutelen. Een geheim staat zo alleen op de plek waar het wordt gebruikt.
+
+Bij het vervangen van de geheimen geldt:
+
+- **Nieuwe `JWT_SECRET`:** alle uitgegeven access tokens worden ongeldig en gebruikers moeten opnieuw inloggen.
+- **Nieuwe `TOTP_ENCRYPTION_KEY`:** de opgeslagen TOTP-secrets kunnen niet meer worden ontsleuteld en gebruikers moeten 2FA opnieuw instellen. Draait de API later ook op de server, dan wordt daarom dezelfde sleutel overgenomen in plaats van een nieuwe te genereren.
+- **`COOKIE_SECURE`:** staat standaard aan, zodat het refresh-cookie alleen via HTTPS wordt verstuurd (AUTH-08, AUTH-11). Alleen bij lokaal testen via HTTP op een ander adres dan `localhost` wordt deze op `false` gezet.
 
 **Inhoud van het access token**
 
@@ -434,7 +530,7 @@ De geheimen `JWT_SECRET` en `TOTP_ENCRYPTION_KEY` staan in de bestaande `.env` v
 | `iat`, `exp` | Tijdstip van uitgifte en vervaldatum (15 minuten) |
 | `jti` | Uniek ID van het token, voor logging |
 | `amr` | Gebruikte factoren, bijvoorbeeld `["pwd", "otp"]` |
-| `mfa_at` | Tijdstip van de laatste 2FA-controle (alleen bij 2FA) |
+| `mfa_at` | Tijdstip van de laatste 2FA-controle. Ontbreekt zolang 2FA nog niet is ingesteld; het token geeft dan alleen toegang tot het instellen van 2FA |
 
 **Aanpassing van de bestaande routers**
 
@@ -455,25 +551,26 @@ def go_live(session_id: int, user: CurrentUser = Depends(require_recent_mfa)):
 
 **Overige maatregelen**
 
-- **Rate limiting:** maximaal 5 mislukte pogingen per account en per IP-adres per 15 minuten op `/auth/login`, `/auth/login/2fa` en `/auth/reauth`. Daarna volgt een tijdelijke blokkade (Mizrachi, 2026; OWASP, z.d.-b).
+- **Rate limiting:** maximaal 5 mislukte pogingen per account en 20 per IP-adres per 15 minuten op `/auth/login`, en in fase 1b ook op `/auth/login/2fa` en `/auth/reauth`. Daarna volgt een tijdelijke blokkade (Mizrachi, 2026; OWASP, z.d.-b). De grens per IP-adres is hoger dan per account, zodat gebruikers achter hetzelfde netwerk (bijvoorbeeld op school) elkaar niet buitensluiten. De pogingen worden geteld in de tabel `auth_events`, zodat de blokkade ook na een herstart van de backend blijft gelden.
+- **Blocklist:** de lijst met veelgebruikte wachtwoorden (`modules/auth/data/common_passwords.txt`) bevat algemene wachtwoorden van 8 tekens of langer, zoals `password1`, `wachtwoord123`, `password123456789` en toetsenbordreeksen. Kortere wachtwoorden worden al door de minimale lengte geweigerd. Openbare lijsten met gelekte wachtwoorden zijn bewust niet overgenomen, omdat ze ook namen en e-mailadressen van echte personen bevatten. Een uitbreiding is een controle via de Pwned Passwords-API, waarbij alleen de eerste vijf tekens van een hash worden verstuurd.
+- **Statuscodes:** een fout wachtwoord of een foute code binnen een ingelogde sessie (wachtwoord wijzigen, herstelcodes vernieuwen) geeft `400` en niet `401`. De frontend vernieuwt bij `401` het access token en herhaalt het verzoek. Bij een foute code zou die dan twee keer meetellen voor de blokkade.
 - **Foutmeldingen:** bij een fout e-mailadres of wachtwoord geeft de backend dezelfde melding, zodat niet kan worden achterhaald welke e-mailadressen een account hebben.
 - **TOTP:** een code wordt maar één keer geaccepteerd. Naast de huidige periode wordt alleen de vorige periode toegestaan, voor een klein tijdsverschil (OWASP, z.d.-b).
 - **HTTPS en CORS:** in productie loopt al het verkeer via HTTPS (Mizrachi, 2026). `allow_credentials=True` staat al aan in `main.py`; de lijst met toegestane origins blijft beperkt tot de eigen frontend.
 
 **Market Data Worker**
 
-De worker verandert niet. Deze gebruikt geen tokens van gebruikers, maar leest de actieve sessies met hun `user_id` uit de database. De sessies zijn via de API gestart door een ingelogde gebruiker. Ook na uitloggen blijven sessies doorlopen, net als nu.
+De worker verandert niet. Deze gebruikt geen tokens van gebruikers, maar leest de actieve sessies met hun `user_id` uit de database. De sessies zijn via de API gestart door een ingelogde gebruiker. Ook na uitloggen blijven sessies doorlopen, net als nu. De worker gebruikt geen code uit `modules/auth` en heeft daarom alleen `DATABASE_URL` nodig in de `.env` op de server.
 
 #### 8.6.3 Database
 
-De bestaande tabel `users` bevat alleen `id` en `name`. Alle andere tabellen verwijzen al naar `users(id)`, dus deze verwijzingen blijven werken.
+De bestaande tabel `users` bevat alleen `id` en `name`. Alle andere tabellen verwijzen al naar `users(id)`, dus deze verwijzingen blijven werken. Fase 1a staat in `db/migrations/2026-12-07_auth.sql`. De kolommen voor 2FA en de tabel `recovery_codes` volgen in fase 1b.
 
 ```sql
+-- Fase 1a
 ALTER TABLE users
     ADD COLUMN email VARCHAR(254) UNIQUE,
     ADD COLUMN password_hash TEXT,
-    ADD COLUMN totp_secret_encrypted TEXT,
-    ADD COLUMN totp_enabled_at TIMESTAMPTZ,
     ADD COLUMN created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     ADD COLUMN last_login_at TIMESTAMPTZ;
 
@@ -483,25 +580,35 @@ CREATE TABLE refresh_tokens (
     family_id UUID NOT NULL,
     token_hash CHAR(64) NOT NULL UNIQUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_used_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     expires_at TIMESTAMPTZ NOT NULL,
     replaced_at TIMESTAMPTZ,
     revoked_at TIMESTAMPTZ
 );
+
+CREATE TABLE auth_events (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    email VARCHAR(254),
+    event VARCHAR(40) NOT NULL,
+    ip_address INET,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Fase 1b
+ALTER TABLE users
+    ADD COLUMN totp_secret_encrypted TEXT,
+    ADD COLUMN totp_pending_secret_encrypted TEXT,
+    ADD COLUMN totp_enabled_at TIMESTAMPTZ,
+    ADD COLUMN totp_last_used_step BIGINT;
+
+ALTER TABLE refresh_tokens
+    ADD COLUMN mfa_verified_at TIMESTAMPTZ;
 
 CREATE TABLE recovery_codes (
     id BIGSERIAL PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     code_hash TEXT NOT NULL,
     used_at TIMESTAMPTZ
-);
-
-CREATE TABLE auth_events (
-    id BIGSERIAL PRIMARY KEY,
-    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-    event VARCHAR(40) NOT NULL,
-    ip_address INET,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ```
 
@@ -510,22 +617,27 @@ Toelichting:
 - **`password_hash`** bevat de volledige Argon2id-string, inclusief salt en instellingen. Zo kunnen de instellingen later worden verhoogd: bij de volgende succesvolle login wordt het wachtwoord opnieuw gehasht (Lukic, 2024).
 - **`token_hash`** is een SHA-256-hash van het refresh token. Dit token is een willekeurige waarde van 256 bits en geen wachtwoord, dus een snelle hash is hier voldoende. Bij een datalek kunnen de tokens niet worden gebruikt.
 - **`family_id`** groepeert alle refresh tokens van één inlogsessie. Zo kan de hele sessie worden ingetrokken als een vervangen token opnieuw wordt gebruikt.
+- **`created_at` en `expires_at`:** bij iedere rotation krijgt het nieuwe token de `expires_at` van de inlogsessie (maximaal 24 uur). Het verloopt daarnaast 1 uur na zijn eigen `created_at`; omdat ieder gebruik een nieuw token oplevert, betekent dit: 1 uur zonder gebruik. Komt een vervangen token binnen 30 seconden terug, dan wordt dit gezien als twee tabbladen die tegelijk vernieuwen en blijft de sessie bestaan. Daarna geldt het als diefstal en wordt de hele inlogsessie ingetrokken.
 - **`recovery_codes`** worden net als wachtwoorden met Argon2id gehasht.
-- **`auth_events`** logt inloggen, mislukte pogingen, 2FA aan/uit, wachtwoordwijzigingen en ingetrokken sessies. Dit vormt samen met het audit log van ATN-03 het logboek voor Automated Trading.
-- **Migratie:** de bestaande testgebruiker met `id = 1` krijgt bij de eerste registratie het opgegeven e-mailadres en wachtwoord, zodat bestaande strategieën, backtests en sessies behouden blijven. Daarna worden `email` en `password_hash` `NOT NULL`.
+- **`totp_pending_secret_encrypted`** bevat het secret tijdens het instellen. Pas na een juiste eerste code wordt het het echte secret. Zo staat 2FA nooit aan met een secret dat de gebruiker niet in de app heeft.
+- **`totp_last_used_step`** is de laatst geaccepteerde periode van 30 seconden. Een code uit dezelfde of een eerdere periode wordt geweigerd, zodat een code maar één keer werkt (OWASP, z.d.-b).
+- **`refresh_tokens.mfa_verified_at`** is het moment van de laatste 2FA-controle in deze inlogsessie. Bij iedere rotation gaat het mee, zodat ook een vernieuwd access token de claim `mfa_at` houdt. Step-up (`/auth/reauth`) werkt dit moment bij.
+- **`auth_events`** logt registraties, inloggen, mislukte pogingen (met het opgegeven e-mailadres, ook als er geen account bij hoort), uitloggen en hergebruikte refresh tokens. In fase 1b komen 2FA en wachtwoordwijzigingen erbij. Dit vormt samen met het audit log van ATN-03 het logboek voor Automated Trading.
+- **Migratie:** bestaande gebruikers houden hun `id`, strategieën, backtests en sessies, maar hebben nog geen login. Met `scripts/create_user.py --claim-user-id 1` krijgt de bestaande testgebruiker een e-mailadres en wachtwoord. Dit gebeurt bewust via de command line en niet via het registratieformulier, zodat een willekeurige nieuwe gebruiker de gegevens van gebruiker 1 niet kan overnemen. Nieuwe registraties maken altijd een nieuwe gebruiker aan.
 
 #### 8.6.4 Frontend
 
 | Onderdeel | Wijziging |
 | --------- | --------- |
-| `App.jsx` | De regel `localStorage.setItem("user-id", "1")` vervalt. Er komt een `AuthProvider` (React context) die het access token in het geheugen bewaart en bij het opstarten `POST /auth/refresh` aanroept. |
-| Nieuwe pagina's | `LoginPage`, `RegisterPage` en een 2FA-stap. Niet-ingelogde gebruikers worden naar `LoginPage` gestuurd. |
-| `helpers/apiFetch.js` (nieuw) | Eén fetch-functie voor de hele app. Voegt `Authorization: Bearer …` en `credentials: "include"` toe. Bij `401` wordt eenmalig het token vernieuwd en het verzoek herhaald. |
+| `App.jsx`, `main.jsx` | De regel `localStorage.setItem("user-id", "1")` vervalt. `main.jsx` omringt de app met een `AuthProvider` (React context), die bij het opstarten `POST /auth/refresh` aanroept, en een `AuthGate`, die zonder login de `LoginPage` toont en zonder ingestelde 2FA de `TwoFactorSetupPage`. Pas daarna wordt de app geladen. Daarnaast toont `main.jsx` de `CookieNotice`: een melding rechtsonder die de app niet blokkeert. De header toont de naam van de gebruiker en een uitlogknop. |
+| Nieuwe pagina's | `LoginPage` (met registreren), een 2FA-stap, de verplichte `TwoFactorSetupPage` en de cookiemelding `CookieNotice` (rechtsonder, weg te klikken met *OK*). Niet-ingelogde gebruikers worden naar `LoginPage` gestuurd. |
+| `helpers/auth.js` (nieuw) | Bewaart het access token in het geheugen en bevat `apiFetch`: één fetch-functie voor de hele app. Voegt `Authorization: Bearer …` en `credentials: "include"` toe. Bij `401` wordt eenmalig het token vernieuwd en het verzoek herhaald. |
 | `PaperTradePage.jsx`, `SlippageSensitivity.jsx`, `StrategyPage.jsx` | De `user-id`-header, de `?user_id=`-query-parameter en `user_id: 1` in de request body vervallen. Alle verzoeken gaan via `apiFetch`. |
-| `SettingsPage.jsx` | Nieuw blok *Beveiliging*: 2FA instellen (QR-code en bevestigingscode), herstelcodes tonen en downloaden, wachtwoord wijzigen en uitloggen op alle apparaten. |
-| Header / navigatie | E-mailadres van de gebruiker en een uitlogknop. |
+| `SettingsPage.jsx` (`components/AccountSettings.jsx`) | Drie nieuwe blokken bovenaan. *Account*: naam, e-mailadres en de uitlogknop. *Two-step verification*: 2FA instellen (QR-code, handmatige sleutel en bevestigingscode), herstelcodes eenmalig tonen met kopiëren en downloaden, en nieuwe herstelcodes maken. 2FA uitschakelen is niet mogelijk. *Change password*: huidig wachtwoord, nieuw wachtwoord en een code. |
+| `LoginPage.jsx` | Na een juist wachtwoord volgt bij 2FA een tweede stap voor de code, met de optie een herstelcode te gebruiken. |
+| Header / navigatie | Ongewijzigd: alleen het profielicoon, dat naar de Settings-pagina leidt. |
 
-Er wordt niets meer met betrekking tot de identiteit van de gebruiker in de localStorage opgeslagen (OWASP, z.d.-c).
+Er wordt niets meer met betrekking tot de identiteit van de gebruiker in de localStorage opgeslagen (OWASP, z.d.-c). Alleen het wegklikken van de cookiemelding staat erin.
 
 #### 8.6.5 Testen
 
@@ -536,7 +648,8 @@ De bestaande unit tests met een nagebootste repository worden uitgebreid met:
 - rotation van refresh tokens, waarbij het hergebruik van een oud token de hele sessie intrekt;
 - het eenmalige gebruik van TOTP-codes en herstelcodes;
 - eigendom: gebruiker A krijgt `404` bij het opvragen of stoppen van een sessie of strategie van gebruiker B;
-- rate limiting na 5 mislukte pogingen.
+- rate limiting na 5 mislukte pogingen;
+- een sessie zonder 2FA-controle krijgt `403` op alle endpoints behalve het instellen van 2FA.
 
 Na de realisatie wordt een Security Test uitgevoerd (6.3.6).
 
@@ -574,6 +687,8 @@ De requirements zijn opgesteld op basis van de analyse van de bestaande applicat
 | ATN-06 | De gebruiker moet vóór het starten de risico's, kosten en limieten te zien krijgen en expliciet bevestigen.   | Must       |
 | ATN-07 | Latency tussen candle close, het versturen van de order en de uitvoering moet worden gelogd (vervolg op NFR-09). | Should   |
 | ATN-08 | De rate limits van Kraken mogen niet worden overschreden, ook niet bij meerdere gebruikers.                   | Should     |
+| ATN-09 | De bevestiging waarmee de gebruiker een live sessie start (het mandaat voor automatische uitvoering), wordt met tijdstempel, strategie en limieten vastgelegd (6.1.3). | Must |
+| ATN-10 | Resultaten uit backtests en Paper Trading mogen niet worden gepresenteerd als verwachting voor live trading; bij iedere live sessie staat een risicowaarschuwing (6.1.3). | Must |
 
 ### 9.3 Requirements authenticatie
 
@@ -582,19 +697,20 @@ Deze requirements zijn het resultaat van het onderzoek in paragraaf 6.3 en werke
 | ID      | Type | Requirement | Bron | Prioriteit |
 | ------- | ---- | ----------- | ---- | ---------- |
 | AUTH-01 | F  | Het systeem moet gebruikers laten registreren en inloggen met een e-mailadres en wachtwoord. | 6.3.1 | Must |
-| AUTH-02 | F  | Het systeem moet wachtwoorden van minimaal 15 en maximaal 128 tekens accepteren, zonder samenstellingsregels, en wachtwoorden weigeren die voorkomen op een lijst van veelgebruikte of gelekte wachtwoorden. | NIST (2025) | Must |
+| AUTH-02 | F  | Het systeem moet wachtwoorden van minimaal 8 en maximaal 128 tekens accepteren, zonder samenstellingsregels, en wachtwoorden weigeren die voorkomen op een lijst van veelgebruikte of gelekte wachtwoorden. De ondergrens van 8 tekens geldt omdat 2FA verplicht is (AUTH-05). | NIST (2025); OWASP (2025) | Must |
 | AUTH-03 | NF | Wachtwoorden en herstelcodes moeten met Argon2id worden gehasht met minimaal 19 MiB geheugen, 2 iteraties en een parallelisme van 1, met een unieke salt per wachtwoord. | Lukic (2024); OWASP (z.d.-a) | Must |
 | AUTH-04 | F  | Het systeem moet gebruikers tweestapsverificatie met een authenticator-app (TOTP) laten instellen, en daarbij eenmalige herstelcodes geven. | Solomon (2026); OWASP (z.d.-b) | Must |
-| AUTH-05 | F  | Het systeem moet 2FA verplichten voordat een Kraken-account kan worden gekoppeld of een live sessie kan worden gestart. | Solomon (2026); NIST (2025) | Must |
-| AUTH-06 | F  | Het systeem moet bij gevoelige acties (Kraken-sleutel koppelen, live sessie starten, wachtwoord of e-mail wijzigen, 2FA uitschakelen) opnieuw een 2FA-code vragen als de laatste controle ouder is dan 10 minuten. | OWASP (z.d.-b) | Must |
+| AUTH-05 | F  | Het systeem moet 2FA voor ieder account verplichten: zonder ingestelde 2FA is alleen het instellen ervan mogelijk, en 2FA kan niet worden uitgeschakeld. | NIST (2025); OWASP (2025) | Must |
+| AUTH-06 | F  | Het systeem moet bij gevoelige acties (Kraken-sleutel koppelen, live sessie starten, wachtwoord of e-mail wijzigen) opnieuw een 2FA-code vragen als de laatste controle ouder is dan 10 minuten. | OWASP (z.d.-b) | Must |
 | AUTH-07 | NF | Access tokens moeten 15 minuten geldig zijn. Refresh tokens moeten bij ieder gebruik worden vervangen, maximaal 24 uur geldig zijn, na 1 uur zonder gebruik vervallen en bij uitloggen worden ingetrokken. | Mizrachi (2026); NIST (2025) | Must |
 | AUTH-08 | NF | Tokens mogen niet in de localStorage worden opgeslagen. Het refresh token staat in een `httpOnly`-, `Secure`- en `SameSite=Strict`-cookie. | OWASP (z.d.-c) | Must |
 | AUTH-09 | NF | De backend mag de gebruiker alleen bepalen op basis van een gecontroleerd token, en moet bij ieder object controleren of het van die gebruiker is. | Mizrachi (2026) | Must |
-| AUTH-10 | NF | Inlog-, 2FA- en step-up-endpoints moeten na 5 mislukte pogingen per 15 minuten tijdelijk worden geblokkeerd. | Mizrachi (2026); OWASP (z.d.-b) | Must |
+| AUTH-10 | NF | Inlog-, 2FA- en step-up-endpoints moeten na 5 mislukte pogingen per account, of 20 per IP-adres, per 15 minuten tijdelijk worden geblokkeerd. | Mizrachi (2026); OWASP (z.d.-b) | Must |
 | AUTH-11 | NF | Al het verkeer tussen frontend en backend moet in productie via HTTPS lopen. | Mizrachi (2026) | Must |
 | AUTH-12 | NF | Inloggen, mislukte pogingen, 2FA-wijzigingen en ingetrokken sessies moeten met tijdstempel worden gelogd. | 6.3.5, ATN-03 | Should |
 | AUTH-13 | F  | Het systeem moet passkeys (WebAuthn) aanbieden als phishing-bestendige tweede factor. | NIST (2025) | Could |
 | AUTH-14 | F  | Het systeem moet inloggen via een externe identity provider (OIDC), zoals Google, ondersteunen. | Mizrachi (2026) | Could |
+| AUTH-15 | F  | Het systeem moet de gebruiker bij het eerste bezoek met een melding die met één klik kan worden gesloten informeren over de functionele inlogcookie. Toestemming is niet nodig; de melding blokkeert de app niet. | Overheid.nl (2026) | Must |
 
 ## 10. Implementatieaanpak
 
@@ -602,8 +718,8 @@ De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden 
 
 | Fase | Inhoud                                                                                                                                                   | Afhankelijk van onderzoek |
 | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| 1a   | Authenticatie voor de hele applicatie: registreren, inloggen, JWT en refresh tokens, en het vervangen van de `user_id` in headers, query-parameters en request bodies door de gebruiker uit het token (8.6). | 6.3 (uitgevoerd)          |
-| 1b   | Tweestapsverificatie met TOTP, herstelcodes en step-up voor gevoelige acties (8.6).                                                                       | 6.3 (uitgevoerd)          |
+| 1a   | Authenticatie voor de hele applicatie: registreren, inloggen, JWT en refresh tokens, en het vervangen van de `user_id` in headers, query-parameters en request bodies door de gebruiker uit het token (8.6). **Gerealiseerd op 07 december 2026.** | 6.3 (uitgevoerd)          |
+| 1b   | Tweestapsverificatie met TOTP, herstelcodes en step-up voor gevoelige acties (8.6). **Gerealiseerd op 07 december 2026.** De dependency `require_recent_mfa` staat klaar voor de live trading-endpoints in fase 3. Op 08 december 2026 is 2FA verplicht gemaakt voor ieder account, is de minimale wachtwoordlengte naar 8 tekens gegaan en is de cookiemelding toegevoegd. | 6.3 (uitgevoerd)          |
 | 2    | Uitvoering loskoppelen via de execution venue-interface. Paper Trading gaat via de SimulatedVenue; het gedrag blijft hetzelfde en de bestaande tests blijven slagen. | -                |
 | 3    | Kraken Trading Client, account koppelen en sleutelbeheer. Orders alleen valideren, nog niet plaatsen.                                                    | 6.2, 6.3.6                |
 | 4    | Order lifecycle, Execution Listener, Risk Manager en reconciliatie. Testen met een nagebootste exchange.                                                | 6.4, 6.5                  |
@@ -611,7 +727,7 @@ De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden 
 | 6    | Frontend: live modus in de wizard, *Ga live*, noodstop en vergelijking met de verwachte prijs.                                                           | -                         |
 | 7    | Uitbreiden naar strategieën met short posities (margin) en naar andere gebruikers, afhankelijk van de juridische uitkomst.                               | 6.1, 6.2                  |
 
-**Betekenis voor StratForge:** fase 1 en 2 kunnen direct worden uitgevoerd en verbeteren ook de huidige applicatie. Fase 5 en 7 mogen pas worden uitgevoerd wanneer de juridische vragen uit paragraaf 6.1 zijn beantwoord.
+**Betekenis voor StratForge:** fase 1 en 2 kunnen direct worden uitgevoerd en verbeteren ook de huidige applicatie. Fase 5 vraagt volgens 6.1.5 geen vergunning, omdat de ontwikkelaar alleen op het eigen account handelt. Fase 7 mag pas worden uitgevoerd wanneer de openstaande juridische punten uit 6.1.5 zijn beantwoord.
 
 ## 11. Risico's en aandachtspunten
 
@@ -619,7 +735,7 @@ De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden 
 | ----------------------------------------------------------- | --------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Dubbele order na een storing                                | Een te grote positie en onverwacht verlies          | Signal ID als eigen order-ID, eerst opslaan en dan versturen, status opvragen na een storing |
 | Gelekte API-sleutel                                         | Ongewenste orders op het account van de gebruiker   | Versleutelde opslag, geen opnamerechten, sleutel alleen in de worker                         |
-| Gestolen of geraden wachtwoord                              | Iemand anders logt in en start een live sessie      | Verplichte 2FA voor live trading, step-up bij gevoelige acties, rate limiting, blocklist van gelekte wachtwoorden (AUTH-02, AUTH-05, AUTH-06, AUTH-10) |
+| Gestolen of geraden wachtwoord                              | Iemand anders logt in en start een live sessie      | Verplichte 2FA voor ieder account, step-up bij gevoelige acties, rate limiting, blocklist van gelekte wachtwoorden (AUTH-02, AUTH-05, AUTH-06, AUTH-10) |
 | Gelekte database                                            | Wachtwoorden en sessies van gebruikers op straat    | Argon2id met salt, alleen hashes van refresh tokens en herstelcodes, versleuteld TOTP-secret (AUTH-03) |
 | Gestolen token via XSS                                      | Verzoeken uit naam van de gebruiker                 | Geen tokens in localStorage, refresh token in `httpOnly`-cookie, access token 15 minuten geldig (AUTH-07, AUTH-08) |
 | Telefoon met authenticator-app kwijt                        | Gebruiker kan niet meer inloggen                    | Eenmalige herstelcodes bij het instellen van 2FA (AUTH-04)                                    |
@@ -627,13 +743,13 @@ De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden 
 | Verouderde of ontbrekende marktdata                         | Order op basis van een verkeerde prijs              | Geen orders bij quotes ouder dan de bestaande grens van 30 seconden, sessie automatisch pauzeren |
 | Gebruiker handelt zelf op hetzelfde account                 | Database en exchange lopen uit elkaar               | Reconciliatie, de exchange is leidend, sessie pauzeren bij een verschil                      |
 | Strategie gedraagt zich live anders dan in Paper Trading    | Verlies voor de gebruiker                           | Alleen *Ga live* na een Paper Trading-sessie, risicolimieten, duidelijke waarschuwingen     |
-| Vergunningplicht                                            | Functionaliteit mag niet worden aangeboden          | Eerst het juridisch onderzoek afronden, tot die tijd alleen een Proof of Concept voor eigen gebruik |
+| Vergunningplicht                                            | Functionaliteit mag niet worden aangeboden          | Automatisch handelen voor anderen is naar verwachting vergunningplichtig (6.1.5). Tot de bevestiging door een expert alleen een Proof of Concept voor eigen gebruik |
 
 ## 12. Conclusie
 
 Met de realisatie van Paper Trading is het grootste deel van de technische basis voor Automated Trading al aanwezig. De realtime marktdata, de strategie-uitvoering bij iedere candle close, het voorkomen van dubbele signalen, de persistente portfolio-opslag en het sessiebeheer kunnen zonder grote wijzigingen worden hergebruikt. Door het principe *gedeelde strategie, gescheiden uitvoering* hoeft vooral de uitvoeringslaag te worden uitgebreid met een koppeling naar Kraken.
 
-Er moet echter nog wel onderzoek worden gedaan. De belangrijkste openstaande punten zijn niet technisch van aard, maar juridisch en organisatorisch: of het automatisch plaatsen van orders voor gebruikers onder MiCA vergunningplichtig is, en onder welke voorwaarden Kraken toestaat dat StratForge met de accounts van gebruikers handelt. Daarnaast ontbreekt authenticatie in de huidige applicatie, wat voor het werken met echt geld een harde voorwaarde is. Het onderzoek hiernaar is inmiddels uitgevoerd. StratForge gebruikt inloggen met e-mail en wachtwoord, met kortlevende JWT access tokens en intrekbare refresh tokens in een `httpOnly`-cookie (Mizrachi, 2026; OWASP, z.d.-c). Wachtwoorden worden met Argon2id gehasht (Lukic, 2024; OWASP, z.d.-a), en tweestapsverificatie met een authenticator-app is verplicht voor alles wat met echt geld te maken heeft (Solomon, 2026; OWASP, z.d.-b). De uitwerking staat in paragraaf 8.6 en kan direct worden gebouwd. Op technisch vlak moeten de order lifecycle, de reconciliatie met de exchange en de risicobeheersing nog worden uitgewerkt en getest.
+Er moet echter nog wel onderzoek worden gedaan. De belangrijkste openstaande punten zijn niet technisch van aard, maar juridisch en organisatorisch. Uit de literatuurstudie (6.1) blijkt dat het automatisch plaatsen van orders voor andere gebruikers naar verwachting een vergunningplichtige cryptoactivadienst is, waarschijnlijk portefeuillebeheer (EUR-Lex, 2023; ESMA, 2023; ESMA, 2025). De vergunning van Kraken dekt de dienst van StratForge niet vanzelf (Kraken, 2026). Een Expert Interview moet dit nog bevestigen, en bij Kraken moet worden nagevraagd onder welke voorwaarden StratForge met de accounts van gebruikers mag handelen. Daarnaast ontbreekt authenticatie in de huidige applicatie, wat voor het werken met echt geld een harde voorwaarde is. Het onderzoek hiernaar is inmiddels uitgevoerd. StratForge gebruikt inloggen met e-mail en wachtwoord, met kortlevende JWT access tokens en intrekbare refresh tokens in een `httpOnly`-cookie (Mizrachi, 2026; OWASP, z.d.-c). Wachtwoorden worden met Argon2id gehasht (Lukic, 2024; OWASP, z.d.-a), en tweestapsverificatie met een authenticator-app is verplicht voor ieder account (OWASP, z.d.-b). Daardoor volstaat een wachtwoord van minimaal 8 tekens (NIST, 2025; OWASP, 2025). De uitwerking staat in paragraaf 8.6 en kan direct worden gebouwd. Op technisch vlak moeten de order lifecycle, de reconciliatie met de exchange en de risicobeheersing nog worden uitgewerkt en getest.
 
 Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fase 1 en 2 van de implementatie uit te voeren, omdat deze ook zonder echte orders waarde hebben. Een Proof of Concept met echte orders kan daarna worden gebouwd voor het eigen account van de ontwikkelaar, met kleine bedragen en alleen voor long-only strategieën op de spotmarkt. Pas wanneer deze Proof of Concept betrouwbaar werkt en de juridische randvoorwaarden duidelijk zijn, kan Automated Trading aan andere gebruikers worden aangeboden.
 
@@ -656,17 +772,19 @@ Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fas
 ### Exchange-documentatie
 
 **Kraken**
-- Kraken Developers. (z.d.). Spot REST API – Add Order. https://docs.kraken.com/api/docs/rest-api/add-order
-- Kraken Developers. (z.d.). Spot REST API – Get WebSockets Token. https://docs.kraken.com/api/docs/rest-api/get-websockets-token
-- Kraken Developers. (z.d.). Spot WebSocket API v2 – add_order. https://docs.kraken.com/api/docs/websocket-v2/add_order
-- Kraken Developers. (z.d.). Spot WebSocket API v2 – executions. https://docs.kraken.com/api/docs/websocket-v2/executions
-- Kraken. (z.d.). Kraken Broker Program. https://www.kraken.com/institutions/api-partner
+- Kraken. (z.d.-a). Spot REST API – Add Order. https://docs.kraken.com/api/docs/rest-api/add-order
+- Kraken. (z.d.-b). Spot REST API – Get WebSockets Token. https://docs.kraken.com/api/docs/rest-api/get-websockets-token
+- Kraken. (z.d.-c). Spot WebSocket API v2 – add_order. https://docs.kraken.com/api/docs/websocket-v2/add_order
+- Kraken. (z.d.-d). Spot WebSocket API v2 – executions. https://docs.kraken.com/api/docs/websocket-v2/executions
+- Kraken. (z.d.-e). Kraken Broker Program | API-partner voor Spot, Futures & xStocks. Geraadpleegd op 8 december 2026, van https://www.kraken.com/institutions/api-partner
+- Kraken. (2026, 9 juli). Waarom Kraken de meest gereguleerde crypto-exchange ter wereld is. Kraken Learn. Geraadpleegd op 8 december 2026, van https://www.kraken.com/learn/how-kraken-is-regulated
 
 ### Authenticatie en beveiliging
 
 - Lukic, D. (2024, 25 juni). What is Password Hashing and Why is it Important? (2026 Guide). SuperTokens. Geraadpleegd op 07 december 2026, van https://supertokens.com/blog/password-hashing-salting
 - Mizrachi, A. (2026, 16 september). API Authentication and Authorization: 6 Methods and Tips for Success. Frontegg. Geraadpleegd op 07 december 2026, van https://frontegg.com/guides/api-authentication-api-authorization#What_are_6_common_API_authentication_and_authorization_methods
 - National Institute of Standards and Technology [NIST]. (2025). Digital Identity Guidelines: Authentication and Authenticator Management (NIST SP 800-63B-4). Geraadpleegd op 07 december 2026, van https://pages.nist.gov/800-63-4/sp800-63b.html
+- OWASP Foundation. (2025, mei). Application Security Verification Standard (versie 5.0.0). Geraadpleegd op 08 december 2026, van https://sth.sh/assets/documents/sth-source-owasp-asvs-5.0.pdf
 - OWASP Foundation. (z.d.-a). Password Storage Cheat Sheet. Geraadpleegd op 07 december 2026, van https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html
 - OWASP Foundation. (z.d.-b). Multifactor Authentication Cheat Sheet. Geraadpleegd op 07 december 2026, van https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html
 - OWASP Foundation. (z.d.-c). HTML5 Security Cheat Sheet. Geraadpleegd op 07 december 2026, van https://cheatsheetseries.owasp.org/cheatsheets/HTML5_Security_Cheat_Sheet.html
@@ -676,4 +794,7 @@ Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fas
 
 ### Wet- en regelgeving
 
-- Verordening (EU) 2023/1114 van het Europees Parlement en de Raad van 31 mei 2023 betreffende markten in cryptoactiva (MiCA). https://eur-lex.europa.eu/eli/reg/2023/1114/oj
+- European Securities and Markets Authority [ESMA]. (2023, 30 maart). Supervisory briefing on supervisory expectations in relation to firms offering copy trading services (ESMA35-42-1428). Geraadpleegd op 8 december 2026, van https://www.esma.europa.eu/sites/default/files/2023-03/ESMA35-42-1428_Supervisory_Briefing_on_Copy_Trading.pdf
+- European Securities and Markets Authority [ESMA]. (2025, 7 april). Questions and answers: ESMA_QA_2463 – Autotrading (MiCA). Geraadpleegd op 8 december 2026, van https://www.esma.europa.eu/publications-data/questions-answers/2463
+- EUR-Lex. (2023, 31 mei). Regulation - 2023/1114 - NL - EUR -Lex. Geraadpleegd op 8 december 2026, van https://eur-lex.europa.eu/eli/reg/2023/1114/oj
+- Overheid.nl. (2026, 15 augustus). Telecommunicatiewet, artikel 11.7a. Overheid.nl - Wettenbank. Geraadpleegd op 8 december 2026, van https://wetten.overheid.nl/jci1.3:c:BWBR0009950&hoofdstuk=11&artikel=11.7a

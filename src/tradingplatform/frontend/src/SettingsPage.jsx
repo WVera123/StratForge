@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 
+import AccountSettings from "./components/AccountSettings";
+
 function SettingsPage({ settings, onSaveSettings }) {
   const [formData, setFormData] = useState({
     initialCapital: settings.initialCapital ?? 10000,
@@ -64,6 +66,8 @@ function SettingsPage({ settings, onSaveSettings }) {
         <h1>Platform Settings</h1>
         <p>Configure your global preferences and trading execution environment.</p>
       </header>
+
+      <AccountSettings />
 
       <form onSubmit={handleSubmit}>
         <section className="settings-card">

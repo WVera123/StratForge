@@ -441,7 +441,7 @@ class BacktestService:
             formatted["metrics"]["spread_details"] = spread_info.get("spreads")
         return formatted
 
-    def preview_strategy(self, request):
+    def preview_strategy(self, request, user_id: int):
         principle = request.principle
 
         if (
@@ -457,9 +457,7 @@ class BacktestService:
             if request.crypto1 == request.crypto2:
                 raise ValueError("Pairs Trading requires two different cryptocurrencies.")
 
-        user_settings = self.repository.get_settings(
-            user_id=int(getattr(request, "user_id", None) or 1)
-        ) or {}
+        user_settings = self.repository.get_settings(user_id=int(user_id)) or {}
 
         position_sizing = getattr(request, "position_sizing", "fixed")
         position_allocation = float(getattr(request, "position_allocation", 1.0))
@@ -723,11 +721,14 @@ class BacktestService:
             "trades": trades or []
         }
         
-    def run_backtest(self, request):
+    def run_backtest(self, request, user_id: int):
         saved_strategy = self.repository.get_strategy_by_id(request.strategy_id)
 
         if not saved_strategy:
             raise ValueError("Strategy not found.")
+
+        if int(saved_strategy.user_id) != int(user_id):
+            raise PermissionError("You do not have access to this strategy.")
 
         principle = saved_strategy.principle
         parameters = StrategyFactory.validate_parameters(principle, saved_strategy.parameters)
@@ -952,7 +953,7 @@ class BacktestService:
                 return float(b0 + (b1 - b0) * r0 / (r0 - r1))
         return None
 
-    def slippage_sensitivity(self, request, user_id=None):
+    def slippage_sensitivity(self, request, user_id: int):
         # Run the same backtest with several slippage assumptions. The
         # strategy is computed once; only the execution costs differ.
         saved_strategy = self.repository.get_strategy_by_id(request.strategy_id)
@@ -960,7 +961,7 @@ class BacktestService:
         if not saved_strategy:
             raise ValueError("Strategy not found.")
 
-        if user_id is not None and int(saved_strategy.user_id) != int(user_id):
+        if int(saved_strategy.user_id) != int(user_id):
             raise PermissionError("You do not have access to this strategy.")
 
         if request.start_date >= request.end_date:

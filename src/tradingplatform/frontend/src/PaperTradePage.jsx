@@ -20,6 +20,7 @@ import {
 } from "./components/paper/paperUtils";
 
 import "./css/paper-trading.css";
+import { apiFetch } from "./helpers/auth";
 
 const REFRESH_INTERVAL = 60000;
 
@@ -119,29 +120,11 @@ function aggregatePortfolio(sessions = []) {
   return aggregate;
 }
 
-function readUserId(explicitUserId) {
-  if (explicitUserId != null && explicitUserId !== "") {
-    return explicitUserId;
-  }
-
-  try {
-    return (
-      localStorage.getItem("user-id") ||
-      localStorage.getItem("user_id") ||
-      localStorage.getItem("userId") ||
-      ""
-    );
-  } catch {
-    return "";
-  }
-}
-
 const tabFor = (session) =>
   session && !ACTIVE_STATUSES.includes(String(session.status)) ? "history" : "active";
 
 export default function PaperTradePage({
   BASE_URL = "http://localhost:8001",
-  userId,
   onSelectTrade,
   onSelectPosition,
 }) {
@@ -180,11 +163,7 @@ export default function PaperTradePage({
       setStrategiesError("");
 
       try {
-        const id = readUserId(userId);
-        const response = await fetch(
-          `${BASE_URL}/strategies/get`,
-          id ? { headers: { "user-id": String(id) } } : undefined
-        );
+        const response = await apiFetch(`${BASE_URL}/strategies/get`);
         const body = await response.json().catch(() => []);
 
         if (!response.ok) {
@@ -207,12 +186,12 @@ export default function PaperTradePage({
     return () => {
       cancelled = true;
     };
-  }, [BASE_URL, userId]);
+  }, [BASE_URL]);
 
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`${BASE_URL}/currencies`)
+    apiFetch(`${BASE_URL}/currencies`)
       .then((response) => {
         if (!response.ok) throw new Error(`Failed to load currencies (${response.status})`);
         return response.json();
@@ -232,19 +211,10 @@ export default function PaperTradePage({
 
   const api = useCallback(
     async (path, options = {}) => {
-      const id = readUserId(userId);
-
-      if (!id) {
-        throw new Error(
-          "User ID is missing. Pass the authenticated user ID to PaperTradePage or store it as 'user-id'."
-        );
-      }
-
-      const response = await fetch(`${BASE_URL}${path}`, {
+      const response = await apiFetch(`${BASE_URL}${path}`, {
         ...options,
         headers: {
           "Content-Type": "application/json",
-          "user-id": String(id),
           ...(options.headers || {}),
         },
       });
@@ -257,21 +227,19 @@ export default function PaperTradePage({
 
       return body;
     },
-    [BASE_URL, userId]
+    [BASE_URL]
   );
 
   // Current global settings, shown read-only in the wizard.
   const loadSettings = useCallback(async () => {
-    const id = readUserId(userId);
-    const query = id ? `?user_id=${encodeURIComponent(id)}` : "";
-    const response = await fetch(`${BASE_URL}/settings${query}`);
+    const response = await apiFetch(`${BASE_URL}/settings`);
 
     if (!response.ok) {
       throw new Error(`Could not load your settings (${response.status}).`);
     }
 
     return response.json();
-  }, [BASE_URL, userId]);
+  }, [BASE_URL]);
 
   const refresh = useCallback(
     async (preferredSessionId = selectedSessionId) => {
