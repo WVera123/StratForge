@@ -8,7 +8,7 @@ import OpenOrders from "../OpenOrders";
 import SessionActivity from "../SessionActivity";
 import SessionHeader from "./SessionHeader";
 import MinimumOrderWarning from "../MinimumOrderWarning";
-import { fmtDateTime } from "./paperUtils";
+import { fmtDateTime, instrumentName } from "./paperUtils";
 
 // Id of the newest skipped order the user has seen, per session, so closing
 // the warning keeps it closed until a new order is skipped.
@@ -137,6 +137,8 @@ export default function SessionDetail({
           candles={candles}
           markers={chartMarkers}
           symbol={market}
+          firstSymbol={instrumentName(session.instrument_id, currencies)}
+          secondSymbol={session.instrument2_id != null ? instrumentName(session.instrument2_id, currencies) : undefined}
           timeframe={session.timeframe}
           isLive={session.status === "running"}
           loading={chartLoading}

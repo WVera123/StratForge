@@ -313,6 +313,7 @@ export default function PaperTradingChart({
   candles = [],
   markers = [],
   symbol = "—",
+  firstSymbol,
   secondSymbol = "Asset B",
   timeframe = "—",
   isLive = false,
@@ -706,7 +707,7 @@ export default function PaperTradingChart({
           addLine(chart, "normalizedA", {
             color: "#2563eb",
             lineWidth: 2,
-            title: `${symbol} (Log)`,
+            title: `${firstSymbol ?? symbol} (Log)`,
           });
 
           addLine(chart, "normalizedB", {
@@ -798,6 +799,7 @@ export default function PaperTradingChart({
     indicators.correlation,
     parameterSignature,
     symbol,
+    firstSymbol,
     secondSymbol,
   ]);
 
@@ -1255,7 +1257,7 @@ export default function PaperTradingChart({
               <div className="chart-title-row">
                 <h4>Logarithmic Price Tracking</h4>
                 <span className="chart-subtext">
-                  {symbol} compared with {secondSymbol}
+                  {firstSymbol ?? symbol} compared with {secondSymbol} (beta-adjusted)
                 </span>
               </div>
 
