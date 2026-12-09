@@ -1,5 +1,7 @@
 # Interview – Haalbaarheid Paper Trading binnen StratForge
 
+**Afgenomen op:** 18 november, gedurende 1 uur fysiek op Papendal.
+
 ## Introductie
 
 Bedankt dat u tijd wilt vrijmaken voor dit interview.

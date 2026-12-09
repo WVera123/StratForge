@@ -9,6 +9,8 @@
 > **Update 07 december 2026:** het onderzoek naar de authenticatie (paragraaf 6.3.1 tot en met 6.3.5) is uitgevoerd. De uitkomst is uitgewerkt tot een implementatievoorstel in paragraaf 8.6 en de requirements in paragraaf 9.3. Het onderzoek naar het beheer van de Kraken API-sleutels (paragraaf 6.3.6) is daarna ook uitgevoerd.
 >
 > **Update 08 december 2026:** het onderzoek naar de order lifecycle en reconciliatie (paragraaf 6.4) is uitgevoerd, en de testaanpak (paragraaf 6.6) is uitgebreid met testniveaus, een schaduwsessie voor de vergelijking met Paper Trading, testscenario's en succescriteria voor de Proof of Concept. Daardoor zijn ook hoofdstuk 7, 8.3, 8.4, 9, 10 en 11 aangepast. Een aantal punten kan alleen in de Proof of Concept worden gecontroleerd (6.4.7). Het onderzoek naar risicobeheersing (6.5) staat nog open.
+>
+> **Update 09 december 2026:** het Expert Interview over risicobeheersing is afgenomen (Bijlage B). De uitkomsten zijn uitgewerkt in paragraaf 6.5 en vastgelegd als requirements in paragraaf 9.4. Daarnaast is de paragraaf over kosten (6.2.3) gecorrigeerd: 0,80% is niet de vaste taker fee, maar het tarief van het laagste volumeniveau. De werkelijke fee hangt af van het handelsvolume van de gebruiker over de afgelopen 30 dagen. Hierdoor zijn ook 6.6, 7, 8.4, 8.5, 9, 10, 11 en 12 aangepast.
 
 ---
 
@@ -218,7 +220,29 @@ Deze waarden kunnen veranderen. De Risk Manager haalt ze daarom bij het opstarte
 
 De waarden uit de tabel hierboven staan voorlopig vast in de code. Voor live trading haalt de Risk Manager ze bij het opstarten op via `AssetPairs`, omdat Kraken ze kan wijzigen.
 
-**Kosten:** in het laagste volumeniveau van Kraken Pro is de fee voor spot 0,40% (maker) en 0,80% (taker) (Kraken, z.d.-g). Market orders zijn taker orders, dus iedere trade kost 0,80%. Een strategie die vaak in en uit gaat, verliest daardoor veel aan kosten. De Paper Trading-sessie die aan een live sessie voorafgaat, moet daarom met deze taker fee worden gesimuleerd, zodat de vergelijking eerlijk is. Limit orders (maker) zijn goedkoper, maar vallen buiten de eerste versie (AT-13).
+**Kosten:** de fee bij Kraken Pro is niet vast. Hij hangt af van het spot-handelsvolume van de gebruiker over de afgelopen 30 dagen, gemeten in USD (Kraken, z.d.-g). De API noemt dit het "30-day rolling spot trading volume" (Kraken, z.d.-v): het volume wordt dus doorlopend over de laatste 30 dagen berekend, en het niveau kan ook weer dalen. De eerste niveaus voor crypto-spotparen (opgevraagd op 9 december 2026):
+
+| Volume 30 dagen (USD) | Maker | Taker |
+| --------------------- | ----- | ----- |
+| $ 0 – 2.500 | 0,40% | 0,80% |
+| $ 2.500+ | 0,30% | 0,60% |
+| $ 10.000+ | 0,22% | 0,38% |
+| $ 25.000+ | 0,20% | 0,35% |
+| $ 50.000+ | 0,15% | 0,30% |
+| $ 100.000+ | 0,12% | 0,25% |
+
+De tabel loopt door tot 17 niveaus, met een taker fee van 0,05% vanaf $ 500 miljoen. Voor een aantal geselecteerde paren geldt op ieder niveau 0,02% korting. FX-paren en paren met een stablecoin hebben een eigen, lager tarief (Kraken, z.d.-g).
+
+Market orders zijn taker orders. **0,80% is daarmee het hoogste tarief**, dat geldt voor een nieuwe of weinig actieve gebruiker. Een gebruiker die meer handelt, betaalt minder: vanaf $ 10.000 per 30 dagen al minder dan de helft (0,38%). Het verschil is groot genoeg om te bepalen of een strategie live zinvol is (6.5.1).
+
+**De werkelijke fee opvragen.** Kraken geeft per gebruiker het actuele tarief via het endpoint `TradeVolume`. Met de parameter `pair` geeft het per paar de huidige taker fee (`fee`), de maker fee (`fees_maker`), de volumegrens van het huidige niveau (`tiervolume`) en het volgende niveau (`nextfee`, `nextvolume`) (Kraken, z.d.-v). Hiervoor is het recht *Fondsen opvragen* nodig, dat de sleutel van StratForge al heeft (6.3.6). Het voorstel:
+
+- Na het koppelen van de sleutel en bij het starten van een live sessie vraagt de worker het tarief op via `TradeVolume`. Dat tarief wordt de taker fee in de instellingen-snapshot van de live sessie en van de schaduwsessie (6.6.2).
+- De gebruiker ziet bij het starten het actuele tarief, en hoeveel volume nog nodig is voor het volgende niveau.
+- Gebruikers zonder gekoppelde sleutel (backtests en Paper Trading) vullen de fee zelf in bij de instellingen. De standaardwaarde is nu 0% (`settings.py`). Voorgesteld wordt die te verhogen naar 0,80%: zo zijn de resultaten nooit te optimistisch. Bij het invullen wordt vermeld dat dit het hoogste tarief is, en dat de gebruiker het eigen tarief kan vinden bij Kraken.
+- De werkelijke fee per uitvoering komt uit de feed `executions` (6.4.2). Het tarief kan tijdens een sessie veranderen als de gebruiker een volumegrens passeert. De vergelijking met de schaduwsessie (6.6.2) laat dat zien als fee-afwijking.
+
+De Paper Trading-sessie die aan een live sessie voorafgaat, moet met het werkelijke tarief van de gebruiker worden gesimuleerd, zodat de vergelijking eerlijk is. Limit orders (maker) zijn goedkoper, maar vallen buiten de eerste versie (AT-13).
 
 **USD of EUR:** het tarief hangt af van het handelsvolume over 30 dagen (gemeten in USD), niet van de valuta waarin wordt gehandeld. Op de feepagina is geen verschil tussen USD- en EUR-paren gevonden (Kraken, z.d.-g). Het verschil zit in het geld op het account. Een Nederlandse gebruiker stort meestal euro's, bijvoorbeeld via iDEAL of SEPA (Kraken, 2026c). Voor USD-paren moet die eerst dollars hebben. Dat kan via een SWIFT-overboeking in USD, die volgens Kraken niet in alle regio's beschikbaar is (Kraken, 2026c), of door euro's om te wisselen. Omwisselen is een trade op een FX-paar, met in het laagste niveau 0,20% fee (maker en taker) (Kraken, z.d.-g). Daarnaast loopt de gebruiker dan wisselkoersrisico. Voor Nederlandse gebruikers liggen EUR-paren daarom het meest voor de hand. Als StratForge later de keuze tussen USD en EUR biedt, moet de live sessie hetzelfde paar gebruiken als de Paper Trading-sessie ervoor, en moet het saldo in de juiste valuta worden gecontroleerd.
 
@@ -236,7 +260,7 @@ Een strategie die op candle close handelt, plaatst hooguit enkele orders per can
 | OAuth in plaats van een API-sleutel? | Niet gevonden; voor de Proof of Concept niet nodig. |
 | Margin voor Nederlandse gebruikers? | Niet gereguleerd en beschikbaarheid onzeker. StratForge start alleen long op de spotmarkt. |
 | Handelsparen | BTC, ETH en SOL zijn beschikbaar in USD en EUR. Minimale orderwaarde $ 0,50 of € 0,45; verder geen verschil. EUR ligt voor Nederlandse gebruikers het meest voor de hand. |
-| Kosten | 0,80% taker fee in het laagste niveau; meenemen in de Paper Trading-simulatie. |
+| Kosten | Taker fee hangt af van het volume over 30 dagen: van 0,80% (hoogste tarief, onder $ 2.500) tot 0,05%. Het werkelijke tarief wordt opgevraagd via `TradeVolume` en meegenomen in de simulatie. |
 | Rate limits | Geen knelpunt bij handelen op candle close. |
 
 ### 6.3 Beveiliging en toegang tot het account
@@ -336,7 +360,7 @@ Rate limiting op de inlog- en 2FA-endpoints voorkomt dat wachtwoorden of codes k
 
 | Recht (Kraken) | Nodig voor | Aanzetten? |
 | -------------- | ---------- | ---------- |
-| Fondsen opvragen | Saldo controleren (Risk Manager, reconciliatie) | Ja |
+| Fondsen opvragen | Saldo controleren (Risk Manager, reconciliatie) en het actuele fee-tarief opvragen (`TradeVolume`, 6.2.3) | Ja |
 | Openstaande orders & trades opvragen | Status van open orders (Execution Listener, reconciliatie) | Ja |
 | Gesloten orders en transacties opvragen | Uitgevoerde orders terugvinden na een storing | Ja |
 | Orders wijzigen | Orders plaatsen (`AddOrder`) | Ja |
@@ -504,7 +528,7 @@ Bij reconciliatie vergelijkt de Reconciliation Service de database met de stand 
 
 Voor controle 2 wordt `ClosedOrders` gebruikt en niet `TradesHistory`. `TradesHistory` kan niet op `cl_ord_id` worden gefilterd en kost 2 punten per verzoek (Kraken, z.d.-p; 6.2.4). Een run kost zo 3 tot 4 punten van de rate limit. Bij het laagste niveau daalt de teller met 0,33 per seconde (6.2.4), dus een run iedere 5 minuten blijft ver onder de limiet. Het saldo hoeft voor controle 3 niet exact gelijk te zijn. Het mag een verschil hebben van één eenheid van `lot_decimals`, door afronding.
 
-**Wat er gebeurt bij een verschil.** Het uitgangspunt *de exchange is leidend* (ATN-04) blijft staan. Niet ieder verschil hoeft echter tot een pauze te leiden. Een verschil dat met een eigen order kan worden verklaard, wordt automatisch overgenomen. Een verschil dat niet kan worden verklaard, pauzeert de sessie:
+**Wat er gebeurt bij een verschil.** Het uitgangspunt *de exchange is leidend* (ATN-04) blijft staan: de stand van Kraken wordt altijd overgenomen, omdat dat is wat de gebruiker echt bezit. Tijdens normale werking hoeft niet ieder verschil tot een pauze te leiden. Een verschil dat met een eigen order kan worden verklaard, wordt automatisch overgenomen. Een verschil dat niet kan worden verklaard, pauzeert de sessie. Bij de reconciliatie **na een herstart van de worker** wordt iedere sessie met een verschil, ook een verklaarbaar verschil, na het overnemen gepauzeerd, en hervat de gebruiker zelf (Bijlage B, 5.3 en 7.2). De tabel hieronder geldt dus voor normale werking:
 
 | Verschil | Verklaring | Actie |
 | -------- | ---------- | ----- |
@@ -553,14 +577,244 @@ De documentatie geeft op deze punten geen of een tegenstrijdig antwoord:
 
 Bij Paper Trading heeft een fout geen financiële gevolgen. Bij Automated Trading moet het systeem gebruikers actief beschermen. Het expertinterview uit het Paper Trading-onderzoek benoemt al dat liquiditeit, market impact en gedeeltelijke uitvoering in een live situatie grote invloed kunnen hebben op de resultaten (Bijlage A van het Paper Trading-onderzoek).
 
-Te onderzoeken:
+Onderzochte vragen:
 
-- Welke limieten nodig zijn, zoals een maximale ordergrootte, een maximaal verlies per dag en een maximaal deel van het saldo per sessie.
-- Wanneer het systeem automatisch moet stoppen, bijvoorbeeld bij verouderde marktdata, herhaaldelijk geweigerde orders of een verschil bij de reconciliatie.
-- Hoe een noodstop (kill switch) werkt waarmee alle automatische sessies worden gestopt en open orders worden geannuleerd.
-- Wat er moet gebeuren met open posities wanneer de worker uitvalt.
+- Welke verschillen tussen Paper Trading en live trading te verwachten zijn, wat de kosten betekenen en wanneer een strategie live mag (6.5.1).
+- Welke limieten nodig zijn, zoals een maximale ordergrootte, een maximaal verlies per dag en een maximaal deel van het saldo per sessie (6.5.2).
+- Wanneer het systeem automatisch moet pauzeren of stoppen, bijvoorbeeld bij verouderde marktdata, herhaaldelijk geweigerde orders of een verschil bij de reconciliatie (6.5.3).
+- Hoe een noodstop (kill switch) werkt waarmee alle automatische sessies worden gestopt en open orders worden geannuleerd (6.5.4).
+- Wat er moet gebeuren met open posities wanneer de worker uitvalt (6.5.5).
+- Welke meldingen, bevestigingen en logging nodig zijn (6.5.6 en 6.5.7).
 
-**Methode:** Expert Interview (vervolginterview met de expert uit het Paper Trading-onderzoek, aangevuld met de vraag hoe risicobeheersing in de eigen trading-systemen is opgelost) en Requirements List. De vragenlijst staat in [interview risicobeheersing.md](./interview%20risicobeheersing.md).
+**Methode:** Expert Interview (vervolginterview met de expert uit het Paper Trading-onderzoek) en Requirements List. De vragen en antwoorden staan in Bijlage B ([interview risicobeheersing.md](./interview%20risicobeheersing.md)). De antwoorden zijn getoetst aan de uitkomsten van 6.4 en aan de bestaande code. De requirements staan in 9.4.
+
+#### 6.5.1 Van Paper Trading naar live
+
+**Verwachte verschillen.** De expert verwacht bij market orders op candle close vooral verschillen in de uitvoering (Bijlage B, 1.1):
+
+| Verschil | Toelichting van de expert | Gevolg voor StratForge |
+| -------- | ------------------------- | ---------------------- |
+| Timing | Het signaal wordt pas na de candle close berekend; daarna gaat de order de deur uit. Paper Trading rekent vaak met de close-prijs zelf. | De schaduwsessie meet het verschil tussen de prijs op het beslismoment (candle close) en de werkelijke prijs, en de latency (6.6.2). |
+| Spread en diepte | Een market order betaalt de halve spread plus market impact. Bij kleine bedragen is de impact verwaarloosbaar, maar bij kleine munten en buiten Europese en Amerikaanse handelsuren kan de spread groot zijn. | Spreadcontrole vóór iedere order (6.5.2). |
+| Selectie-effect | Signalen ontstaan juist bij grote prijsbewegingen, wanneer spread en slippage groter zijn dan gemiddeld. Een gemiddeld slippage-percentage onderschat de kosten van de trades die het meest meetellen. | De slippage wordt als verdeling getoond (mediaan, 75e en 90e percentiel), niet alleen als gemiddelde (6.6.2). |
+| Gedrag | Met echt geld grijpen mensen eerder in als de resultaten tegenvallen. | Iedere handmatige pauze, stop of noodstop wordt gelogd, zodat zichtbaar is welk deel van het verschil met de schaduwsessie door ingrijpen komt. |
+
+**Kosten.** Volgens de expert zijn de fees waarschijnlijk de belangrijkste factor (Bijlage B, 1.2). Een round trip (kopen en later verkopen) kost twee keer de taker fee en twee keer slippage. Een strategie heeft per trade een verwachte opbrengst nodig die daar ruim boven ligt. De expert stelt een waarschuwing voor als de verwachte opbrengst per trade kleiner is dan twee keer de round-trip kosten. Omdat de fee per gebruiker verschilt (6.2.3), verschilt ook die grens. Met een slippage van 0,05% per order als voorbeeld:
+
+| Taker fee (volume 30 dagen) | Round-trip kosten | Waarschuwingsgrens (2×) |
+| --------------------------- | ----------------- | ----------------------- |
+| 0,80% (onder $ 2.500) | 2 × 0,80% + 2 × 0,05% = 1,70% | 3,40% per trade |
+| 0,60% ($ 2.500+) | 1,30% | 2,60% per trade |
+| 0,38% ($ 10.000+) | 0,86% | 1,72% per trade |
+| 0,25% ($ 100.000+) | 0,60% | 1,20% per trade |
+
+Bij het hoogste tarief vallen strategieën met veel trades, zoals op candles van 1 minuut, in de praktijk af. Strategieën met weinig trades, een langere horizon en een grote verwachte opbrengst per trade blijven over. De expert adviseert de gebruiker het volgende te laten zien (Bijlage B, 1.2):
+
+- de gemiddelde bruto-opbrengst per trade naast de round-trip kosten, met een break-even-lijn;
+- het resultaat vóór en na kosten naast elkaar;
+- de geschatte kosten per jaar: het aantal round trips per jaar × de kosten per round trip;
+- een waarschuwing als de bruto-opbrengst per trade kleiner is dan twee keer de round-trip kosten.
+
+Dit kan met de bestaande gegevens: bij iedere opgeslagen order staan de fee en de verwachte slippage, dus het bruto resultaat is het netto resultaat plus de kosten. Deze weergave is ook nuttig bij backtests en Paper Trading, en kan daarom al vóór de live functionaliteit worden gebouwd.
+
+**Wanneer mag een strategie live?** De expert laat de grens vooral afhangen van het aantal trades, niet alleen van de duur (Bijlage B, 1.3):
+
+| Criterium | Grens volgens de expert | Toepassing in StratForge |
+| --------- | ----------------------- | ------------------------ |
+| Aantal afgeronde trades in Paper Trading | Minimaal 30 tot 50; daaronder is een goede strategie niet van geluk te onderscheiden | **Harde voorwaarde:** minimaal 30 afgeronde round trips in de Paper Trading-sessie waarvan *Ga live* wordt gekozen |
+| Duur | Minimaal 2 tot 4 weken | Waarschuwing onder 14 dagen |
+| Netto resultaat na kosten | Positief | Waarschuwing als negatief |
+| Maximale drawdown | Binnen 1,5 × de drawdown uit de backtest ("subjectief") | Waarschuwing als groter |
+| Winrate, gemiddelde trade, trades per week | Binnen een redelijke bandbreedte van de backtest; duidelijk slechter wijst op overfitting | Naast elkaar tonen, zonder norm |
+
+Alleen het minimum aantal trades wordt afgedwongen. De andere criteria verschijnen als checklist bij *Ga live*; als er een niet wordt gehaald, moet de gebruiker dat expliciet bevestigen. De reden is de waarschuwing van de expert zelf: Paper Trading is vooral een test van het systeem (draait het stabiel, kloppen de signalen) en maar beperkt een test van de winstgevendheid. Daarvoor is de steekproef bijna altijd te klein. Een harde blokkade op basis van de drawdown of het resultaat zou meer zekerheid suggereren dan de cijfers geven.
+
+**Vergelijking met de simulatie.** De expert stelt voor dezelfde strategie tegelijk live en in Paper Trading te laten draaien op dezelfde data, en per trade te vergelijken: hetzelfde signaal op dezelfde timestamp, het verschil tussen de prijs op het beslismoment en de werkelijke prijs, de verdeling van de slippage en het cumulatieve verschil in PnL (Bijlage B, 1.4). Dat is precies de schaduwsessie uit 6.6.2. Die is daarom aangevuld met de prijs op het beslismoment en de verdeling van de slippage.
+
+#### 6.5.2 Limieten vóór iedere order
+
+De Risk Manager controleert iedere order vóór het versturen (stap 5 in 8.3). De controles lopen in een vaste volgorde; bij de eerste die faalt, wordt de order niet verstuurd. Iedere geweigerde order wordt gelogd (`order_rejected_risk`) met de reden. De expert benadrukt dat dit belangrijk is: geweigerde orders veranderen de strategie, en kunnen de live resultaten laten afwijken van Paper Trading (Bijlage B, 2.4). In de vergelijking met de schaduwsessie worden ze daarom apart geteld (6.6.2).
+
+| # | Controle | Bron |
+| - | -------- | ---- |
+| 1 | Geen noodstop actief voor de gebruiker of het platform (6.5.4) | Bijlage B, 7.2 |
+| 2 | Trading engine van Kraken is `online` (6.4.3) | Bijlage B, 3.1 |
+| 3 | Marktdata actueel: bid/ask niet ouder dan 30 seconden, geen gat in de candles. Anders dan bij Paper Trading wordt niet teruggevallen op de candleprijs met een geschatte spread. | Bijlage B, 3.1 |
+| 4 | Geen dubbele order: candle nog niet geclaimd, geen onafgeronde order van de sessie (bestaand, ATN-01, ATN-12) | Bijlage B, 2.1 |
+| 5 | Ordergrootte niet boven de maximale ordergrootte | Bijlage B, 2.1 |
+| 6 | Positie na de order niet boven het maximale bedrag van de sessie, en de som van alle live sessies niet boven het maximum per gebruiker | Bijlage B, 2.1 |
+| 7 | Aantal orders van de sessie in het afgelopen uur en de afgelopen 24 uur onder de limiet | Bijlage B, 2.1 |
+| 8 | Verlieslimiet per dag en per sessie niet bereikt | Bijlage B, 2.2 |
+| 9 | Prijscontrole: de mid-prijs wijkt niet meer dan de grens af van de close van de signaalcandle | Bijlage B, 2.1 |
+| 10 | Spreadcontrole: de spread ligt onder de grens | Bijlage B, 2.4 |
+| 11 | Voldoende saldo, inclusief fee, en boven `ordermin` en `costmin` (6.2.3) | Bijlage B, 2.1 |
+
+**Wie bepaalt de limieten?** Volgens de expert "beide" (Bijlage B, 2.3): de gebruiker stelt de limieten in, maar het systeem heeft vaste bovengrenzen die de gebruiker niet kan verhogen. De waarden hieronder zijn een voorstel voor de Proof of Concept. Ze zijn bewust laag en worden na de Proof of Concept geëvalueerd.
+
+| Limiet | Standaardwaarde | Bovengrens systeem (Proof of Concept) | Toelichting |
+| ------ | --------------- | ------------------------------------- | ----------- |
+| Maximaal bedrag per sessie | Gekozen door de gebruiker | € 250 | Begrenst de exposure. Wordt ook het startkapitaal van de schaduwsessie (6.6.2). |
+| Maximaal bedrag per gebruiker (alle live sessies) | Gelijk aan de bovengrens | € 500 | Beschermt tegen veel kleine sessies. |
+| Maximale ordergrootte | Bedrag sessie × positieallocatie | € 100 | Een order boven de bovengrens wijst op een fout in de berekening. |
+| Orders per uur / per 24 uur | 3 × het hoogste aantal in de voorafgaande Paper Trading-sessie | 30 / 200 | Vangt *afwijkend gedrag* op (Bijlage B, 3.1): een strategie die veel vaker handelt dan in Paper Trading, gedraagt zich niet zoals getest. |
+| Verlieslimiet per dag | 5% van het bedrag van de sessie | 10% | Zie hieronder. |
+| Verlieslimiet per sessie | 15% van het bedrag van de sessie | 25% | Zie hieronder. |
+| Prijscontrole | 2% afwijking | 2% | Vangt verkeerde of verouderde prijzen op. Na de Proof of Concept bijstellen op basis van de gemeten afwijkingen. |
+| Spreadcontrole | 0,5% van de mid-prijs | 0,5% | Absolute grens in de Proof of Concept (zie hieronder). |
+
+**Verlieslimiet.** De expert adviseert een verlieslimiet per dag én per sessie. Bij het bereiken wordt de sessie gepauzeerd en krijgt de gebruiker een melding (Bijlage B, 2.2). De limiet is een **percentage van het bedrag van de sessie**, omdat sessies verschillende bedragen hebben en één percentage dan voor iedere sessie hetzelfde betekent. De gebruiker ziet bij het instellen ook het bijbehorende bedrag in euro's. Het verlies wordt gemeten op de equity (gerealiseerd plus ongerealiseerd, gewaardeerd op de bid): per dag ten opzichte van de equity om 00:00 UTC, per sessie ten opzichte van het startbedrag. De berekening van de equity bestaat al (`PaperTradingAnalytics`).
+
+**Spreadcontrole.** Een vaste grens is volgens de expert lastig. Beter is een grens ten opzichte van de normale spread, bijvoorbeeld 3 × de mediaan van de afgelopen dag, met een absolute bovengrens (Bijlage B, 2.4). In zijn eigen prioritering zet de expert de relatieve grens echter bij de latere maatregelen (Bijlage B, 7.3). In de Proof of Concept geldt daarom alleen de absolute grens. De relatieve grens is later goed te bouwen: de Market Data Service legt per minuut al de gemiddelde en maximale spread vast (Paper Trading-onderzoek).
+
+#### 6.5.3 Automatisch pauzeren
+
+**Pauzeren of sluiten?** Bij een technisch probleem is pauzeren genoeg (Bijlage B, 3.2). Ook bij uitval van de worker worden open posities niet direct gesloten (Bijlage B, 5.1). Een automatische pauze sluit daarom **nooit** posities. Posities worden alleen gesloten door een exit-signaal van de strategie, door het stoppen van de sessie of door de noodstop op niveau 2 (6.5.4). Het risico daarvan is dat een positie tijdens een pauze open blijft zonder exit-signaal. Daarom krijgt de gebruiker bij iedere pauze direct een melding (6.5.6).
+
+**Opnieuw proberen of stoppen?** Volgens de expert hangt dat af van de fout: tijdelijke fouten kunnen opnieuw worden geprobeerd, fouten als onvoldoende saldo niet (Bijlage B, 3.3). Voor StratForge betekent dat:
+
+- **Opvragen** (orderstatus, saldo, `TradeVolume`): bij een tijdelijke fout (`EService:Unavailable`, `EService:Busy`, time-out) maximaal drie keer opnieuw, met exponential backoff, zoals Kraken adviseert (Kraken, z.d.-s).
+- **Versturen** (`AddOrder`): nooit automatisch opnieuw. Een onduidelijke uitkomst wordt afgehandeld volgens 6.4.3. Dit bevestigt de expert ook zelf (Bijlage B, 5.4).
+- **Definitieve fouten** worden niet herhaald en tellen mee voor het pauzeren (tabel hieronder).
+
+| Situatie | Actie | Na hoeveel keer |
+| -------- | ----- | --------------- |
+| Bid/ask ouder dan 30 seconden bij een candle close | Candle overslaan en loggen | — |
+| Marktdata langer dan 5 minuten verouderd, of een gat in de candles | Sessie pauzeren | 1 |
+| Order geweigerd (`rejected`) of niet geplaatst (`not_placed`) | Sessie pauzeren | 3 opeenvolgend |
+| `EOrder:Insufficient funds` | Sessie pauzeren en reconciliatie starten. De Risk Manager heeft het saldo al gecontroleerd, dus de database en Kraken lopen uit elkaar. | 1 |
+| Orderstatus na de deadline niet vast te stellen, omdat het opzoeken zelf mislukt (Bijlage B, 5.4) | Sessie pauzeren | 3 pogingen |
+| Verschil bij de reconciliatie dat niet met een eigen order is te verklaren, of ieder verschil na een herstart (6.4.4) | Sessie pauzeren | 1 |
+| Fout met de sleutel of de rechten (`EAPI:Invalid key`, `EAPI:Invalid signature`, `EGeneral:Permission denied`) | **Alle** live sessies van de gebruiker pauzeren | 1 |
+| `EAPI:Rate limit exceeded` | Sessie pauzeren. Bij handelen op candle close hoort dit niet voor te komen (6.2.4). | 1 |
+| Onbekende foutcode van de API | Sessie pauzeren | 1 |
+| Verlieslimiet per dag of per sessie bereikt | Sessie pauzeren | 1 |
+| Orderlimiet per uur of per 24 uur bereikt, of een order boven de maximale ordergrootte | Sessie pauzeren: de strategie gedraagt zich anders dan getest | 1 |
+| Trading engine niet `online` | Geen orders, candles overslaan en loggen; geen pauze, omdat het geen fout van de sessie is | — |
+
+**Hervatten.** Of een sessie vanzelf mag hervatten, hangt volgens de expert ook af van de fout (Bijlage B, 3.4). Automatisch hervatten staat echter bij de latere maatregelen (Bijlage B, 7.3). In de Proof of Concept hervat daarom **alleen de gebruiker**. Hervatten kan pas na een reconciliatie zonder verschillen, en vraagt net als het starten een recente 2FA-controle (AUTH-06). In een latere versie kunnen sessies die alleen door een tijdelijke technische oorzaak zijn gepauzeerd (verouderde marktdata, onderhoud bij Kraken) vanzelf hervatten zodra de oorzaak weg is.
+
+#### 6.5.4 Noodstop
+
+De expert onderscheidt twee niveaus (Bijlage B, 4.1):
+
+| Niveau | Wat er gebeurt |
+| ------ | -------------- |
+| 1. Stop | Alle live sessies van de gebruiker stoppen met nieuwe orders, en open orders worden geannuleerd. Posities blijven staan. |
+| 2. Stop en afbouwen | Daarnaast verkoopt iedere sessie haar positie. |
+
+**Alleen eigen orders en posities.** De noodstop annuleert orders met `CancelOrder` op de `cl_ord_id` van de eigen orders, en niet met `CancelAll`. `CancelAll` zou ook de orders annuleren die de gebruiker zelf op Kraken heeft geplaatst. Bij niveau 2 verkoopt iedere sessie alleen de hoeveelheid die zij zelf heeft gekocht (6.4.5).
+
+**Geen schade door de noodstop.** Om te voorkomen dat de noodstop zelf schade aanricht, adviseert de expert om posities af te bouwen in plaats van in één keer te verkopen, en ook bij de noodstop de spread en de diepte te controleren (Bijlage B, 4.2). Slim afbouwen staat wel bij de latere maatregelen (Bijlage B, 7.3). In de Proof of Concept zijn de posities klein (6.5.2), zodat market impact verwaarloosbaar is. Daarom geldt in de Proof of Concept: één market order per sessie, met de spreadcontrole uit 6.5.2. Is de spread te groot, dan wacht de verkoop en wordt iedere minuut opnieuw geprobeerd. De gebruiker krijgt een melding en kan de verkoop alsnog forceren.
+
+**Een noodstop die altijd werkt.** De expert noemt dit als een van de drie maatregelen die zeker in de Proof of Concept moeten zitten (Bijlage B, 7.2). Daarvoor is van belang dat alleen de worker de API-sleutels kan gebruiken (6.3.6). De API kan zelf dus geen orders annuleren of posities verkopen. De opzet:
+
+1. De API zet bij een noodstop in één databasetransactie een vlag voor de gebruiker en zet alle live sessies op `emergency_stopped`. Dit werkt ook als de worker niet draait.
+2. De Risk Manager controleert deze vlag als eerste stap vóór iedere order (6.5.2). De worker controleert de vlag ook bij het opstarten, vóórdat sessies worden hersteld.
+3. De worker leest de vlag binnen enkele seconden, annuleert de open orders en verkoopt bij niveau 2 de posities.
+4. Draait de worker niet (6.5.5), dan meldt de frontend dat. De gebruiker ziet dan wat er zelf op Kraken kan worden gedaan: orders annuleren, verkopen en als laatste middel de API-sleutel intrekken. Een ingetrokken sleutel stopt StratForge altijd.
+
+Een noodstop mag niet worden tegengehouden. Daarom vraagt de noodstop **geen** extra 2FA-controle, alleen een bevestiging; bij niveau 2 met een duidelijke vermelding dat er wordt verkocht. Hervatten na een noodstop vraagt wel een 2FA-controle (6.5.3). De knop staat op iedere pagina met live sessies.
+
+**Noodstop voor het hele platform.** De expert vindt dit nodig, bijvoorbeeld bij een storing bij Kraken: alle sessies worden dan gepauzeerd (Bijlage B, 4.3). Ook dit staat bij de latere maatregelen (Bijlage B, 7.3). In de Proof of Concept volstaan twee eenvoudige voorzieningen: de worker verstuurt geen orders zolang Kraken niet `online` is (6.4.3), en een instelling `LIVE_TRADING_ENABLED` in de `.env` van de server, die de Risk Manager bij iedere order controleert.
+
+#### 6.5.5 Uitval van de worker en beschermende orders
+
+**Uitval opmerken.** Uitval van de worker moet binnen één candle worden opgemerkt, en liefst sneller (Bijlage B, 5.1). De worker schrijft daarom iedere 10 seconden een heartbeat (tijdstip) in de database. De API controleert die. Is de heartbeat ouder dan één candle, met een maximum van 60 seconden, dan krijgen gebruikers met een actieve live sessie een melding (6.5.6). De melding moet van de API komen en niet van de worker, omdat de worker dan juist niet draait. Daarnaast herstart systemd de worker automatisch (hoofdstuk 11).
+
+**Open posities en orders.** Open posities worden bij uitval niet direct gesloten, maar de gebruiker krijgt wel direct een melding, en open orders worden geannuleerd (Bijlage B, 5.1). Dat annuleren kan zonder worker alleen met de dead man's switch van Kraken (`CancelAllOrdersAfter`, 6.4.3). Die heeft twee nadelen: hij annuleert alle orders op het account, ook die van de gebruiker zelf, en hij annuleert ook een beschermende stop-loss (hieronder). Omdat de Proof of Concept alleen market orders gebruikt, staan er vrijwel nooit open orders. In de Proof of Concept worden open orders daarom bij het opstarten geannuleerd, na de reconciliatie. De dead man's switch wordt pas overwogen bij limit orders (AT-13).
+
+**Beschermende stop-loss bij Kraken.** De expert raadt aan dit als optie aan te bieden, omdat het de positie ook beschermt als StratForge niet draait (Bijlage B, 5.2). Er zijn ook vier nadelen, die volgen uit 6.4:
+
+- Een stop-loss is een open order. Dat botst met de regel dat een sessie geen nieuwe order verstuurt zolang een eerdere order niet is afgerond (ATN-12). Die regel moet dan een uitzondering krijgen.
+- De stop-loss reserveert de munten (`hold_trade`, 6.4.4). Bij een exit-signaal moet de stop-loss eerst worden geannuleerd, anders weigert Kraken de verkoop wegens te weinig saldo, of wordt er twee keer verkocht.
+- Een stop-loss wordt uitgevoerd als market order op het moment dat de prijs hard beweegt. Dat is precies het moment met de grootste spread en slippage (6.5.1).
+- Hij werkt niet samen met de dead man's switch, die hem bij uitval zou annuleren.
+
+De stop-loss wordt daarom pas na de Proof of Concept toegevoegd, als optie per sessie (RISK-21).
+
+**Reconciliatie na een herstart.** De stand van Kraken wordt overgenomen, omdat dat is wat de gebruiker echt bezit, maar de sessie wordt daarna eerst gepauzeerd (Bijlage B, 5.3). Zie 6.4.4.
+
+**Order met onbekende status.** Het advies van de expert komt overeen met 6.4.3: een eigen client order ID, opslaan met een status, niet opnieuw versturen na een time-out, eerst opzoeken (Bijlage B, 5.4). De expert noemt als mogelijkheid om de order na een wachttijd opnieuw te versturen óf het signaal te laten vervallen. StratForge laat het signaal vervallen (`not_placed`). Bij de volgende candle bepaalt de strategie opnieuw de doelpositie, zodat een gemiste order zonder risico op een dubbele order wordt aangevuld. Nieuw is het advies om na een aantal pogingen met een onduidelijke uitkomst te pauzeren; dat staat in 6.5.3.
+
+#### 6.5.6 Meldingen en bevestiging vooraf
+
+**Meldingen.** De expert adviseert meldingen schaars te houden, anders worden ze genegeerd. E-mail alleen voor wat actie vraagt (Bijlage B, 6.1):
+
+| Gebeurtenis | In de app | E-mail |
+| ----------- | :-------: | :----: |
+| Automatische pauze of stop (6.5.3) | ✓ | ✓ |
+| Verlieslimiet bereikt | ✓ | ✓ |
+| Noodstop geactiveerd (ook als bevestiging, bijvoorbeeld als iemand anders op het account zit) | ✓ | ✓ |
+| Worker uitgevallen (6.5.5) | ✓ | ✓ |
+| Verschil tussen database en Kraken | ✓ | ✓ |
+| Order met onbekende status na meerdere pogingen | ✓ | ✓ |
+| Fout met de API-sleutel of de rechten | ✓ | ✓ |
+| Uitgevoerde order | ✓ (logboek) | — |
+| Order geweigerd door de Risk Manager, zonder pauze | ✓ (logboek) | — |
+
+StratForge verstuurt op dit moment geen e-mail. Hiervoor is een nieuw onderdeel nodig, een **Notification Service** in de API (8.2).
+
+**Bevestiging vooraf.** Vóór het starten van een live sessie moet de gebruiker zien en bevestigen (Bijlage B, 6.2):
+
+- het bedrag van de sessie en het maximale verlies volgens de ingestelde limieten, in euro's;
+- de kosten: het actuele fee-tarief (6.2.3), de round-trip kosten en de waarschuwingsgrens (6.5.1);
+- de resultaten van de Paper Trading-sessie, met hun beperkingen, en de checklist uit 6.5.1;
+- wat het systeem doet bij een storing: pauzeren zonder posities te sluiten (6.5.3);
+- dat het om echt geld gaat, met een expliciete bevestiging.
+
+Dit werkt ATN-06 en ATN-09 uit.
+
+#### 6.5.7 Logging en monitoring
+
+Bovenop de execution logs, gaten in de data en latency uit het vorige interview noemt de expert (Bijlage B, 6.3):
+
+| Onderdeel | Uitwerking in StratForge |
+| --------- | ------------------------ |
+| Volledige orderlevenscyclus | Audit log (ATN-03): iedere statuswijziging uit 6.4.2 met tijdstip. |
+| Ruwe API-verzoeken en antwoorden | Per verzoek het endpoint, de parameters en het antwoord, **zonder** de headers `API-Key` en `API-Sign` (ATN-02). |
+| Uitkomsten van de reconciliatie | Tabel `reconciliation_runs` (8.4). |
+| Metrics | Werkelijke slippage tegenover de verwachte, het verschil met de schaduwsessie, het percentage geweigerde orders, het geschatte gebruik van de rate limit (StratForge houdt de teller uit 6.2.4 zelf bij). |
+| Tijd | Alle tijdstippen in UTC met milliseconden. De klok van de server wordt gesynchroniseerd met NTP, anders kloppen de latency-metingen niet. Naast de eigen tijdstippen worden ook de tijdstippen van Kraken opgeslagen. |
+
+#### 6.5.8 Afbakening van de Proof of Concept
+
+De expert noemt drie maatregelen die zeker in de Proof of Concept moeten zitten, en vier die kunnen wachten (Bijlage B, 7.2 en 7.3):
+
+| Maatregel | Proof of Concept | Later |
+| --------- | :--------------: | :---: |
+| Harde limieten vóór iedere order (6.5.2) | ✓ | |
+| Client order ID's, nooit blind opnieuw versturen, pauzeren bij twijfel over de werkelijke stand (6.4.3, 6.5.3) | ✓ | |
+| Een noodstop die altijd werkt (6.5.4) | ✓ | |
+| Spreadcontrole met een absolute grens | ✓ | |
+| Spreadcontrole relatief aan de normale spread | | ✓ |
+| Posities slim afbouwen bij de noodstop | | ✓ |
+| Automatisch hervatten na een pauze | | ✓ |
+| Noodstop voor het hele platform (in de Proof of Concept: `LIVE_TRADING_ENABLED`) | | ✓ |
+| Beschermende stop-loss bij Kraken | | ✓ |
+| Dead man's switch | | ✓ (bij limit orders) |
+
+In de Proof of Concept geldt daarom een absolute spreadgrens, ook bij de noodstop. De relatieve spreadgrens (Bijlage B, 2.4) en het slim afbouwen (Bijlage B, 4.2) volgen in een latere versie.
+
+#### 6.5.9 Conclusie en vervolgonderzoek
+
+| Vraag | Uitkomst |
+| ----- | -------- |
+| Wat is het grootste verschil met Paper Trading? | De kosten. Bij het hoogste tarief kost een round trip ongeveer 1,7%; alleen strategieën met weinig trades en een grote opbrengst per trade blijven live zinvol. De gebruiker ziet het bruto resultaat naast de kosten. |
+| Wanneer mag een strategie live? | Na minimaal 30 afgeronde trades in Paper Trading. Duur, resultaat en drawdown verschijnen als checklist, omdat de steekproef te klein is voor een harde grens. |
+| Welke limieten? | Elf controles vóór iedere order. De gebruiker stelt de limieten in, binnen vaste bovengrenzen. Verlieslimiet per dag en per sessie als percentage van het bedrag van de sessie. |
+| Wanneer automatisch pauzeren? | Bij verouderde data, herhaalde weigeringen, een onverklaard verschil met Kraken, fouten met de sleutel, onbekende API-fouten, een bereikte limiet of afwijkend gedrag. Pauzeren sluit nooit posities. Alleen de gebruiker hervat. |
+| Hoe werkt de noodstop? | Twee niveaus: stoppen, of stoppen en verkopen. Werkt via een vlag in de database, dus ook als de worker niet draait. Annuleert alleen eigen orders. |
+| Wat bij uitval van de worker? | Heartbeat; de API meldt uitval binnen één candle (maximaal 60 seconden). Posities blijven staan. Na de herstart de stand van Kraken overnemen en pauzeren. |
+
+**Aanbevolen bronnen.** De expert raadt een aantal bronnen aan (Bijlage B, 7.4). Deze zijn nog niet geraadpleegd. Het voorstel is ze als Literature Study te gebruiken om de requirements in 9.4 te toetsen:
+
+- MiFID II RTS 6 (Gedelegeerde Verordening (EU) 2017/589) en FIA, *Best Practices for Automated Trading Risk Controls and System Safeguards*: als checklist voor de controles vooraf, de noodstop en de monitoring. RTS 6 is juridisch niet van toepassing op StratForge.
+- Het SEC-rapport over Knight Capital (2013): als casus om te controleren of de orderlimieten en de noodstop een vergelijkbare fout zouden hebben gestopt.
+- Perold (1988), *The Implementation Shortfall*: als basis voor de vergelijking met de schaduwsessie (6.6.2).
+- Bailey, Borwein, López de Prado en Zhu, *The Probability of Backtest Overfitting*; Bailey en López de Prado, *The Deflated Sharpe Ratio*; López de Prado, *Advances in Financial Machine Learning*: voor een latere, beter onderbouwde versie van de criteria om live te gaan (6.5.1).
+- De Kraken-documentatie over `CancelAllOrdersAfter`, `cl_ord_id`, `validate`, rate limits en minimale ordergroottes is al verwerkt in 6.2 tot en met 6.4.
+
+**Betekenis voor StratForge:** de risicobeheersing bouwt voort op de opzet uit 6.4. De belangrijkste toevoeging is de Risk Manager met elf controles vóór iedere order, en een vaste regel voor storingen: bij twijfel pauzeren, nooit automatisch posities sluiten, en alleen de gebruiker hervat. De noodstop werkt via de database, zodat hij niet afhankelijk is van de worker. De kosten verdienen extra aandacht: de fee hangt af van het volume van de gebruiker (6.2.3) en bepaalt voor een groot deel of een strategie live zinvol is. De weergave van kosten en break-even kan al vóór de live functionaliteit worden gebouwd, voor backtests en Paper Trading. De Risk Manager, de noodstop en de heartbeat horen bij fase 4.
 
 ### 6.6 Testaanpak
 
@@ -571,7 +825,7 @@ Kraken biedt wel de parameter `validate` bij `AddOrder`: "If set to `true` the o
 Onderzochte vragen:
 
 - Of de validatieoptie voldoende is om de koppeling te testen. *Uitkomst:* met `validate` kunnen de ondertekening van verzoeken, de rechten van de sleutel en de orderparameters (paar, volume, decimalen) zonder risico worden getest. De uitvoering zelf, de status-updates via `executions` en de reconciliatie kunnen alleen met echte orders worden getest.
-- Hoe de koppeling met kleine bedragen kan worden getest, en wat de minimale ordergroottes daarvoor betekenen. *Uitkomst:* de minimale orderwaarde is € 0,45 en de minimale ordergrootte verschilt per munt (6.2.3). Een test met echte orders van een paar euro is dus mogelijk. Per trade kost dit 0,80% aan fees.
+- Hoe de koppeling met kleine bedragen kan worden getest, en wat de minimale ordergroottes daarvoor betekenen. *Uitkomst:* de minimale orderwaarde is € 0,45 en de minimale ordergrootte verschilt per munt (6.2.3). Een test met echte orders van een paar euro is dus mogelijk. Per trade kost dit maximaal 0,80% aan fees; het werkelijke tarief hangt af van het volume van de afgelopen 30 dagen (6.2.3).
 - Hoe de resultaten van een Automated Trading-sessie kunnen worden vergeleken met een Paper Trading-sessie met dezelfde strategie. Dit is ook een manier om de realiteit van de Paper Trading-simulatie te valideren, zoals voorgesteld door de expert. *Uitkomst:* met een schaduwsessie (6.6.2).
 - Welke situaties uit 6.4 op welk niveau moeten worden getest, en wanneer de Proof of Concept als geslaagd geldt (6.6.3 en 6.6.4).
 
@@ -601,11 +855,12 @@ Per order wordt vergeleken:
 | Maatstaf | Berekening | Wat het zegt |
 | -------- | ---------- | ------------ |
 | Prijsafwijking | Bij kopen (`avg_price` live − prijs schaduw) / prijs schaduw, bij verkopen andersom, in basispunten. Positief betekent dat de live sessie slechter uitkwam. | Of de aanname voor bid/ask en slippage in het fill model klopt |
+| Implementation shortfall | Verschil tussen `avg_price` en de close van de signaalcandle (de prijs op het beslismoment), in basispunten (Bijlage B, 1.4) | Het totale effect van timing, spread en slippage ten opzichte van de prijs waarop de strategie besliste |
 | Werkelijke slippage | Verschil tussen `avg_price` en de bid/ask op het moment van versturen, in basispunten | De slippage die in de instellingen zou moeten staan. Dit is de invoer om de instelling *slippage* te kalibreren |
-| Fee-afwijking | Werkelijke fee (`fee` van Kraken) tegenover de fee volgens `CostModel` | Of de ingestelde taker fee overeenkomt met het werkelijke tarief (0,80% in het laagste niveau, 6.2.3) |
+| Fee-afwijking | Werkelijke fee (`fee` van Kraken) tegenover de fee volgens `CostModel` | Of de fee in de snapshot overeenkomt met het werkelijke tarief. Een afwijking ontstaat als de gebruiker tijdens de sessie een volumegrens passeert (6.2.3) |
 | Volume-afwijking | Uitgevoerd volume live tegenover het volume van de schaduw | Afronding, gedeeltelijke uitvoering of te weinig saldo |
 | Latency | Tijd van candle close tot versturen, en van versturen tot de eerste uitvoering (ATN-07) | Hoeveel de prijs kan bewegen tussen signaal en uitvoering |
-| Ontbrekende orders | Orders van de schaduw zonder live order (`rejected`, `not_placed`, overgeslagen) | Hoe vaak de live uitvoering faalt |
+| Ontbrekende orders | Orders van de schaduw zonder live order (`rejected`, `not_placed`, overgeslagen), met apart de orders die de Risk Manager heeft geweigerd (6.5.2) | Hoe vaak de live uitvoering faalt, en hoeveel de controles vooraf de strategie veranderen |
 
 Over de hele sessie wordt het verschil tussen de equity curve van de live sessie en die van de schaduwsessie bijgehouden, als percentage van het startkapitaal. Dit verschil is het totale effect van alle afwijkingen hierboven.
 
@@ -613,7 +868,7 @@ De berekening hergebruikt de bestaande onderdelen. Het fill model berekent de ve
 
 **Wat de vergelijking oplevert.** De expert stelde voor om Paper Trading te valideren met echte uitvoeringen (Bijlage A van het Paper Trading-onderzoek). De schaduwsessie doet dit zonder extra moeite voor de gebruiker. Is de gemiddelde werkelijke slippage structureel hoger dan de ingestelde slippage, dan zijn de resultaten van backtests en Paper Trading te optimistisch. StratForge toont dan het advies om de instelling te verhogen. Zo wordt de vergelijking ook een controle op ATN-10: resultaten uit Paper Trading worden niet als verwachting gepresenteerd, maar wel getoetst.
 
-**Beperking.** In de Proof of Concept worden waarschijnlijk tientallen orders geplaatst, geen honderden. De vergelijking is daarom beschrijvend: per order en als gemiddelde en mediaan. Een statistisch harde uitspraak over de slippage is met zo weinig orders niet mogelijk. Dit sluit aan bij de waarschuwing uit het expertinterview dat liquiditeit en market impact live sterk kunnen verschillen. Kleine orders zeggen weinig over het gedrag van grote orders.
+**Beperking.** In de Proof of Concept worden waarschijnlijk tientallen orders geplaatst, geen honderden. De vergelijking is daarom beschrijvend: per order en als gemiddelde, mediaan, 75e en 90e percentiel. De percentielen zijn op advies van de expert toegevoegd: signalen ontstaan vaak bij grote prijsbewegingen, wanneer de slippage hoger is dan gemiddeld (Bijlage B, 1.1). Een statistisch harde uitspraak over de slippage is met zo weinig orders niet mogelijk. Dit sluit aan bij de waarschuwing uit het expertinterview dat liquiditeit en market impact live sterk kunnen verschillen. Kleine orders zeggen weinig over het gedrag van grote orders.
 
 #### 6.6.3 Testscenario's
 
@@ -634,12 +889,20 @@ De situaties uit 6.4 worden zo getest:
 | 11 | Trading engine in `maintenance` of `cancel_only` | ✓ | Als het voorkomt | Geen orders verstuurd, candle overgeslagen en gelogd |
 | 12 | Nieuwe candle terwijl een order nog niet is afgerond | ✓ | — | Candle overgeslagen, geen tweede order |
 | 13 | Tweede order met dezelfde `cl_ord_id` | — | ✓ (handmatig, eenmalig) | Vaststellen of Kraken weigert (6.4.7, punt 1) |
+| 14 | Order boven een limiet uit 6.5.2 (grootte, bedrag, aantal, prijs, spread) | ✓ | ✓ (limiet tijdelijk laag zetten) | Order niet verstuurd, `order_rejected_risk` gelogd met de reden; bij de orderlimiet ook een pauze |
+| 15 | Verlieslimiet bereikt | ✓ | Als het voorkomt | Sessie gepauzeerd, positie blijft staan, melding |
+| 16 | Noodstop niveau 1 en 2 met draaiende worker | ✓ | ✓ | Geen nieuwe orders; alleen eigen orders geannuleerd; bij niveau 2 alleen de eigen positie verkocht |
+| 17 | Noodstop terwijl de worker niet draait | ✓ | ✓ (worker stoppen) | Vlag staat in de database; na de herstart worden geen orders verstuurd en wordt de noodstop uitgevoerd |
+| 18 | Worker valt uit | ✓ | ✓ (worker stoppen) | Melding vanuit de API binnen één candle (maximaal 60 seconden) |
+| 19 | Drie opeenvolgende weigeringen, of een fout met de sleutel | ✓ | ✓ (sleutel bij Kraken tijdelijk intrekken) | Sessie, respectievelijk alle sessies van de gebruiker, gepauzeerd |
 
 Scenario 4, 5 en 12 zijn met echte orders niet betrouwbaar op te wekken. Die worden alleen met de nagebootste exchange getest.
 
 #### 6.6.4 Opzet en succescriteria van de Proof of Concept
 
-**Opzet (voorstel):** een trend-following strategie op één USD-paar, met een timeframe van 1 minuut, gedurende 1 week op het eigen account van de ontwikkelaar. De ordergrootte ligt op ten minste twee keer het hoogste minimum van het paar (`costmin`, of `ordermin` × koers), zodat een koersdaling of afronding de order niet onder het minimum brengt. Bij een order van € 10 kost een aankoop plus een verkoop 2 × 0,80% = 1,6%, dus € 0,16 aan fees. De kosten van de Proof of Concept zitten daarom vooral in koersverlies en niet in fees. Het maximale bedrag van de sessie begrenst dat verlies.
+**Opzet (voorstel):** een trend-following strategie op één USD-paar, met een timeframe van 1 minuut, gedurende 1 week op het eigen account van de ontwikkelaar. De ordergrootte ligt op ten minste twee keer het hoogste minimum van het paar (`costmin`, of `ordermin` × koers), zodat een koersdaling of afronding de order niet onder het minimum brengt. Bij een order van € 10 kost een aankoop plus een verkoop bij het hoogste tarief 2 × 0,80% = 1,6%, dus € 0,16 aan fees. Het volume van de Proof of Concept (tientallen orders van € 10) blijft ver onder de eerste volumegrens van $ 2.500, dus op een account zonder ander handelsvolume geldt dit hoogste tarief (6.2.3). De kosten van de Proof of Concept zitten daarom vooral in koersverlies en niet in fees. Het maximale bedrag van de sessie en de verlieslimieten (6.5.2) begrenzen dat verlies.
+
+**Timeframe van 1 minuut.** Volgens de expert valt een strategie op candles van 1 minuut bij deze fees in de praktijk af (6.5.1). Voor de Proof of Concept is dat geen bezwaar: het doel is het systeem te testen, niet winst te maken. Een korte timeframe levert in een week genoeg orders op om de order lifecycle, de reconciliatie en de schaduwsessie te testen. Er wordt dus verlies verwacht, ongeveer de fees plus de slippage per round trip. Ook voor de Proof of Concept geldt de voorwaarde uit 6.5.1: eerst minimaal 30 afgeronde trades in Paper Trading met dezelfde strategie. Bij een timeframe van 1 minuut is dat binnen een dag haalbaar.
 
 **Succescriteria:**
 
@@ -650,6 +913,7 @@ Scenario 4, 5 en 12 zijn met echte orders niet betrouwbaar op te wekken. Die wor
 | Herstel zonder handwerk | Scenario 6 tot en met 9 eindigen in een kloppende stand zonder handmatige aanpassing van de database | AT-07, ATN-04 |
 | Audit log volledig | Iedere verstuurde order, bevestiging, uitvoering en fout staat met tijdstempel in het log | ATN-03 |
 | Open punten beantwoord | De zes punten uit 6.4.7 zijn beantwoord en verwerkt | — |
+| Risicobeheersing werkt | Scenario 14 tot en met 19 eindigen zoals verwacht; geen order buiten de limieten verstuurd | RISK-01 tot en met RISK-11 |
 | Vergelijking beschikbaar | Prijs-, fee- en volume-afwijking per order en het equity-verschil met de schaduwsessie worden getoond | AT-10, AT-14 |
 
 Voor de prijsafwijking wordt bewust geen norm gesteld. Met het kleine aantal orders is de uitkomst een meting en geen toets. De meting wordt gebruikt om de standaardinstelling voor slippage bij te stellen.
@@ -666,7 +930,7 @@ Voor de prijsafwijking wordt bewust geen norm gesteld. Met het kleine aantal ord
 | Sleutelbeheer Kraken              | Nee, uitgevoerd (6.3.6) | Must | Available Product Analysis |
 | Security Test authenticatie       | Nee, uitgevoerd (6.3.7) | Must | Security Test |
 | Order lifecycle en reconciliatie  | Documentatie uitgevoerd (6.4.1–6.4.6); zes punten te controleren in de Proof of Concept (6.4.7) | Must | Available Product Analysis, Proof of Concept |
-| Risicobeheersing                  | Ja                 | Must       | Expert Interview, Requirements List           |
+| Risicobeheersing                  | Interview uitgevoerd (6.5.1–6.5.9); aanbevolen bronnen nog te raadplegen | Must | Expert Interview, Requirements List, Literature Study |
 | Testaanpak                        | Opzet uitgevoerd (6.6.1–6.6.4); uitvoering in fase 4 en 5 | Should | Proof of Concept, Unit Tests |
 
 ## 7. Hergebruik van bestaande componenten
@@ -685,7 +949,7 @@ Het belangrijkste architectuurprincipe uit het Paper Trading-onderzoek was *gede
 | Row locks en `transaction()` in de repository       | Serialiseert de worker en de API                                                   | Ongewijzigd en nog belangrijker bij echte orders.                                                                  |
 | `recover_sessions`                                  | Herstelt actieve sessies na een herstart                                          | Wordt uitgebreid met reconciliatie: eerst orders met status `pending` of `unknown` opzoeken en de werkelijke stand bij Kraken ophalen, daarna verder gaan (6.4.3, 6.4.4). |
 | Sessiebeheer (pauzeren, hervatten, stoppen, Run again) | Beheert de levenscyclus van een sessie                                         | Hergebruikt. Stoppen sluit de positie met een echte order. *Run again* wordt *Ga live* vanaf een Paper Trading-sessie. |
-| Instellingen-snapshot per sessie (NFR-11)           | Legt fees, slippage en kapitaal vast bij de start                                 | Hergebruikt, aangevuld met de risicolimieten en het maximale bedrag voor de sessie.                                |
+| Instellingen-snapshot per sessie (NFR-11)           | Legt fees, slippage en kapitaal vast bij de start                                 | Hergebruikt, aangevuld met de risicolimieten (6.5.2), het maximale bedrag voor de sessie en het werkelijke fee-tarief van de gebruiker uit `TradeVolume` (6.2.3). |
 | Activiteitenlog (`paper_session_activity`)          | Logt starten, pauzeren, stoppen en fouten                                         | Wordt het audit log: iedere verstuurde order, bevestiging, weigering en automatische stop.                         |
 | `PaperTradingAnalytics` en aggregatie               | Equity curve, drawdown, metrics, gecombineerde portfolio                          | Hergebruikt. De berekening werkt op de opgeslagen orders, ongeacht of deze gesimuleerd of echt zijn.               |
 | Frontend: Paper Trading-pagina                      | Wizard, sessielijst, sessiedetails, grafieken, orders met koppeling naar de grafiek | Hergebruikt, met een duidelijke markering van live sessies, een extra bevestigingsstap en de werkelijke uitvoeringsprijzen. |
@@ -711,7 +975,8 @@ Op basis van de modus van de sessie (`paper` of `live`) wordt de juiste venue ge
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Kraken Trading Client        | Ondertekent private API-verzoeken en plaatst, volgt en annuleert orders via de Kraken REST- en/of geauthenticeerde WebSocket API (Kraken, z.d.-a; Kraken, z.d.-c). Voor de geauthenticeerde WebSocket API wordt eerst via de REST API een token opgevraagd (Kraken, z.d.-b).                  |
 | Execution Listener           | Ontvangt orderupdates en uitvoeringen van Kraken (Kraken, z.d.-d) en werkt de order, positie en het saldo in de database bij.                                      |
-| Risk Manager                 | Controleert iedere order vóór het versturen tegen de limieten van de sessie en de gebruiker, en kan een sessie automatisch stoppen.               |
+| Risk Manager                 | Controleert iedere order vóór het versturen met de elf controles uit 6.5.2, pauzeert sessies automatisch (6.5.3) en voert de noodstop uit (6.5.4). |
+| Notification Service         | Draait in de API. Toont meldingen in de app en verstuurt e-mail bij gebeurtenissen die actie vragen (6.5.6). Controleert de heartbeat van de worker en meldt uitval (6.5.5). |
 | Reconciliation Service       | Vergelijkt periodiek en na een herstart de database met het werkelijke saldo en de open orders bij Kraken.                                        |
 | Credential Service           | Slaat API-sleutels versleuteld op en stelt ze alleen beschikbaar aan de worker.                                                                    |
 | Authenticatie                | Inloggen van gebruikers en het koppelen van alle verzoeken aan een geverifieerde gebruiker, in plaats van een `user_id` in de header. Uitgewerkt in paragraaf 8.6. |
@@ -744,7 +1009,12 @@ De bestaande tabellen kunnen grotendeels worden hergebruikt. Voorgestelde uitbre
 | Tabel / kolom                          | Doel                                                                                          |
 | -------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `paper_sessions.mode`                  | `paper` of `live`. Eventueel wordt de tabel hernoemd naar `trading_sessions`.                  |
-| `paper_sessions.risk_limits`           | Vastgelegde risicolimieten per sessie, naast de bestaande instellingen-snapshot.              |
+| `paper_sessions.risk_limits`           | Vastgelegde risicolimieten per sessie (6.5.2), naast de bestaande instellingen-snapshot.      |
+| `paper_sessions.status`                | Uitgebreid met `emergency_stopped` en een reden bij een automatische pauze (6.5.3, 6.5.4).    |
+| `user_risk_settings` (nieuw)           | Limieten per gebruiker (maximaal bedrag over alle live sessies) en de noodstopvlag (6.5.4).   |
+| `worker_heartbeat` (nieuw)             | Laatste teken van leven van de worker, voor het opmerken van uitval (6.5.5).                  |
+| `notifications` (nieuw)                | Meldingen aan de gebruiker, met kanaal en tijdstip van versturen en lezen (6.5.6).            |
+| `exchange_api_log` (nieuw)             | Ruwe API-verzoeken en antwoorden, zonder sleutel en handtekening (6.5.7).                     |
 | `paper_orders.exchange_order_id`       | Het order-ID van Kraken.                                                                      |
 | `paper_orders.client_order_id`         | De eigen order-ID (UUID), uniek per order. Het bestaande `signal_id` blijft de koppeling naar de candle (6.4.1). |
 | `paper_orders.deadline`                | De `deadline` die met de order is meegestuurd. Na een herstart is daarmee te bepalen of een order met status `unknown` kan worden opgezocht (6.4.3). |
@@ -761,11 +1031,14 @@ De bestaande tabellen kunnen grotendeels worden hergebruikt. Voorgestelde uitbre
 
 De Paper Trading-pagina kan grotendeels worden hergebruikt:
 
-- In de wizard wordt een keuze toegevoegd tussen *Paper* en *Live*. Bij *Live* wordt een extra stap getoond met het gekoppelde account, het maximale bedrag, de risicolimieten en een expliciete bevestiging door de gebruiker.
-- Een live sessie kan alleen worden gestart vanuit een opgeslagen strategie die al een Paper Trading-sessie heeft gehad. Vanuit een Paper Trading-sessie kan de gebruiker *Ga live* kiezen, op dezelfde manier als *Run again*.
+- In de wizard wordt een keuze toegevoegd tussen *Paper* en *Live*. Bij *Live* wordt een extra stap getoond met het gekoppelde account, het maximale bedrag, de risicolimieten, het actuele fee-tarief met de round-trip kosten en een expliciete bevestiging door de gebruiker (6.5.6).
+- Een live sessie kan alleen worden gestart vanuit een Paper Trading-sessie met minimaal 30 afgeronde trades. Vanuit die sessie kan de gebruiker *Ga live* kiezen, op dezelfde manier als *Run again*. Daarbij verschijnt de checklist uit 6.5.1.
+- Bij backtests, Paper Trading- en live sessies worden het resultaat vóór en na kosten, de bruto-opbrengst per trade tegenover de round-trip kosten en de geschatte kosten per jaar getoond (6.5.1).
 - Live sessies krijgen een duidelijk afwijkende markering in de sessielijst en de sessiedetails.
 - In de ordertabel worden de werkelijke uitvoeringsprijs, de werkelijke fee en het verschil met de verwachte prijs getoond.
-- Een noodstopknop stopt alle live sessies van de gebruiker en annuleert open orders.
+- Een noodstopknop met twee niveaus: stoppen, of stoppen en de posities verkopen (6.5.4). De knop staat op iedere pagina met live sessies en vraagt geen extra 2FA-controle. Draait de worker niet, dan staat erbij wat de gebruiker zelf op Kraken kan doen.
+- Bij een gepauzeerde sessie staat de reden van de pauze. Hervatten kan pas na een reconciliatie zonder verschillen en met een recente 2FA-controle (6.5.3).
+- Een meldingenoverzicht in de app (6.5.6).
 
 ### 8.6 Implementatie van authenticatie
 
@@ -1006,13 +1279,13 @@ De requirements zijn opgesteld op basis van de analyse van de bestaande applicat
 | AT-02 | Het systeem moet een gebruiker een Kraken-account laten koppelen met een API-sleutel zonder opnamerechten.               | Must       |
 | AT-03 | Het systeem moet een live sessie kunnen starten met dezelfde strategie, parameters en instellingen als een Paper Trading-sessie. | Must |
 | AT-04 | Het systeem moet signalen van een live sessie omzetten naar echte market orders via Kraken.                            | Must       |
-| AT-05 | Het systeem moet iedere order vóór het versturen controleren op de risicolimieten van de sessie.                       | Must       |
+| AT-05 | Het systeem moet iedere order vóór het versturen controleren op de risicolimieten van de sessie. Uitgewerkt in 9.4.    | Must       |
 | AT-06 | Het systeem moet de volledige order lifecycle verwerken, inclusief gedeeltelijke uitvoering en weigering.              | Must       |
 | AT-07 | Het systeem moet saldo en posities na een herstart en periodiek vergelijken met de werkelijke stand bij Kraken.         | Must       |
-| AT-08 | Het systeem moet een noodstop bieden die alle live sessies stopt en open orders annuleert.                             | Must       |
-| AT-09 | Het systeem moet een live sessie automatisch pauzeren bij verouderde marktdata, herhaalde fouten of een verschil bij de reconciliatie. | Must |
+| AT-08 | Het systeem moet een noodstop bieden die alle live sessies stopt en open orders annuleert. Uitgewerkt in 9.4.          | Must       |
+| AT-09 | Het systeem moet een live sessie automatisch pauzeren bij verouderde marktdata, herhaalde fouten of een verschil bij de reconciliatie. Uitgewerkt in 9.4. | Must |
 | AT-10 | Het systeem moet de werkelijke uitvoeringsprijs en fee vergelijken met de verwachte prijs volgens het fill model.      | Should     |
-| AT-11 | Het systeem moet de gebruiker informeren bij een uitgevoerde order, een weigering of een automatische stop.            | Should     |
+| AT-11 | Het systeem moet de gebruiker informeren bij een uitgevoerde order, een weigering of een automatische stop. Uitgewerkt in 9.4 (RISK-13). | Should     |
 | AT-12 | Het systeem moet strategieën met short posities alleen live laten uitvoeren als margin trading beschikbaar is, en anders long-only. | Should |
 | AT-13 | Het systeem moet limit orders kunnen gebruiken om kosten te verlagen.                                                  | Could      |
 | AT-14 | Het systeem moet bij iedere live sessie een schaduwsessie in Paper Trading uitvoeren en per order de prijs-, fee- en volume-afwijking en het equity-verschil tonen (6.6.2). | Should |
@@ -1058,6 +1331,40 @@ Deze requirements zijn het resultaat van het onderzoek in paragraaf 6.3 en werke
 | AUTH-14 | F  | Het systeem moet inloggen via een externe identity provider (OIDC), zoals Google, ondersteunen. | Mizrachi (2026) | Could |
 | AUTH-15 | F  | Het systeem moet de gebruiker bij het eerste bezoek met een melding die met één klik kan worden gesloten informeren over de functionele inlogcookie. Toestemming is niet nodig; de melding blokkeert de app niet. | Overheid.nl (2026) | Must |
 
+### 9.4 Requirements risicobeheersing
+
+Deze requirements zijn het resultaat van het Expert Interview (6.5, Bijlage B) en werken AT-05, AT-08, AT-09 en AT-11 uit. De genoemde waarden zijn een voorstel voor de Proof of Concept en worden daarna geëvalueerd. De prioriteit volgt de indeling van de expert in maatregelen voor de Proof of Concept en voor later (6.5.8).
+
+| ID      | Type | Requirement | Bron | Prioriteit |
+| ------- | ---- | ----------- | ---- | ---------- |
+| RISK-01 | F  | De Risk Manager moet iedere order vóór het versturen controleren met de elf controles uit 6.5.2, in de daar genoemde volgorde. Een geweigerde order wordt met de reden gelogd (`order_rejected_risk`). | B 2.1, 2.4, 7.2 | Must |
+| RISK-02 | F  | De gebruiker moet het maximale bedrag per sessie, de ordergrootte, het aantal orders per uur en per 24 uur en de verlieslimieten zelf kunnen instellen, maar niet boven de vaste bovengrenzen van het systeem (6.5.2). | B 2.3 | Must |
+| RISK-03 | F  | Het systeem moet een maximaal bedrag per gebruiker over alle live sessies samen afdwingen. | B 2.1 | Must |
+| RISK-04 | F  | Het systeem moet een order weigeren als de mid-prijs meer dan 2% afwijkt van de close van de signaalcandle, of als de spread groter is dan 0,5% van de mid-prijs. | B 2.1, 2.4 | Must |
+| RISK-05 | F  | Het systeem moet een verlieslimiet per dag en per sessie hanteren, als percentage van het bedrag van de sessie en gemeten op de equity. Bij het bereiken wordt de sessie gepauzeerd en krijgt de gebruiker een melding. | B 2.2 | Must |
+| RISK-06 | F  | Het systeem moet een live sessie automatisch pauzeren in de situaties uit de tabel in 6.5.3. Een fout met de sleutel of de rechten pauzeert alle live sessies van de gebruiker. | B 3.1, 3.3, 5.4 | Must |
+| RISK-07 | F  | Een automatische pauze mag nooit posities sluiten. | B 3.2, 5.1 | Must |
+| RISK-08 | F  | Een gepauzeerde sessie mag alleen door de gebruiker worden hervat, na een reconciliatie zonder verschillen en met een recente 2FA-controle. | B 3.4, 7.3; AUTH-06 | Must |
+| RISK-09 | F  | Het systeem moet een noodstop bieden met twee niveaus: (1) geen nieuwe orders en eigen open orders annuleren, (2) daarnaast de eigen posities verkopen. De noodstop annuleert alleen orders met een eigen `cl_ord_id` en vraagt geen extra 2FA-controle. | B 4.1, 4.2 | Must |
+| RISK-10 | NF | De noodstop moet ook werken als de worker niet draait: de vlag wordt door de API in de database gezet, en de worker controleert die vóór iedere order en bij het opstarten. | B 7.2 | Must |
+| RISK-11 | NF | Uitval van de worker moet binnen één candle, en uiterlijk binnen 60 seconden, door de API worden opgemerkt en gemeld. | B 5.1 | Must |
+| RISK-12 | F  | Bij een verschil na een herstart van de worker moet het systeem de stand van Kraken overnemen en de sessie pauzeren. | B 5.3 | Must |
+| RISK-13 | F  | Het systeem moet de gebeurtenissen uit de tabel in 6.5.6 in de app melden, en per e-mail als ze actie vragen. | B 6.1 | Should |
+| RISK-14 | F  | Vóór het starten van een live sessie moet de gebruiker het bedrag, het maximale verlies, het actuele fee-tarief, de round-trip kosten, de Paper Trading-resultaten met hun beperkingen en het gedrag bij storingen zien en expliciet bevestigen. | B 6.2; ATN-06 | Must |
+| RISK-15 | F  | Een live sessie mag alleen worden gestart vanuit een Paper Trading-sessie met minimaal 30 afgeronde trades. | B 1.3 | Must |
+| RISK-16 | F  | Bij *Ga live* moet het systeem een checklist tonen (minimaal 14 dagen, netto resultaat positief, drawdown binnen 1,5 × de backtest) en bij een niet gehaald criterium een expliciete bevestiging vragen. | B 1.3 | Should |
+| RISK-17 | F  | Het systeem moet bij backtests, Paper Trading en live sessies het resultaat vóór en na kosten, de bruto-opbrengst per trade tegenover de round-trip kosten, de geschatte kosten per jaar en een waarschuwing bij een opbrengst onder 2 × de round-trip kosten tonen. | B 1.2 | Should |
+| RISK-18 | F  | Het systeem moet bij het starten van een live sessie het actuele fee-tarief van de gebruiker opvragen via `TradeVolume` en vastleggen in de instellingen-snapshot van de live sessie en de schaduwsessie. | 6.2.3 | Must |
+| RISK-19 | NF | Het systeem moet ruwe API-verzoeken en antwoorden loggen zonder sleutel en handtekening, met alle tijdstippen in UTC met milliseconden, op een met NTP gesynchroniseerde server. | B 6.3; ATN-02 | Must |
+| RISK-20 | NF | Het systeem moet de slippage als verdeling (mediaan, 75e en 90e percentiel), het percentage geweigerde orders en het geschatte gebruik van de rate limit bijhouden. | B 1.1, 1.4, 6.3 | Should |
+| RISK-21 | F  | Het systeem moet per sessie optioneel een beschermende stop-loss bij Kraken kunnen plaatsen. | B 5.2 | Could |
+| RISK-22 | F  | Het systeem moet een noodstop voor het hele platform bieden. In de Proof of Concept volstaat de instelling `LIVE_TRADING_ENABLED`. | B 4.3, 7.3 | Could |
+| RISK-23 | F  | Het systeem moet een sessie die alleen door een tijdelijke technische oorzaak is gepauzeerd, automatisch hervatten als de oorzaak weg is. | B 3.4, 7.3 | Could |
+| RISK-24 | F  | Het systeem moet de spreadgrens relatief aan de normale spread bepalen (3 × de mediaan van de afgelopen 24 uur), met een absolute bovengrens. | B 2.4, 7.3 | Could |
+| RISK-25 | F  | Het systeem moet posities bij een noodstop gespreid afbouwen in plaats van met één market order. | B 4.2, 7.3 | Could |
+
+*B x.y verwijst naar de vraag in Bijlage B.*
+
 ## 10. Implementatieaanpak
 
 De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden getest en levert een werkend geheel op. De eerste twee fases zijn ook zonder echte orders waardevol.
@@ -1067,14 +1374,14 @@ De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden 
 | 1a   | Authenticatie voor de hele applicatie: registreren, inloggen, JWT en refresh tokens, en het vervangen van de `user_id` in headers, query-parameters en request bodies door de gebruiker uit het token (8.6). **Gerealiseerd op 07 december 2026.** | 6.3 (uitgevoerd)          |
 | 1b   | Tweestapsverificatie met TOTP, herstelcodes en step-up voor gevoelige acties (8.6). **Gerealiseerd op 07 december 2026.** De dependency `require_recent_mfa` staat klaar voor de live trading-endpoints in fase 3. Op 08 december 2026 is 2FA verplicht gemaakt voor ieder account, is de minimale wachtwoordlengte naar 8 tekens gegaan en is de cookiemelding toegevoegd. | 6.3 (uitgevoerd)          |
 | 2    | Uitvoering loskoppelen via de execution venue-interface. Paper Trading gaat via de SimulatedVenue; het gedrag blijft hetzelfde en de bestaande tests blijven slagen. **Gerealiseerd op 08 december 2026** (`modules/execution/venue.py`). Een venue die `None` teruggeeft (order nog niet afgerond) laat de portfolio ongewijzigd, en een omkering opent pas een nieuwe positie als de sluitorder bekend is. | -                |
-| 3    | Kraken Trading Client, account koppelen en sleutelbeheer. Orders alleen valideren, nog niet plaatsen.                                                    | 6.2, 6.3.6                |
-| 4    | Order lifecycle, Execution Listener, Risk Manager en reconciliatie. Testen met een nagebootste exchange (testniveau 1) en contracttests met `validate` (testniveau 2). | 6.4 (uitgevoerd), 6.5, 6.6 |
-| 5    | Proof of Concept met echte, kleine orders op het eigen account van de ontwikkelaar, voor rule-based strategieën op de spotmarkt (alleen long), met een schaduwsessie. Beantwoordt de open punten uit 6.4.7. | 6.1, 6.4.7, 6.6.4 |
-| 6    | Frontend: live modus in de wizard, *Ga live*, noodstop en vergelijking met de verwachte prijs.                                                           | -                         |
+| 2b   | Kostenweergave bij backtests en Paper Trading: resultaat vóór en na kosten, bruto-opbrengst per trade tegenover de round-trip kosten, kosten per jaar en een waarschuwing (RISK-17). De standaard taker fee van 0% naar 0,80% zetten en vermelden dat dit het hoogste tarief is (6.2.3). Kan direct worden gebouwd, zonder live functionaliteit. | 6.2.3, 6.5.1 (uitgevoerd) |
+| 3    | Kraken Trading Client, account koppelen en sleutelbeheer. Het actuele fee-tarief opvragen via `TradeVolume` (RISK-18). Orders alleen valideren, nog niet plaatsen. | 6.2, 6.3.6                |
+| 4    | Order lifecycle, Execution Listener, Risk Manager (controles, automatisch pauzeren, noodstop), heartbeat, Notification Service en reconciliatie. Testen met de scenario's 1 tot en met 19 (6.6.3), met een nagebootste exchange (testniveau 1) en contracttests met `validate` (testniveau 2). Vóór de bouw worden RISK-01 tot en met RISK-25 getoetst aan RTS 6, de FIA-checklist en de casus Knight Capital (6.5.9). | 6.4, 6.5 (uitgevoerd), 6.6; Literature Study (6.5.9) |
+| 5    | Proof of Concept met echte, kleine orders op het eigen account van de ontwikkelaar, voor rule-based strategieën op de spotmarkt (alleen long), met een schaduwsessie. Vooraf draait de strategie uit 6.6.4 in Paper Trading met het werkelijke fee-tarief, tot minimaal 30 afgeronde trades (RISK-15). Beantwoordt de open punten uit 6.4.7. Daarna worden de limieten, de spreadgrens en de standaardinstelling voor slippage bijgesteld op basis van de metingen (6.5.2, 6.6.2). | 6.1, 6.4.7, 6.6.4 |
+| 6    | Frontend: live modus in de wizard, *Ga live* met checklist, bevestigingsstap met kosten, noodstop met twee niveaus, meldingen en vergelijking met de verwachte prijs. | 6.5.6                     |
 | 7    | Uitbreiden naar strategieën met short posities (margin) en naar andere gebruikers, afhankelijk van de juridische uitkomst.                               | 6.1, 6.2                  |
 
-**Betekenis voor StratForge:** fase 1 en 2 kunnen direct worden uitgevoerd en verbeteren ook de huidige applicatie. Fase 5 vraagt volgens 6.1.5 geen vergunning, omdat de ontwikkelaar alleen op het eigen account handelt. Fase 7 valt buiten deze fase en kan pas worden uitgevoerd na een Expert Interview, contact met Kraken en schriftelijke toestemming van Kraken (6.1.5, 6.2.1).
-
+**Betekenis voor StratForge:** fase 1, 2 en 2b verbeteren ook de huidige applicatie, zonder echte orders. Fase 2b is de eerstvolgende stap. Fase 5 vraagt volgens 6.1.5 geen vergunning, omdat de ontwikkelaar alleen op het eigen account handelt. Fase 7 valt buiten deze fase en kan pas worden uitgevoerd na een Expert Interview, contact met Kraken en schriftelijke toestemming van Kraken (6.1.5, 6.2.1).
 ## 11. Risico's en aandachtspunten
 
 | Risico                                                      | Gevolg                                              | Maatregel                                                                                     |
@@ -1085,17 +1392,20 @@ De implementatie wordt in fases uitgevoerd. Iedere fase kan afzonderlijk worden 
 | Gelekte database                                            | Wachtwoorden en sessies van gebruikers op straat    | Argon2id met salt, alleen hashes van refresh tokens en herstelcodes, versleuteld TOTP-secret (AUTH-03) |
 | Gestolen token via XSS                                      | Verzoeken uit naam van de gebruiker                 | Geen tokens in localStorage, refresh token in `httpOnly`-cookie, access token 15 minuten geldig (AUTH-07, AUTH-08) |
 | Telefoon met authenticator-app kwijt                        | Gebruiker kan niet meer inloggen                    | Eenmalige herstelcodes bij het instellen van 2FA (AUTH-04)                                    |
-| Worker valt uit terwijl een positie open staat              | Positie wordt niet gesloten bij een exit-signaal    | Monitoring, automatische herstart (systemd), reconciliatie bij het opstarten, melding aan de gebruiker |
-| Verouderde of ontbrekende marktdata                         | Order op basis van een verkeerde prijs              | Geen orders bij quotes ouder dan de bestaande grens van 30 seconden, sessie automatisch pauzeren |
+| Worker valt uit terwijl een positie open staat              | Positie wordt niet gesloten bij een exit-signaal    | Heartbeat met melding vanuit de API binnen één candle, automatische herstart (systemd), reconciliatie bij het opstarten en daarna pauzeren (RISK-11, RISK-12). Later optioneel een stop-loss bij Kraken (RISK-21) |
+| Verouderde of ontbrekende marktdata                         | Order op basis van een verkeerde prijs              | Geen orders bij quotes ouder dan de bestaande grens van 30 seconden; sessie pauzeren bij data die langer dan 5 minuten verouderd is of bij een gat in de candles (6.5.3) |
+| Fout in de strategie of de ordergrootte, waardoor veel of te grote orders worden verstuurd | Groot verlies in korte tijd (vergelijk Knight Capital) | Maximale ordergrootte, maximaal bedrag per sessie en per gebruiker, maximaal aantal orders per uur en per dag, pauzeren bij overschrijding (6.5.2) |
+| Kosten hoger dan verwacht                                   | Strategie is na kosten verliesgevend                | Werkelijk fee-tarief via `TradeVolume`, kostenweergave met break-even en waarschuwing (6.2.3, 6.5.1) |
+| Noodstop werkt niet op het moment dat hij nodig is          | Verlies loopt door                                  | Noodstop via een vlag in de database, ook zonder worker; als laatste middel de sleutel bij Kraken intrekken (6.5.4) |
 | Gebruiker handelt zelf op hetzelfde account                 | Database en exchange lopen uit elkaar               | Reconciliatie, de exchange is leidend, StratForge beheert alleen de eigen positie van de sessie, sessie pauzeren bij een tekort (6.4.4, 6.4.5) |
-| Strategie gedraagt zich live anders dan in Paper Trading    | Verlies voor de gebruiker                           | Alleen *Ga live* na een Paper Trading-sessie, risicolimieten, duidelijke waarschuwingen     |
+| Strategie gedraagt zich live anders dan in Paper Trading    | Verlies voor de gebruiker                           | Alleen *Ga live* na een Paper Trading-sessie met minimaal 30 trades, checklist, verlieslimieten per dag en per sessie, schaduwsessie, duidelijke waarschuwingen (6.5.1, 6.5.2) |
 | Vergunningplicht                                            | Functionaliteit mag niet worden aangeboden          | Automatisch handelen voor anderen is naar verwachting vergunningplichtig (6.1.5). Voorlopig alleen een Proof of Concept voor eigen gebruik |
 
 ## 12. Conclusie
 
 Met de realisatie van Paper Trading is het grootste deel van de technische basis voor Automated Trading al aanwezig. De realtime marktdata, de strategie-uitvoering bij iedere candle close, het voorkomen van dubbele signalen, de persistente portfolio-opslag en het sessiebeheer kunnen zonder grote wijzigingen worden hergebruikt. Door het principe *gedeelde strategie, gescheiden uitvoering* hoeft vooral de uitvoeringslaag te worden uitgebreid met een koppeling naar Kraken.
 
-Er moet echter nog wel onderzoek worden gedaan. De belangrijkste openstaande punten zijn niet technisch van aard, maar juridisch en organisatorisch. Uit de literatuurstudie (6.1) blijkt dat het automatisch plaatsen van orders voor andere gebruikers naar verwachting een vergunningplichtige cryptoactivadienst is, waarschijnlijk portefeuillebeheer (EUR-Lex, 2023; ESMA, 2023; ESMA, 2025). De vergunning van Kraken dekt de dienst van StratForge niet vanzelf (Kraken, 2026d), en de voorwaarden van Kraken vragen schriftelijke toestemming voor een applicatie die voor anderen handelt (Kraken, 2026a). Een Expert Interview en contact met Kraken zijn in deze fase bewust niet gedaan. StratForge richt zich daarom op een Proof of Concept op het eigen account van de ontwikkelaar, alleen long op de spotmarkt. Daarnaast ontbreekt authenticatie in de huidige applicatie, wat voor het werken met echt geld een harde voorwaarde is. Het onderzoek hiernaar is inmiddels uitgevoerd. StratForge gebruikt inloggen met e-mail en wachtwoord, met kortlevende JWT access tokens en intrekbare refresh tokens in een `httpOnly`-cookie (Mizrachi, 2026; OWASP, z.d.-c). Wachtwoorden worden met Argon2id gehasht (Lukic, 2024; OWASP, z.d.-a), en tweestapsverificatie met een authenticator-app is verplicht voor ieder account (OWASP, z.d.-b). Daardoor volstaat een wachtwoord van minimaal 8 tekens (NIST, 2025; OWASP, 2025). De authenticatie is gerealiseerd (8.6) en met een Security Test gecontroleerd (6.3.7); de bevindingen daaruit gaan vooral over de deployment. De order lifecycle en de reconciliatie zijn met de Kraken-documentatie uitgewerkt (6.4). Een order wordt eerst opgeslagen en daarna met een eigen UUID en een `deadline` verstuurd. Bij een onduidelijke uitkomst wordt hij nooit automatisch opnieuw verstuurd, maar na de deadline opgezocht (Kraken, z.d.-a; Kraken, z.d.-s). Zes punten die niet in de documentatie staan, worden in de Proof of Concept gecontroleerd. De testaanpak combineert een nagebootste exchange, contracttests met `validate`, kleine echte orders en een schaduwsessie in Paper Trading. Die schaduwsessie maakt de Proof of Concept ook tot een validatie van de Paper Trading-simulatie (6.6). Op technisch vlak moet de risicobeheersing nog worden onderzocht (6.5).
+Er moet echter nog wel onderzoek worden gedaan. De belangrijkste openstaande punten zijn niet technisch van aard, maar juridisch en organisatorisch. Uit de literatuurstudie (6.1) blijkt dat het automatisch plaatsen van orders voor andere gebruikers naar verwachting een vergunningplichtige cryptoactivadienst is, waarschijnlijk portefeuillebeheer (EUR-Lex, 2023; ESMA, 2023; ESMA, 2025). De vergunning van Kraken dekt de dienst van StratForge niet vanzelf (Kraken, 2026d), en de voorwaarden van Kraken vragen schriftelijke toestemming voor een applicatie die voor anderen handelt (Kraken, 2026a). Een Expert Interview en contact met Kraken zijn in deze fase bewust niet gedaan. StratForge richt zich daarom op een Proof of Concept op het eigen account van de ontwikkelaar, alleen long op de spotmarkt. Daarnaast ontbreekt authenticatie in de huidige applicatie, wat voor het werken met echt geld een harde voorwaarde is. Het onderzoek hiernaar is inmiddels uitgevoerd. StratForge gebruikt inloggen met e-mail en wachtwoord, met kortlevende JWT access tokens en intrekbare refresh tokens in een `httpOnly`-cookie (Mizrachi, 2026; OWASP, z.d.-c). Wachtwoorden worden met Argon2id gehasht (Lukic, 2024; OWASP, z.d.-a), en tweestapsverificatie met een authenticator-app is verplicht voor ieder account (OWASP, z.d.-b). Daardoor volstaat een wachtwoord van minimaal 8 tekens (NIST, 2025; OWASP, 2025). De authenticatie is gerealiseerd (8.6) en met een Security Test gecontroleerd (6.3.7); de bevindingen daaruit gaan vooral over de deployment. De order lifecycle en de reconciliatie zijn met de Kraken-documentatie uitgewerkt (6.4). Een order wordt eerst opgeslagen en daarna met een eigen UUID en een `deadline` verstuurd. Bij een onduidelijke uitkomst wordt hij nooit automatisch opnieuw verstuurd, maar na de deadline opgezocht (Kraken, z.d.-a; Kraken, z.d.-s). Zes punten die niet in de documentatie staan, worden in de Proof of Concept gecontroleerd. De testaanpak combineert een nagebootste exchange, contracttests met `validate`, kleine echte orders en een schaduwsessie in Paper Trading. Die schaduwsessie maakt de Proof of Concept ook tot een validatie van de Paper Trading-simulatie (6.6). De risicobeheersing is onderzocht met een Expert Interview (6.5, Bijlage B). Een Risk Manager controleert iedere order vooraf op vaste limieten, die de gebruiker binnen bovengrenzen zelf instelt. Bij storingen of twijfel over de werkelijke stand wordt een sessie gepauzeerd, zonder posities te sluiten; alleen de gebruiker hervat. Een noodstop met twee niveaus werkt via de database, dus ook als de worker niet draait. Uit het interview blijken de kosten de belangrijkste factor voor live trading. De taker fee is niet vast 0,80%: dat is het hoogste tarief, en de werkelijke fee daalt met het handelsvolume van de gebruiker over 30 dagen (Kraken, z.d.-g). StratForge vraagt daarom het werkelijke tarief op (Kraken, z.d.-v) en toont de kosten naast het bruto resultaat. De voorgestelde waarden van de limieten worden in de Proof of Concept geëvalueerd.
 
 Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fase 1 en 2 van de implementatie uit te voeren, omdat deze ook zonder echte orders waarde hebben. Een Proof of Concept met echte orders kan daarna worden gebouwd voor het eigen account van de ontwikkelaar, met kleine bedragen en alleen voor long-only strategieën op de spotmarkt. Pas wanneer deze Proof of Concept betrouwbaar werkt en de juridische randvoorwaarden duidelijk zijn, kan Automated Trading aan andere gebruikers worden aangeboden.
 
@@ -1114,6 +1424,7 @@ Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fas
 
 - Haalbaarheid van het integreren van Paper Trading binnen StratForge (03 december 2026, bijgewerkt 07 december 2026). [papertrading onderzoek.md](./papertrading%20onderzoek.md)
 - Bijlage A – Expert interview Paper Trading. [interviewpt.md](./interviewpt.md)
+- Bijlage B – Expert interview Risicobeheersing bij Automated Trading. [interview risicobeheersing.md](./interview%20risicobeheersing.md)
 
 ### Exchange-documentatie
 
@@ -1124,7 +1435,7 @@ Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fas
 - Kraken. (z.d.-d). Spot WebSocket API v2 – executions. Geraadpleegd op 8 december 2026, https://docs.kraken.com/api/docs/websocket-v2/executions
 - Kraken. (z.d.-e). Kraken Broker Program | API-partner voor Spot, Futures & xStocks. Geraadpleegd op 8 december 2026, van https://www.kraken.com/institutions/api-partner
 - Kraken. (z.d.-f). Crypto margin trading. Geraadpleegd op 8 december 2026, van https://www.kraken.com/features/margin-trading
-- Kraken. (z.d.-g). Kosten Kraken Pro: spot, futures, stablecoins, marge, xStocks. Geraadpleegd op 8 december 2026, van https://www.kraken.com/pro/fees
+- Kraken. (z.d.-g). Kosten Kraken Pro: spot, futures, stablecoins, marge, xStocks. Geraadpleegd op 9 december 2026, van https://www.kraken.com/pro/fees
 - Kraken. (z.d.-h). Spot REST Rate Limits. Kraken API Center. Geraadpleegd op 8 december 2026, van https://docs.kraken.com/api/docs/guides/spot-rest-ratelimits
 - Kraken. (z.d.-i). Get Tradable Asset Pairs. Kraken API Center. Geraadpleegd op 8 december 2026, van https://docs.kraken.com/api/docs/rest-api/get-tradable-asset-pairs
 - Kraken. (z.d.-j). Start building with Kraken. Kraken API Center. Geraadpleegd op 8 december 2026, van https://docs.kraken.com/
@@ -1139,6 +1450,7 @@ Het advies is om eerst de juridische vragen te onderzoeken en tegelijkertijd fas
 - Kraken. (z.d.-s). Spot API Errors. Kraken API Center. Geraadpleegd op 8 december 2026, van https://docs.kraken.com/api/docs/guides/spot-errors
 - Kraken. (z.d.-t). Spot WebSocket API v2 – balances. Geraadpleegd op 8 december 2026, van https://docs.kraken.com/api/docs/websocket-v2/balances
 - Kraken. (z.d.-u). WebSocket reconnection en Spot WebSocket API v2-introductie. Kraken API Center. Geraadpleegd op 8 december 2026, van https://docs.kraken.com/api/docs/guides/spot-ws-intro en https://docs.kraken.com/exchange/guides/websockets/reconnection.md
+- Kraken. (z.d.-v). Spot REST API – Get Trade Volume. Geraadpleegd op 9 december 2026, van https://docs.kraken.com/api/docs/rest-api/get-trade-volume
 - Kraken. (2026a, 2 december). EEA Terms of Service. Geraadpleegd op 8 december 2026, van https://www.kraken.com/legal/eea-terms
 - Kraken. (2026b, 29 oktober). Een API-sleutel aanmaken op Kraken Pro. Kraken Support. Geraadpleegd op 8 december 2026, van https://support.kraken.com/articles/360000919966-how-to-create-an-api-key
 - Kraken. (2026c, 3 december). Opties, kosten, minimale bedragen en verwerkingstijden voor cash-stortingen. Kraken Support. Geraadpleegd op 8 december 2026, van https://support.kraken.com/hc/en-us/articles/360000381846-Cash-deposit-options-fees-minimums-and-processing-times-
