@@ -6,21 +6,25 @@ from datetime import datetime
 from modules.execution.models import CostModel, Quote
 from modules.execution.order_limits import resolve_order_limits, symbol_for
 from modules.execution.signals import signal_to_target
+from modules.execution.venue import SimulatedVenue
 from modules.paper_trading.services.paper_state import load_portfolio, persist_portfolio
 
 
 class PaperExecutionService:
     # Executes strategy signals for a paper-trading session.
     #
-    # Order sizing, fill prices (ask for buys, bid for sells) and portfolio
-    # accounting come from modules.execution - the same code the event-driven
-    # backtest uses. This class only adds locking and persistence.
+    # Order sizing and portfolio accounting come from modules.execution - the
+    # same code the event-driven backtest uses. How an order is executed is
+    # decided by the venue: the SimulatedVenue (ask for buys, bid for sells)
+    # for paper trading, later a KrakenVenue for live sessions. This class
+    # only adds locking and persistence.
 
-    def __init__(self, repository, portfolio_service=None, currencies_fn=None):
+    def __init__(self, repository, portfolio_service=None, currencies_fn=None, venue=None):
         self.repository = repository
         self.portfolio_service = portfolio_service
         # Returns the instruments (id, symbol) for the exchange minimum order rules.
         self.currencies_fn = currencies_fn
+        self.venue = venue or SimulatedVenue()
 
     def _costs(self, settings: dict, spread_rates, *instrument_ids) -> CostModel:
         limits = resolve_order_limits(instrument_ids, self.currencies_fn)
@@ -110,6 +114,7 @@ class PaperExecutionService:
                 ),
                 sizing=self._sizing(settings),
                 quote=quote,
+                venue=self.venue,
             )
 
             portfolio.mark({int(instrument_id): float(reference_price)})
@@ -176,6 +181,7 @@ class PaperExecutionService:
                 sizing=self._sizing(settings),
                 quote1=quote1,
                 quote2=quote2,
+                venue=self.venue,
             )
 
             portfolio.mark({int(instrument1): float(price1), int(instrument2): float(price2)})

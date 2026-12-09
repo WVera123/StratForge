@@ -4,8 +4,9 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
-from modules.execution.fill_model import base_price, make_fill
+from modules.execution.fill_model import base_price
 from modules.execution.models import CostModel, Fill, Quote
+from modules.execution.venue import SIMULATED_VENUE, ExecutionVenue, OrderRequest
 
 EPSILON = 1e-12
 
@@ -222,6 +223,7 @@ class Portfolio:
         sizing: str = "fixed",
         quote: Quote | None = None,
         allocation_base: float | None = None,
+        venue: ExecutionVenue | None = None,
     ) -> tuple[list[Fill], list[dict]]:
         #Move the position in `instrument_id` to `target` (1 long, -1 short, 0 flat).
         #Closes the current position first; a reversal then opens the new
@@ -237,13 +239,16 @@ class Portfolio:
         if allocation_base is None:
             allocation_base = self.equity()
 
+        if venue is None:
+            venue = SIMULATED_VENUE
+
         fills: list[Fill] = []
         trades: list[dict] = []
 
         if position.direction != 0:
             close_side = "sell" if position.direction > 0 else "buy"
-            fill = make_fill(
-                instrument_id=instrument_id,
+            fill = venue.submit(OrderRequest(
+                instrument_id=int(instrument_id),
                 side=close_side,
                 quantity=abs(position.quantity),
                 reference_price=reference_price,
@@ -251,7 +256,11 @@ class Portfolio:
                 costs=costs,
                 timestamp=timestamp,
                 signal=signal,
-            )
+            ))
+            if fill is None:
+                # The close is still pending at the venue: the new position
+                # is not opened until the close is known (ATN-12).
+                return fills, trades
             trade = self.apply_fill(fill)
             fills.append(fill)
             if trade:
@@ -313,8 +322,8 @@ class Portfolio:
                 quantity = 0.0
 
             if quantity > EPSILON:
-                fill = make_fill(
-                    instrument_id=instrument_id,
+                fill = venue.submit(OrderRequest(
+                    instrument_id=int(instrument_id),
                     side=open_side,
                     quantity=quantity,
                     reference_price=reference_price,
@@ -322,9 +331,10 @@ class Portfolio:
                     costs=costs,
                     timestamp=timestamp,
                     signal=signal,
-                )
-                self.apply_fill(fill)
-                fills.append(fill)
+                ))
+                if fill is not None:
+                    self.apply_fill(fill)
+                    fills.append(fill)
 
         return fills, trades
 
@@ -344,6 +354,7 @@ class Portfolio:
         sizing: str = "fixed",
         quote1: Quote | None = None,
         quote2: Quote | None = None,
+        venue: ExecutionVenue | None = None,
     ) -> tuple[list[Fill], list[dict]]:
         #Long spread = long leg 1 / short leg 2 (and the reverse for short).
         hedge_ratio = float(hedge_ratio or 1.0)
@@ -359,12 +370,12 @@ class Portfolio:
             instrument_id=instrument1, target=target, reference_price=price1,
             timestamp=timestamp, signal=signal, costs=costs,
             allocation_fraction=leg1_fraction, sizing=sizing, quote=quote1,
-            allocation_base=base,
+            allocation_base=base, venue=venue,
         )
         fills2, trades2 = self.rebalance(
             instrument_id=instrument2, target=-target if target else 0,
             reference_price=price2, timestamp=timestamp, signal=signal,
             costs=costs, allocation_fraction=leg2_fraction, sizing=sizing,
-            quote=quote2, allocation_base=base,
+            quote=quote2, allocation_base=base, venue=venue,
         )
         return fills1 + fills2, trades1 + trades2

@@ -24,6 +24,7 @@ from modules.execution.fill_model import make_fill  # noqa: E402
 from modules.execution.models import CostModel, Fill, Quote  # noqa: E402
 from modules.execution.portfolio import Portfolio  # noqa: E402
 from modules.execution.signals import pair_frame, run_strategy, target_states  # noqa: E402
+from modules.execution.venue import OrderRequest, SimulatedVenue  # noqa: E402
 from modules.strategy.schemas.strategy import StrategyPrinciple  # noqa: E402
 from strategies.strategy_factory import StrategyFactory  # noqa: E402
 
@@ -118,6 +119,52 @@ class PortfolioTests(unittest.TestCase):
             replay.apply_fill(fill)
         self.assertAlmostEqual(live.cash, replay.cash, places=9)
         self.assertAlmostEqual(live.position(1).quantity, replay.position(1).quantity, places=12)
+
+
+class PendingVenue:
+    # Accepts every order but never fills it, like a live order whose
+    # outcome is not known yet.
+    def __init__(self):
+        self.orders = []
+
+    def submit(self, order):
+        self.orders.append(order)
+        return None
+
+
+class ExecutionVenueTests(unittest.TestCase):
+    def test_simulated_venue_matches_fill_model(self):
+        costs = CostModel(0.001, 0.0005)
+        quote = Quote(bid=99.0, ask=101.0)
+        order = OrderRequest(instrument_id=1, side="buy", quantity=2.0, reference_price=100.0,
+                             quote=quote, costs=costs, timestamp=T0, signal="long")
+        expected = make_fill(instrument_id=1, side="buy", quantity=2.0, reference_price=100.0,
+                             quote=quote, costs=costs, timestamp=T0, signal="long")
+        self.assertEqual(SimulatedVenue().submit(order), expected)
+
+    def test_pending_order_does_not_change_the_portfolio(self):
+        portfolio = Portfolio(1000, is_spot=True)
+        venue = PendingVenue()
+        fills, trades = portfolio.rebalance(instrument_id=1, target=1, reference_price=100, timestamp=T0,
+                                            signal="buy", costs=CostModel(), allocation_fraction=1.0,
+                                            venue=venue)
+        self.assertEqual((fills, trades), ([], []))
+        self.assertEqual(len(venue.orders), 1)
+        self.assertEqual(venue.orders[0].side, "buy")
+        self.assertEqual(portfolio.cash, 1000)
+        self.assertEqual(portfolio.position(1).direction, 0)
+
+    def test_pending_close_does_not_open_the_reversal(self):
+        portfolio = Portfolio(1000)
+        portfolio.rebalance(instrument_id=1, target=1, reference_price=100, timestamp=T0,
+                            signal="long", costs=CostModel(), allocation_fraction=1.0)
+        venue = PendingVenue()
+        fills, _ = portfolio.rebalance(instrument_id=1, target=-1, reference_price=90, timestamp=T0,
+                                       signal="short", costs=CostModel(), allocation_fraction=1.0,
+                                       venue=venue)
+        self.assertEqual(fills, [])
+        self.assertEqual([o.side for o in venue.orders], ["sell"])
+        self.assertEqual(portfolio.position(1).direction, 1)
 
 
 class CausalityTests(unittest.TestCase):
