@@ -51,7 +51,7 @@ def calculate_session_metrics(session: dict[str, Any], trades: list[dict[str, An
         "win_rate": (len(winners) / len(pnl_values) * 100.0) if pnl_values else None,
         "max_drawdown_percentage": max_drawdown if pnl_values else None,
         "number_of_trades": len(pnl_values),
-        "profit_factor": (gross_profit / gross_loss) if gross_loss > 0 else (None if gross_profit > 0 else 0.0),
+        "profit_factor": ((gross_profit / gross_loss) if gross_loss > 0 else (None if gross_profit > 0 else 0.0)) if pnl_values else None,
         "sharpe_ratio": None,
         "net_realized_pnl": sum(pnl_values),
         "gross_profit": gross_profit,

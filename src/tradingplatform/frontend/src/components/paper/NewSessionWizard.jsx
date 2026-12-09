@@ -219,9 +219,6 @@ export default function NewSessionWizard({
 
               <div className="pt-infobar">
                 <span>Copied into the session when it starts. Later changes in Settings don't affect it.</span>
-                <button type="button" className="pt-link pt-link--teal" onClick={onOpenSettings}>
-                  Edit in Settings →
-                </button>
               </div>
             </>
           )}

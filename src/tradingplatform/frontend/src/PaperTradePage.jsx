@@ -80,7 +80,7 @@ function calculateMetrics(session, trades = []) {
     win_rate: pnls.length ? (wins.length / pnls.length) * 100 : null,
     max_drawdown_percentage: pnls.length ? maxDrawdown : null,
     number_of_trades: pnls.length,
-    profit_factor: grossLosses > 0 ? grossWins / grossLosses : grossWins > 0 ? null : 0,
+    profit_factor: !pnls.length ? null : grossLosses > 0 ? grossWins / grossLosses : grossWins > 0 ? null : 0,
     sharpe_ratio: null,
     net_realized_pnl: pnls.reduce((sum, p) => sum + p, 0),
   };
@@ -390,12 +390,16 @@ export default function PaperTradePage({
   const initialCapital = Number(session?.initial_capital ?? 0);
   const currentEquity = Number(session?.equity ?? session?.cash ?? initialCapital);
   const totalReturnAbs = initialCapital > 0 ? currentEquity - initialCapital : null;
+  const rawUnrealised = session?.unrealized_pnl ?? session?.unrealised_pnl;
+  const sessionUnrealised = rawUnrealised != null && Number.isFinite(Number(rawUnrealised)) ? Number(rawUnrealised) : null;
 
   const performance = {
     metrics: {
       ...(details?.performance?.metrics ?? details?.performance ?? calculateMetrics(session, trades)),
       total_return_abs: totalReturnAbs,
       total_net_profit: totalReturnAbs,
+      total_return_percentage: totalReturnAbs != null ? (totalReturnAbs / initialCapital) * 100 : null,
+      ...(sessionUnrealised != null && { net_unrealized_pnl: sessionUnrealised }),
       currency: details?.performance?.currency ?? "USD",
     },
     equity_curve: details?.equity_curve ?? [],

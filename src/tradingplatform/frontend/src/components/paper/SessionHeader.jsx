@@ -84,12 +84,12 @@ export function AssumptionChips({ settings, onOpenSettings, note }) {
   const a = normalizeAssumptions(settings, { allocationIsFraction: true });
 
   const chips = [
-    { label: `Capital ${fmtMoney(a.initialCapital)}`, tip: TIPS.capital },
-    { label: `Taker fee ${fmtPercent(a.takerFee, 3)}`, tip: TIPS.takerFee },
-    { label: `Slippage ${fmtPercent(a.slippage, 3)}`, tip: TIPS.slippage },
+    { label: `Capital: ${fmtMoney(a.initialCapital)}`, tip: TIPS.capital },
+    { label: `Taker fee: ${fmtPercent(a.takerFee, 3)}`, tip: TIPS.takerFee },
+    { label: `Maker fee: ${fmtPercent(a.makerFee, 3)}`, tip: TIPS.makerFee },
+    { label: `Slippage: ${fmtPercent(a.slippage, 3)}`, tip: TIPS.slippage },
     { label: `Spread: ${describeSpread(a)}`, tip: TIPS.spread },
-    { label: `Sizing: ${describeSizing(a)}`, tip: TIPS.sizing },
-    { label: describeSizing(a), tip: TIPS.sizing },
+    { label: `Sizing: ${describeSizing(a)} allocation`, tip: TIPS.sizing}
   ];
 
   return (
@@ -105,9 +105,6 @@ export function AssumptionChips({ settings, onOpenSettings, note }) {
       </div>
       <div className="pt-infobar">
         <span>{note}</span>
-        <button type="button" className="pt-link pt-link--teal" onClick={onOpenSettings}>
-          Edit in Settings →
-        </button>
       </div>
     </div>
   );

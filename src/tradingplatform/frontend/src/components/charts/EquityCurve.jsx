@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries, AreaSeries, CrosshairMode, createSeriesMarkers } from "lightweight-charts";
 
+function formatDuration(ms) {
+  const minutes = Math.round(ms / 60000);
+  if (minutes < 60) return `${minutes} min`;
+  const hours = minutes / 60;
+  if (hours < 24) return `${hours.toFixed(1)} hours`;
+  const days = hours / 24;
+  return `${days.toFixed(1)} days`;
+}
+
+function formatDrawdownPct(value) {
+  if (value > 0 && value < 0.01) return "<0.01%";
+  return `${value.toFixed(2)}%`;
+}
+
 function withOpacity(color, alpha) {
   if (!color) return "rgba(0, 0, 0, 1)";
 
@@ -150,13 +164,15 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
     let lastTrainPoint = null;
 
     // Advanced Drawdown Tracking
+    // A drawdown period runs from the last peak until equity is back at that
+    // peak. Rising or flat equity is never counted as a drawdown.
     let peak = rawStartCap;
+    let peakDate = cleanData[0]?.timestamp;
+    let inDrawdown = false;
     let maxDd = 0;
     let maxDdDate = null;
+    let maxDdPeriodPeak = null;
     let maxDdDuration = 0; // ms
-    let currentDdStart = cleanData[0]?.timestamp;
-
-    let globalTroughPeakDate = cleanData[0]?.timestamp;
     let recoveryDate = null;
 
     cleanData.forEach(item => {
@@ -190,35 +206,41 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
 
       // Track advanced stats for the summary block
       if (equity >= peak) {
-        if (peak > rawStartCap || equity > rawStartCap) {
-          const duration = new Date(item.timestamp) - new Date(currentDdStart);
-          if (duration > maxDdDuration) {
-            maxDdDuration = duration;
-          }
-          if (maxDd > 0 && !recoveryDate && currentDdStart === globalTroughPeakDate) {
+        if (inDrawdown) {
+          maxDdDuration = Math.max(maxDdDuration, new Date(item.timestamp) - new Date(peakDate));
+          if (maxDdPeriodPeak === peakDate && !recoveryDate) {
             recoveryDate = item.timestamp;
           }
+          inDrawdown = false;
         }
         peak = equity;
-        currentDdStart = item.timestamp;
+        peakDate = item.timestamp;
       } else {
+        inDrawdown = true;
         const drop = (peak - equity) / peak;
         if (drop > maxDd) {
           maxDd = drop;
           maxDdDate = item.timestamp;
-          globalTroughPeakDate = currentDdStart;
+          maxDdPeriodPeak = peakDate;
           recoveryDate = null;
         }
       }
     });
 
+    const lastTimestamp = cleanData[cleanData.length - 1]?.timestamp;
+    if (inDrawdown && lastTimestamp) {
+      // A drawdown that is still open at the end also counts.
+      maxDdDuration = Math.max(maxDdDuration, new Date(lastTimestamp) - new Date(peakDate));
+    }
+
     const currentDd = peak > 0 ? (peak - Number(cleanData[cleanData.length - 1].equity)) / peak : 0;
 
     setDrawdownStats({
+      hasDrawdown: maxDd > 0,
       maxDrawdown: maxDd * 100,
       maxDrawdownDate: maxDdDate,
-      longestDurationDays: Math.floor(maxDdDuration / (1000 * 60 * 60 * 24)),
-      recoveryDays: recoveryDate ? Math.floor((new Date(recoveryDate) - new Date(globalTroughPeakDate)) / (1000 * 60 * 60 * 24)) : null,
+      longestDurationMs: maxDdDuration,
+      recoveryMs: recoveryDate && maxDdDate ? new Date(recoveryDate) - new Date(maxDdDate) : null,
       currentDrawdown: currentDd * 100
     });
 
@@ -449,23 +471,29 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
           <div className="drawdown-summary-item">
             <span className="drawdown-summary-label">Max Drawdown</span>
             <strong className="drawdown-summary-value text-negative">
-              -{drawdownStats.maxDrawdown.toFixed(2)}%
+              -{formatDrawdownPct(drawdownStats.maxDrawdown)}
               {drawdownStats.maxDrawdownDate && ` on ${new Date(drawdownStats.maxDrawdownDate).toLocaleDateString()}`}
             </strong>
           </div>
           <div className="drawdown-summary-item">
             <span className="drawdown-summary-label">Longest Duration</span>
-            <strong className="drawdown-summary-value">{drawdownStats.longestDurationDays} days</strong>
+            <strong className="drawdown-summary-value">
+              {drawdownStats.hasDrawdown ? formatDuration(drawdownStats.longestDurationMs) : "—"}
+            </strong>
           </div>
           <div className="drawdown-summary-item">
             <span className="drawdown-summary-label">Recovery Duration</span>
             <strong className="drawdown-summary-value text-gray">
-              {drawdownStats.recoveryDays ? `${drawdownStats.recoveryDays} days to peak` : "Not recovered during the test period"}
+              {!drawdownStats.hasDrawdown
+                ? "No drawdown"
+                : drawdownStats.recoveryMs != null
+                  ? `${formatDuration(drawdownStats.recoveryMs)} from trough to peak`
+                  : "Not recovered yet"}
             </strong>
           </div>
           <div className="drawdown-summary-item">
             <span className="drawdown-summary-label">Current Drawdown</span>
-            <strong className="drawdown-summary-value">-{drawdownStats.currentDrawdown.toFixed(2)}%</strong>
+            <strong className="drawdown-summary-value">-{formatDrawdownPct(drawdownStats.currentDrawdown)}</strong>
           </div>
         </div>
       )}

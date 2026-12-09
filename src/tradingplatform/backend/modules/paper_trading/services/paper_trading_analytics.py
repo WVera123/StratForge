@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import pandas as pd
@@ -58,9 +58,14 @@ class PaperTradingAnalytics:
             crypto=int(instrument_id), timeframe=timeframe,
             start_date=start, end_date=end,
         )
+        # Candles are stored by open time, but the close price is only known
+        # when the candle closes. The engine stamps fills and marks with that
+        # close time, so the replay does the same. A candle that has not
+        # closed yet is skipped: its "close" is only the latest price.
+        duration = timedelta(minutes=TIMEFRAME_MINUTES.get(timeframe, 1))
         result = []
         for row in rows or []:
-            timestamp = _utc(row["timestamp"])
+            timestamp = _utc(row["timestamp"]) + duration
             close = _number(row.get("close"), float("nan"))
             if math.isfinite(close) and close > 0 and start <= timestamp <= end:
                 result.append({"timestamp": timestamp, "close": close})
@@ -245,7 +250,7 @@ class PaperTradingAnalytics:
             "total_return_abs": total_net_profit,
             "total_net_profit": total_net_profit,
             "max_drawdown_percentage": max_drawdown,
-            "profit_factor": gross_profit / gross_loss if gross_loss > 0 else (None if gross_profit > 0 else 0.0),
+            "profit_factor": (gross_profit / gross_loss if gross_loss > 0 else (None if gross_profit > 0 else 0.0)) if pnls else None,
             "sharpe_ratio": sharpe,
             "win_rate": len(wins) / len(pnls) * 100.0 if pnls else None,
             "number_of_trades": len(pnls),

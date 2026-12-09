@@ -33,9 +33,24 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
     metrics.total_net_profit ??
     null;
 
+  const money = (value) =>
+    new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency,
+      maximumFractionDigits: 2,
+    }).format(Number(value));
+
+  const lastPoint = equityCurve.length ? equityCurve[equityCurve.length - 1] : null;
+  const openUnrealised = Number(metrics.net_unrealized_pnl ?? lastPoint?.unrealized_pnl);
+  const netNote =
+    lastPoint?.has_open_position && Number.isFinite(openUnrealised)
+      ? `of which ${money(openUnrealised)} unrealised (open positions)`
+      : null;
+
   const cards = [
     {
       key: "net",
+      note: netNote,
       label: "Total net profit",
       tip: TIPS.netProfit,
       value:
@@ -139,6 +154,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
                 >
                   {card.value}
                 </strong>
+                {card.note && <small>{card.note}</small>}
               </article>
             ))}
           </div>

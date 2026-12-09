@@ -90,9 +90,7 @@ export default function OpenPositions({
 
         <tbody>
           {positions.map((position, index) => {
-            const pnl =
-              position.realized_pnl ??
-              position.unrealized_pnl;
+            const pnl = position.unrealized_pnl ?? position.unrealised_pnl;
 
             const side = String(
               position.side ?? position.direction ?? "—"

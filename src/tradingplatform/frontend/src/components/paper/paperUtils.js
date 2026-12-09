@@ -127,6 +127,7 @@ export const normalizeAssumptions = (raw = {}, { allocationIsFraction = false } 
   return {
     initialCapital: Number(pick("initialCapital", "initial_capital") ?? 10000),
     takerFee: Number(pick("takerFee", "taker_fee") ?? 0),
+    makerFee: Number(pick("makerFee", "maker_fee") ?? 0),
     slippage: Number(pick("slippage") ?? 0),
     spreadMode: String(pick("spreadMode", "spread_mode") ?? "observed"),
     spread: Number(pick("spread") ?? 0),
@@ -141,7 +142,7 @@ export const describeSpread = (a) =>
     : `observed bid/ask${a.spread > 0 ? ` (fallback ${fmtPercent(a.spread, 3)})` : ""}`;
 
 export const describeSizing = (a) =>
-  `${a.positionSizing === "compounding" ? "Compounding" : "Fixed"} sizing · ${fmtPercent(a.allocationPct, 0)}`;
+  `${a.positionSizing === "compounding" ? "Compounding" : "Fixed"} · ${fmtPercent(a.allocationPct, 0)}`;
 
 // The strategy is evaluated when a candle closes. Candle boundaries are UTC
 // (a daily candle closes at 00:00 UTC), so the next close is the next multiple
@@ -191,6 +192,7 @@ export const TIPS = {
   profitFactor: "Gross profit divided by gross loss of closed trades. Above 1 means winners outweigh losers.",
   sharpe: "Return per unit of volatility. Higher is better; below 1 is usually considered weak.",
   capital: "Virtual money for this session only. Nothing is taken from a real account.",
+  makerFee: "Exchange fee charged on every simulated limit order, as a percentage of the order value.",
   takerFee: "Exchange fee charged on every simulated market order, as a percentage of the order value.",
   slippage: "Extra price paid on top of the bid/ask, to account for the price moving while the order fills.",
   spread: "Difference between the best bid and ask. Observed uses Kraken's live quotes; fixed uses the percentage from Settings.",

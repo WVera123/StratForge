@@ -944,6 +944,46 @@ class PaperTradingService:
                     session.get("id"),
                 )
 
+        if timeframe == "1m":
+            self._mark_live_prices(sessions, instrument_id, current_candle)
+
+    def _mark_live_prices(self, sessions: list[dict], instrument_id: int, current_candle: dict):
+        # Sessions on a longer timeframe only trade when their own candle
+        # closes. In between, their open positions are revalued every minute
+        # at the latest price, so equity and unrealised PnL stay current.
+        # last_processed_at is left alone: no candle of the session was processed.
+        try:
+            price = float(current_candle["open"])
+        except (KeyError, TypeError, ValueError):
+            return
+
+        if price <= 0:
+            return
+
+        for session in sessions:
+            if session.get("timeframe") == "1m":
+                continue
+
+            ids = {int(session["instrument_id"])}
+            if session.get("instrument2_id") is not None:
+                ids.add(int(session["instrument2_id"]))
+
+            if instrument_id not in ids:
+                continue
+
+            try:
+                self._mark_open_positions(
+                    int(session["id"]),
+                    {instrument_id: price},
+                    None,
+                    statuses=("running", "paused"),
+                )
+            except Exception:
+                logger.exception(
+                    "Live revaluation failed for paper-trading session %s",
+                    session.get("id"),
+                )
+
     def _process_session_candle(
         self,
         session: dict,
@@ -1075,21 +1115,31 @@ class PaperTradingService:
         timestamp: datetime,
     ):
         # A paused session places no orders, but its open positions keep their
-        # market value: revalue them at the new candle's open price. The row lock
-        # makes sure a concurrent resume or stop is not overwritten.
+        # market value: revalue them at the new candle's open price.
+        self._mark_open_positions(session_id, prices, timestamp, statuses=("paused",))
+
+    def _mark_open_positions(
+        self,
+        session_id: int,
+        prices: dict[int, float],
+        timestamp: datetime | None,
+        *,
+        statuses: tuple[str, ...],
+    ):
+        # The row lock makes sure a concurrent order, resume or stop is not overwritten.
         with self.repository.transaction() as conn:
             locked = self.repository.get_session(session_id, conn=conn, for_update=True)
 
-            if locked is None or locked.get("status") != "paused":
+            if locked is None or locked.get("status") not in statuses:
                 return
 
-            open_positions = [
-                position
+            open_instruments = {
+                int(position["instrument_id"])
                 for position in self.repository.get_positions(session_id, conn=conn)
                 if float(position.get("quantity") or 0) != 0
-            ]
+            }
 
-            if not open_positions:
+            if not open_instruments.intersection(int(i) for i in prices):
                 return
 
             self.portfolio_service.mark_to_market(

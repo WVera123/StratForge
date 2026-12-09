@@ -180,6 +180,59 @@ class PausedSessionTests(unittest.TestCase):
         self.assertEqual(repo.portfolio_updates, [])
 
 
+class LivePriceTests(unittest.TestCase):
+    def open_long(self):
+        return [{
+            "instrument_id": 1, "quantity": 2.0, "average_entry_price": 100.0,
+            "current_price": 100.0, "realized_pnl": 0.0, "entry_fees": 0.0,
+        }]
+
+    def minute_candle(self, service, instrument_id=1, open_price=105.0):
+        closed = datetime.now(timezone.utc).replace(second=0, microsecond=0) - timedelta(minutes=1)
+        service._process_completed_candle(
+            {"timeframe": "1m", "timestamp": closed, "instrument_id": instrument_id},
+            {"timeframe": "1m", "timestamp": closed + timedelta(minutes=1),
+             "instrument_id": instrument_id, "open": open_price},
+        )
+
+    def test_open_position_is_revalued_every_minute_without_trading(self):
+        repo = FakeRepository(positions=self.open_long())
+        repo.session["cash"] = 800
+        self.minute_candle(make_service(repo), open_price=105.0)
+
+        self.assertEqual(repo.orders, [])
+        self.assertEqual(repo.claims, {})
+        self.assertAlmostEqual(repo.positions[1]["current_price"], 105.0)
+        self.assertAlmostEqual(repo.session["unrealized_pnl"], 10.0)
+        self.assertAlmostEqual(repo.session["equity"], 810.0)
+        # No candle of the session itself was processed.
+        self.assertIsNone(repo.portfolio_updates[-1]["timestamp"])
+
+    def test_paused_session_is_revalued_too(self):
+        repo = FakeRepository(status="paused", positions=self.open_long())
+        self.minute_candle(make_service(repo), open_price=95.0)
+
+        self.assertAlmostEqual(repo.positions[1]["current_price"], 95.0)
+
+    def test_session_without_positions_is_left_alone(self):
+        repo = FakeRepository()
+        self.minute_candle(make_service(repo))
+
+        self.assertEqual(repo.portfolio_updates, [])
+
+    def test_other_instrument_is_ignored(self):
+        repo = FakeRepository(positions=self.open_long())
+        self.minute_candle(make_service(repo), instrument_id=2)
+
+        self.assertEqual(repo.portfolio_updates, [])
+
+    def test_stopped_session_is_not_revalued(self):
+        repo = FakeRepository(status="stopped", positions=self.open_long())
+        self.minute_candle(make_service(repo))
+
+        self.assertEqual(repo.portfolio_updates, [])
+
+
 class RunAgainTests(unittest.TestCase):
     def test_run_again_copies_parameters_and_settings(self):
         repo = FakeRepository(status="stopped")
