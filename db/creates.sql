@@ -283,3 +283,39 @@ CREATE TABLE IF NOT EXISTS market_spread_stats (
     samples INTEGER NOT NULL,
     PRIMARY KEY (instrument_id, bucket_start)
 );
+
+CREATE TABLE IF NOT EXISTS exchange_credentials (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    exchange VARCHAR(20) NOT NULL DEFAULT 'kraken',
+    key_suffix VARCHAR(4) NOT NULL,
+    encrypted_credentials TEXT NOT NULL,
+    permissions JSONB NOT NULL,
+    linked_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS exchange_jobs (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind VARCHAR(40) NOT NULL,
+    params JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status VARCHAR(16) NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed')),
+    result JSONB,
+    error TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    started_at TIMESTAMPTZ,
+    finished_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS ix_exchange_jobs_queued ON exchange_jobs (id) WHERE status = 'queued';
+
+CREATE TABLE IF NOT EXISTS exchange_api_log (
+    id BIGSERIAL PRIMARY KEY,
+    user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    endpoint VARCHAR(64) NOT NULL,
+    request_params JSONB,
+    http_status INTEGER,
+    response JSONB,
+    error TEXT,
+    started_at TIMESTAMPTZ NOT NULL,
+    finished_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_exchange_api_log_user ON exchange_api_log (user_id, started_at DESC);
