@@ -1,4 +1,4 @@
-@startuml at-sequence-signaal-order
+@startuml sequence-signal-order
 
 title Automated Trading - Verloop van een signaal tot een echte order
 

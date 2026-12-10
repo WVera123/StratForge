@@ -1,0 +1,149 @@
+@startuml sequence-start-automatic-trading
+
+title Automated Trading - Gebruikersflow: sleutel koppelen, sessie starten, beheren en bekijken
+
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+
+actor "Gebruiker" as user
+participant "Kraken\n(website)" as krakenweb
+box "StratForge" #F4F6FB
+  participant "Frontend\n(Automated Trading-pagina)" as fe #FFF4D6
+  participant "Backend API" as api
+  database "PostgreSQL" as db
+  participant "Market Data Worker" as worker
+end box
+participant "Kraken API" as kraken
+
+== 1. Uitleg en API-sleutel aanmaken ==
+
+user -> fe : Automated Trading-pagina openen
+fe -> api : GET gekoppeld account
+api -> db : exchange_credentials ophalen
+db --> api : geen sleutel
+api --> fe : niet gekoppeld
+fe --> user : uitleg, benodigde rechten (6.3.6)\nen link naar Kraken API-instellingen
+user -> krakenweb : API-sleutel aanmaken\n(zonder opnamerechten, met IP-beperking)
+krakenweb --> user : API-sleutel + private key
+
+== 2. Sleutel koppelen ==
+
+user -> fe : sleutel invullen
+fe -> user : 2FA-code vragen (step-up, AUTH-06)
+user -> fe : 2FA-code
+fe -> api : POST sleutel koppelen
+activate api
+api -> kraken : Balance
+kraken --> api : saldo (sleutel werkt)
+api -> kraken : WithdrawInfo
+alt WithdrawInfo lukt (sleutel heeft opnamerechten)
+  kraken --> api : resultaat
+  api --> fe : sleutel geweigerd
+  fe --> user : "Maak een sleutel zonder opnamerechten"
+else WithdrawInfo geweigerd
+  kraken --> api : EGeneral:Permission denied
+  api -> api : versleutelen met publieke sleutel\n(alleen de worker kan ontsleutelen)
+  api -> db : exchange_credentials opslaan
+  api --> fe : gekoppeld (laatste 4 tekens)
+  fe --> user : account gekoppeld
+end
+deactivate api
+
+== 3. Live sessie starten ==
+
+alt Ga live vanuit een Paper Trading-sessie
+  user -> fe : Ga live bij een Paper Trading-sessie
+  fe -> api : resultaten en checklist ophalen
+else Direct vanuit een strategie
+  user -> fe : nieuwe sessie: strategie + handelspaar kiezen
+  fe -> api : resultaten Paper Trading van deze strategie ophalen
+end
+api -> db : afgeronde trades, duur, resultaat, drawdown
+api --> fe : checklist (6.5.1)
+user -> fe : bedrag en risicolimieten instellen\n(binnen de bovengrenzen, 6.5.2)
+fe -> api : voorbereiding live sessie
+activate api
+api -> db : al een live sessie op dit handelspaar? (AT-15)
+api -> worker : fee-tarief opvragen
+worker -> kraken : TradeVolume
+kraken --> worker : taker fee
+worker --> api : taker fee
+api --> fe : fee, round-trip kosten, maximaal verlies
+deactivate api
+fe --> user : bevestigingsscherm: bedrag, limieten, kosten,\nPaper-resultaten met beperkingen, gedrag bij storingen
+opt Minder dan 30 afgeronde trades of checklist niet gehaald
+  fe --> user : waarschuwing: resultaten zeggen weinig
+end
+user -> fe : "Ik begrijp dat dit echt geld is" + 2FA-code
+fe -> api : POST live sessie starten
+activate api
+api -> db : sessie (mode = live), instellingen-snapshot,\nrisicolimieten en mandaat (ATN-09) opslaan
+api -> db : schaduwsessie (Paper Trading) opslaan
+api --> fe : sessie actief
+deactivate api
+worker -> db : nieuwe live sessie oppakken
+
+== 4. Sessie draait ==
+
+ref over worker, kraken
+  Verloop van een signaal tot een echte order
+  (sequence-signal-order)
+end ref
+loop Zolang de pagina open is
+  fe -> api : status, orders en equity ophalen
+  api -> db : sessie, orders, fills
+  api --> fe : actuele stand
+end
+
+== 5. Pauzeren en hervatten ==
+
+user -> fe : Pauzeren
+fe -> api : POST pauzeren
+api -> db : status = paused
+note right of worker : verstuurt geen nieuwe orders;\nposities blijven staan
+user -> fe : Hervatten + 2FA-code
+fe -> api : POST hervatten
+api -> db : status = resume_requested
+worker -> kraken : reconciliatie (saldo, orders)
+alt Geen verschillen
+  worker -> db : status = active
+else Verschil
+  worker -> db : blijft gepauzeerd + reden
+  api --> fe : melding met reden
+end
+
+== 6. Stoppen ==
+
+user -> fe : Stoppen
+fe -> api : POST stoppen
+api -> db : status = stopping
+worker -> worker : spreadcontrole
+worker -> kraken : market order: eigen positie verkopen
+kraken --> worker : uitvoering
+worker -> db : fill opslaan, status = stopped
+api --> fe : sessie gestopt
+
+== 7. Prestaties bekijken ==
+
+user -> fe : sessiedetails openen
+fe -> api : GET prestaties
+api -> db : orders en fills
+api -> api : PaperTradingAnalytics: equity curve,\nmetrics, kosten, vergelijking schaduwsessie
+api --> fe : grafieken en metrics
+
+== 8. Noodstop (op ieder moment) ==
+
+opt Noodstop
+  user -> fe : Noodstop (niveau 1 of 2) + bevestiging, geen 2FA
+  fe -> api : POST noodstop
+  api -> db : vlag gebruiker + alle live sessies\nemergency_stopped (één transactie)
+  worker -> db : vlag gelezen
+  worker -> kraken : eigen open orders annuleren (cl_ord_id)
+  opt Niveau 2
+    worker -> kraken : eigen posities verkopen
+  end
+end
+
+@enduml
