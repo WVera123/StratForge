@@ -7,6 +7,7 @@ from typing import Any
 
 import pandas as pd
 
+from modules.execution.costs import cost_summary, order_spread_cost
 from modules.execution.metrics import annualized_sharpe, periods_per_year
 from modules.execution.models import Fill
 from modules.execution.portfolio import Portfolio
@@ -242,6 +243,25 @@ class PaperTradingAnalytics:
         exposure_periods = sum(1 for p in equity_curve if p.get("has_open_position"))
         total_periods = len(equity_curve)
         exposure = exposure_periods / total_periods * 100.0 if total_periods else 0.0
+        total_spread = sum(order_spread_cost(o) for o in filled_orders)
+        settings = session.get("settings") or {}
+        if not isinstance(settings, dict):
+            settings = {}
+        start = session.get("created_at")
+        end = session.get("stopped_at") or (equity_curve[-1].get("timestamp") if equity_curve else None)
+        costs = cost_summary(
+            net_result=total_net_profit,
+            fees=total_fees,
+            slippage=total_slippage,
+            spread=total_spread,
+            closed_trades=closed_trades,
+            initial_capital=initial,
+            start=start,
+            end=end,
+            taker_fee_rate=_number(settings.get("takerFee", settings.get("taker_fee"))) / 100.0,
+            slippage_rate=_number(settings.get("slippage")) / 100.0,
+            spread_rate=_number(settings.get("spread")) / 100.0,
+        )
         net_realized = sum(pnls)
         net_unrealized = _number(equity_curve[-1].get("unrealized_pnl")) if equity_curve else 0.0
 
@@ -260,6 +280,8 @@ class PaperTradingAnalytics:
             "market_exposure_percentage": exposure,
             "total_fees": total_fees,
             "total_slippage": total_slippage,
+            "total_spread_cost": total_spread,
+            "cost_summary": costs,
             "exit_reasons": exit_reasons,
             "net_realized_pnl": net_realized,
             "net_unrealized_pnl": net_unrealized,

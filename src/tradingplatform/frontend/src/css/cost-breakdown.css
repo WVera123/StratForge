@@ -1,0 +1,179 @@
+.cost-breakdown {
+  grid-column: 1 / -1;
+}
+
+.cost-breakdown__warning {
+  display: flex;
+  gap: 10px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--sf-amber);
+  border-left-width: 4px;
+  border-radius: var(--sf-radius-sm, 6px);
+  background: var(--sf-amber-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cost-breakdown__warning strong {
+  display: block;
+  color: var(--sf-amber);
+}
+
+.cost-breakdown__warning-icon {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--sf-amber);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.cost-breakdown__compare {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.cost-breakdown__compare > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border: 1px solid #edf0f5;
+  border-radius: 8px;
+}
+
+.cost-breakdown__compare span,
+.cost-breakdown__compare small {
+  color: #8992a8;
+  font-size: 11px;
+}
+
+.cost-breakdown__compare strong {
+  color: #35405b;
+  font-size: 16px;
+}
+
+.cost-breakdown__compare strong.text-positive {
+  color: var(--sf-teal);
+}
+
+.cost-breakdown__compare strong.text-negative {
+  color: #dc6464;
+}
+
+.cost-breakdown__chart {
+  margin-bottom: 8px;
+}
+
+.cost-breakdown__chart-title {
+  margin: 0 0 8px;
+  color: #8992a8;
+  font-size: 11px;
+}
+
+.cost-breakdown__empty {
+  margin: 0;
+  color: #8992a8;
+  font-size: 12px;
+}
+
+.cost-breakdown__row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 64px;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.cost-breakdown__row strong {
+  color: #35405b;
+  font-size: 12px;
+  text-align: right;
+}
+
+.cost-breakdown__label {
+  color: #35405b;
+  font-size: 11px;
+}
+
+.cost-breakdown__track {
+  position: relative;
+  height: 14px;
+}
+
+.cost-breakdown__track--axis {
+  height: 18px;
+}
+
+.cost-breakdown__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 4px 4px 0;
+}
+
+.cost-breakdown__bar--gross {
+  background: var(--sf-teal);
+}
+
+.cost-breakdown__bar--gross.is-below {
+  background: var(--sf-amber);
+}
+
+.cost-breakdown__bar--cost {
+  background: #8992a8;
+}
+
+.cost-breakdown__marker {
+  position: absolute;
+  top: -46px;
+  bottom: 0;
+  border-left: 1px dashed #35405b;
+}
+
+.cost-breakdown__marker--warn {
+  border-left-color: var(--sf-amber);
+}
+
+.cost-breakdown__marker em {
+  position: absolute;
+  bottom: 0;
+  left: 4px;
+  color: #8992a8;
+  font-size: 10px;
+  font-style: normal;
+  white-space: nowrap;
+}
+
+@media (max-width: 700px) {
+  .cost-breakdown__compare {
+    grid-template-columns: 1fr;
+  }
+
+  .cost-breakdown__row {
+    grid-template-columns: 100px minmax(0, 1fr) 56px;
+  }
+}
+
+/* Tooltips may extend past the card, so the card does not clip them; the
+   header keeps the rounded top corners itself. Bubbles open to the right of
+   the (i) icon instead of centred on it, so they never leave the left edge. */
+.backtest-metrics-card.cost-breakdown {
+  overflow: visible;
+}
+
+.cost-breakdown > .exit-reasons-header {
+  border-radius: 12px 12px 0 0;
+}
+
+.cost-breakdown .pt-infotip .pt-infotip__bubble {
+  left: -8px;
+  transform: none;
+}

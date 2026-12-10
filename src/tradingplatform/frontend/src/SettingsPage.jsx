@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 
 import AccountSettings from "./components/AccountSettings";
+import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
 
 function SettingsPage({ settings, onSaveSettings }) {
   const [formData, setFormData] = useState({
     initialCapital: settings.initialCapital ?? 10000,
-    takerFee: settings.takerFee ?? 0,
-    makerFee: settings.makerFee ?? 0,
+    takerFee: settings.takerFee ?? DEFAULT_TAKER_FEE,
+    makerFee: settings.makerFee ?? DEFAULT_MAKER_FEE,
     slippage: settings.slippage ?? 0,
     positionSizing: settings.positionSizing ?? "fixed",
     positionAllocation: settings.positionAllocation ?? 100,
@@ -18,8 +19,8 @@ function SettingsPage({ settings, onSaveSettings }) {
   useEffect(() => {
     setFormData({
       initialCapital: settings.initialCapital ?? 10000,
-      takerFee: settings.takerFee ?? 0,
-      makerFee: settings.makerFee ?? 0,
+      takerFee: settings.takerFee ?? DEFAULT_TAKER_FEE,
+      makerFee: settings.makerFee ?? DEFAULT_MAKER_FEE,
       slippage: settings.slippage ?? 0,
       positionSizing: settings.positionSizing ?? "fixed",
       positionAllocation: settings.positionAllocation ?? 100,
@@ -46,8 +47,8 @@ function SettingsPage({ settings, onSaveSettings }) {
   const handleReset = async () => {
     const defaults = {
       initialCapital: 10000,
-      takerFee: 0,
-      makerFee: 0,
+      takerFee: DEFAULT_TAKER_FEE,
+      makerFee: DEFAULT_MAKER_FEE,
       slippage: 0,
       positionSizing: "fixed",
       positionAllocation: 100,
@@ -82,6 +83,7 @@ function SettingsPage({ settings, onSaveSettings }) {
 
               <label htmlFor="takerFee" style={{ marginTop: '9px' }}>Exchange Taker Fee (%)</label>
               <input id="takerFee" name="takerFee" type="number" step="0.001" min="0" value={formData.takerFee} onChange={handleChange} required />
+              <small>Signals are executed as market orders, so only the taker fee is charged. The defaults of 0.80% taker and 0.40% maker are Kraken's highest rates (30-day volume under $ 2,500); with more volume the fee is lower, e.g. 0.38% from $ 10,000. Your own rate is shown in your Kraken account under fees.</small>
             </div>
             <div className="form-group">
               <p className="settings-eyebrow">Slippage Control</p>

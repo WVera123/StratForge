@@ -14,6 +14,7 @@ from indicators.indicator_service import IndicatorService
 from modules.execution.backtester import EventDrivenBacktester
 from modules.execution.metrics import annualized_sharpe, periods_per_year
 from modules.execution.backtester import INSTRUMENT_A, INSTRUMENT_B
+from modules.execution.costs import cost_summary, maker_fee_percent, taker_fee_percent
 from modules.execution.models import CostModel
 from modules.execution.spread import resolve_spreads
 from modules.execution.order_limits import resolve_order_limits
@@ -420,6 +421,24 @@ class BacktestService:
         return costs.with_spreads(placeholder_rates).with_order_limits(placeholder_limits), info
 
     @staticmethod
+    def _cost_summary(run, costs, initial_capital):
+        curve = run.equity_curve
+        ending = float(curve[-1]["equity"]) if curve else float(initial_capital)
+        return cost_summary(
+            net_result=ending - float(initial_capital),
+            fees=run.total_fees,
+            slippage=run.total_slippage_cost,
+            spread=run.total_spread_cost,
+            closed_trades=run.closed_trades,
+            initial_capital=initial_capital,
+            start=curve[0]["timestamp"] if curve else None,
+            end=curve[-1]["timestamp"] if curve else None,
+            taker_fee_rate=costs.taker_fee_rate,
+            slippage_rate=costs.slippage_rate,
+            spread_rate=costs.spread_for(INSTRUMENT_A),
+        )
+
+    @staticmethod
     def _execution_metrics(run, costs):
         return {
             "total_slippage_cost": float(run.total_slippage_cost),
@@ -502,6 +521,7 @@ class BacktestService:
             )
 
         formatted["metrics"].update(self._execution_metrics(run, costs))
+        formatted["metrics"]["cost_summary"] = self._cost_summary(run, costs, initial_capital)
         if spread_info:
             formatted["metrics"]["spread_mode"] = spread_info.get("spread_mode")
             formatted["metrics"]["spread_details"] = spread_info.get("spreads")
@@ -839,8 +859,8 @@ class BacktestService:
         position_sizing = getattr(request, "position_sizing", "fixed")
         position_allocation = float(getattr(request, "position_allocation", 1.0))
         initial_capital = float(getattr(request, "initial_capital", self.STARTING_CAPITAL))
-        maker_fee = float(user_settings.get("maker_fee", 0.0)) / 100.0
-        taker_fee = float(user_settings.get("taker_fee", 0.0)) / 100.0
+        maker_fee = maker_fee_percent(user_settings, "maker_fee", "makerFee") / 100.0
+        taker_fee = taker_fee_percent(user_settings, "taker_fee", "takerFee") / 100.0
         slippage_rate = float(user_settings.get("slippage", 0.0)) / 100.0
 
         # Spreads/order limits and the candles are fetched once for the whole
@@ -1014,12 +1034,14 @@ class BacktestService:
     @staticmethod
     def _break_even_bps(rows):
         # Smallest slippage (bps) at which the total return drops to zero,
-        # by linear interpolation between the tested values.
+        # by linear interpolation between the tested values. None when the
+        # strategy already loses at the lowest tested level, or still wins
+        # at the highest.
         ordered = sorted(rows, key=lambda row: row["slippage_bps"])
         if not ordered:
             return None
         if ordered[0]["total_return_percentage"] <= 0:
-            return float(ordered[0]["slippage_bps"])
+            return None
 
         for previous, current in zip(ordered, ordered[1:]):
             r0 = previous["total_return_percentage"]
@@ -1029,6 +1051,18 @@ class BacktestService:
                 if r0 == r1:
                     return float(b1)
                 return float(b0 + (b1 - b0) * r0 / (r0 - r1))
+        return None
+
+    @staticmethod
+    def _depleted_at(run, metrics, initial_capital):
+        # Moment the account was used up: either the equity reached zero, or
+        # it became too small for the exchange minimum order, after which no
+        # trade can be opened and the result no longer changes.
+        if run.ruined_at:
+            return run.ruined_at
+        ending = float(metrics.get("ending_capital") or 0.0)
+        if run.first_skipped_order and ending < 0.01 * float(initial_capital):
+            return run.first_skipped_order.get("timestamp")
         return None
 
     def slippage_sensitivity(self, request, user_id: int):
@@ -1118,6 +1152,7 @@ class BacktestService:
                 "number_of_trades": int(metrics["number_of_trades"]),
                 "total_fees": float(run.total_fees),
                 "total_slippage_cost": float(run.total_slippage_cost),
+                "depleted_at": self._depleted_at(run, metrics, initial_capital),
             })
 
         return {
@@ -1131,5 +1166,8 @@ class BacktestService:
             "spread_details": spread_info.get("spreads"),
             "current_slippage_bps": current_bps,
             "break_even_slippage_bps": self._break_even_bps(rows),
+            "unprofitable_at_lowest": bool(rows) and min(
+                rows, key=lambda row: row["slippage_bps"]
+            )["total_return_percentage"] <= 0,
             "results": rows,
         }

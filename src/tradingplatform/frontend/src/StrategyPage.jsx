@@ -26,6 +26,7 @@ import MinimumOrderWarning from "./components/MinimumOrderWarning";
 import { STRATEGY_TIPS } from "./components/strategyTips";
 import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
 import { apiFetch } from "./helpers/auth";
+import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Last day of market data a backtest may use. Keep equal to
@@ -122,7 +123,7 @@ export function StrategyChart({ result, currencies, startDate, endDate, focusedT
 
 export default function StrategyPage({ BASE_URL, builderMode, currencies, principles, settings, onClose, onStrategiesChanged }) {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const processedRouteRef = useRef("");
   const [pendingRouteBacktest, setPendingRouteBacktest] = useState(false);
 
@@ -131,6 +132,9 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const [loadingStrategies, setLoadingStrategies] = useState(false);
 
   const [strategyName, setStrategyName] = useState("");
+  // Title of the strategy as stored; a different title saves a new strategy.
+  const [savedTitle, setSavedTitle] = useState("");
+  const [showRenameChoice, setShowRenameChoice] = useState(false);
   const [principle, setPrinciple] = useState("");
   const [crypto1, setCrypto1] = useState("");
   const [crypto2, setCrypto2] = useState("");
@@ -392,8 +396,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
             parameters: parameterValues,
             position_sizing: positionSizing,
             initial_capital: Number(settings.initialCapital ?? 10000),
-            maker_fee: Number((settings.makerFee ?? 0) / 100),
-            taker_fee: Number((settings.takerFee ?? 0) / 100),
+            maker_fee: Number((settings.makerFee ?? DEFAULT_MAKER_FEE) / 100),
+            taker_fee: Number((settings.takerFee ?? DEFAULT_TAKER_FEE) / 100),
             slippage_rate: Number((settings.slippage ?? 0) / 100)
           })
         });
@@ -548,6 +552,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     clearContextualError();
     if (!strategyId) {
       setStrategyName("");
+      setSavedTitle("");
       setPrinciple("");
       setCrypto1("");
       setCrypto2("");
@@ -563,6 +568,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       return;
     }
     setStrategyName(strategy.title || "");
+    setSavedTitle(strategy.title || "");
     setCrypto1(strategy.crypto1 ? String(strategy.crypto1) : "");
     setCrypto2(strategy.crypto2 ? String(strategy.crypto2) : "");
     setTimeframe(strategy.timeframe || "");
@@ -649,6 +655,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     fetchPreview();
   }
 
+  const savesAsNew = Boolean(selectedStrategyId) && strategyName.trim() !== savedTitle;
+
   async function handleSaveStrategy() {
     if (!validatePreviewConfiguration()) return;
     if (!strategyName.trim()) {
@@ -656,7 +664,18 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       return;
     }
 
-    const saved = await fetchSave();
+    // A changed title on a saved strategy: let the user choose rename or copy.
+    if (savesAsNew) {
+      setShowRenameChoice(true);
+      return;
+    }
+
+    await saveAndPreview("update");
+  }
+
+  async function saveAndPreview(saveMode) {
+    setShowRenameChoice(false);
+    const saved = await fetchSave(saveMode);
     if (saved) {
       await fetchPreview();
     }
@@ -677,8 +696,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         parameters: parameterValues,
         position_sizing: settings.positionSizing || "fixed",
         initial_capital: Number(settings.initialCapital ?? 10000),
-        maker_fee: Number((settings.makerFee ?? 0) / 100),
-        taker_fee: Number((settings.takerFee ?? 0) / 100),
+        maker_fee: Number((settings.makerFee ?? DEFAULT_MAKER_FEE) / 100),
+        taker_fee: Number((settings.takerFee ?? DEFAULT_TAKER_FEE) / 100),
         slippage_rate: Number((settings.slippage ?? 0) / 100)
       };
       const response = await apiFetch(`${BASE_URL}/strategies/preview`, {
@@ -700,14 +719,16 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   }
 
 
-  async function fetchSave() {
+  async function fetchSave(saveMode = "update") {
     setIsSaving(true);
     setSaveSuccess(false);
     clearContextualError();
 
     try {
+      const title = strategyName.trim();
+      const updatesExisting = Boolean(selectedStrategyId) && saveMode !== "copy";
       const requestBody = {
-        title: strategyName.trim(),
+        title,
         crypto1: Number(crypto1),
         crypto2: principle === "pairs_trading" ? Number(crypto2) : null,
         timeframe,
@@ -718,7 +739,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       };
 
       const url =
-        builderMode === "edit"
+        updatesExisting
           ? `${BASE_URL}/strategies/edit/${selectedStrategyId}`
           : `${BASE_URL}/strategies/create`;
 
@@ -740,15 +761,22 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
       setSaveSuccess(true);
       setHasUnsavedChanges(false);
+      setSavedTitle(title);
 
-      // When creating, select the newly saved strategy
-      // without navigating away from the create workspace.
-      if (builderMode === "create") {
+      // A new strategy becomes the selected one, so the next save updates it
+      // instead of creating another copy.
+      if (!updatesExisting) {
         try {
           const newStrategy = JSON.parse(responseText);
 
           if (newStrategy?.id) {
-            setSelectedStrategyId(newStrategy.id);
+            setSelectedStrategyId(String(newStrategy.id));
+
+            // Keep the URL on the new strategy without reloading the workspace.
+            if (builderMode === "edit") {
+              processedRouteRef.current = `${newStrategy.id}--false`;
+              setSearchParams({ strategy_id: String(newStrategy.id) }, { replace: true });
+            }
           }
         } catch (parseError) {
           console.error(
@@ -900,8 +928,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         position_sizing: positionSizing,
         position_allocation: Number(positionAllocation) / 100,
         initial_capital: initialCap,
-        maker_fee: Number((settings.makerFee ?? 0) / 100),
-        taker_fee: Number((settings.takerFee ?? 0) / 100),
+        maker_fee: Number((settings.makerFee ?? DEFAULT_MAKER_FEE) / 100),
+        taker_fee: Number((settings.takerFee ?? DEFAULT_TAKER_FEE) / 100),
         slippage_rate: Number((settings.slippage ?? 0) / 100)
       };
 
@@ -1199,6 +1227,58 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         }}
         isLoading={isDeleting}
       />
+
+      {showRenameChoice && (
+        <div
+          className="error-modal-overlay"
+          onClick={isSaving ? undefined : () => setShowRenameChoice(false)}
+        >
+          <div
+            className="error-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="rename-choice-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="error-modal-content">
+              <h2 id="rename-choice-title">Rename or save a copy?</h2>
+              <p>
+                You changed the title from "{savedTitle}" to "{strategyName.trim()}".
+                Rename this strategy, or save the changes as a new copy and keep "{savedTitle}" as it was?
+              </p>
+            </div>
+
+            <div className="error-modal-actions">
+              <button
+                type="button"
+                className="error-modal-close"
+                onClick={() => saveAndPreview("update")}
+                disabled={isSaving}
+              >
+                Rename strategy
+              </button>
+              <button
+                type="button"
+                className="error-modal-close"
+                onClick={() => saveAndPreview("copy")}
+                disabled={isSaving}
+              >
+                Save as copy
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="error-modal-dismiss"
+              onClick={() => setShowRenameChoice(false)}
+              disabled={isSaving}
+              aria-label="Close modal"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       {builderMode === "edit" && !selectedStrategyId && (
         <section className="strategy-selection">
@@ -1718,12 +1798,12 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
                 <div className="backtest-information-item">
                   <span>Maker fee <InfoTip label="About the maker fee" text={STRATEGY_TIPS.makerFee} /></span>
-                  <strong>{settings.makerFee ?? 0}%</strong>
+                  <strong>{settings.makerFee ?? DEFAULT_MAKER_FEE}%</strong>
                 </div>
 
                 <div className="backtest-information-item">
                   <span>Taker fee <InfoTip label="About the taker fee" text={STRATEGY_TIPS.takerFee} /></span>
-                  <strong>{settings.takerFee ?? 0}%</strong>
+                  <strong>{settings.takerFee ?? DEFAULT_TAKER_FEE}%</strong>
                 </div>
 
                 <div className="backtest-information-item">

@@ -19,6 +19,7 @@ import SettingsPage from "./SettingsPage";
 import WikiPage from "./WikiPage";
 import PaperTradePage from "./PaperTradePage";
 import { API_BASE_URL, apiFetch } from "./helpers/auth";
+import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
 
 const BASE_URL = API_BASE_URL;
 
@@ -102,12 +103,12 @@ export default function App() {
         takerFee:
           data.takerFee !== undefined
             ? parseFloat(data.takerFee)
-            : 0,
+            : DEFAULT_TAKER_FEE,
 
         makerFee:
           data.makerFee !== undefined
             ? parseFloat(data.makerFee)
-            : 0,
+            : DEFAULT_MAKER_FEE,
 
         slippage:
           data.slippage !== undefined
@@ -119,8 +120,8 @@ export default function App() {
     } catch {
       setSettings({
         initialCapital: 10000,
-        takerFee: 0,
-        makerFee: 0,
+        takerFee: DEFAULT_TAKER_FEE,
+        makerFee: DEFAULT_MAKER_FEE,
         slippage: 0,
         positionSizing: "fixed"
       });

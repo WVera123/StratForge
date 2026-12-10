@@ -2626,3 +2626,27 @@
         display: none;
     }
 }
+
+.slip-sensitivity__note {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    border: 1px solid var(--sf-amber);
+    border-left-width: 4px;
+    border-radius: var(--sf-radius-sm, 6px);
+    background: var(--sf-amber-soft);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.slip-sensitivity__note strong {
+    color: var(--sf-amber);
+}
+
+.slip-sensitivity__depleted {
+    display: block;
+    color: #8992a8;
+    font-size: 10px;
+}

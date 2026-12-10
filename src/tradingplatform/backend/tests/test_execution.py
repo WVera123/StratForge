@@ -247,6 +247,13 @@ class EventDrivenBacktestTests(unittest.TestCase):
         ]
         self.assertAlmostEqual(BacktestService._break_even_bps(rows), 15.0)
 
+    def test_no_break_even_when_losing_without_slippage(self):
+        rows = [
+            {"slippage_bps": 0, "total_return_percentage": -99.98},
+            {"slippage_bps": 10, "total_return_percentage": -99.98},
+        ]
+        self.assertIsNone(BacktestService._break_even_bps(rows))
+
 
 class BacktestMatchesPaperTradingTests(unittest.TestCase):
     # Replays live paper trading candle by candle - strategy recomputed on

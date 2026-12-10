@@ -175,12 +175,8 @@ class PaperTradingService:
             "initialCapital": float(
                 10000 if initial_capital is None else initial_capital
             ),
-            "takerFee": float(
-                raw.get("taker_fee", raw.get("takerFee", 0)) or 0
-            ),
-            "makerFee": float(
-                raw.get("maker_fee", raw.get("makerFee", 0)) or 0
-            ),
+            "takerFee": taker_fee_percent(raw, "taker_fee", "takerFee"),
+            "makerFee": maker_fee_percent(raw, "maker_fee", "makerFee"),
             "slippage": float(raw.get("slippage", 0) or 0),
             "positionSizing": str(
                 raw.get("position_sizing", raw.get("positionSizing", "fixed"))

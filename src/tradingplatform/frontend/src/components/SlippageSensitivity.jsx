@@ -96,6 +96,9 @@ export default function SlippageSensitivity({
   const maxAbs = Math.max(0, ...rows.map((row) => Math.abs(Number(row.total_return_percentage) || 0)));
   const breakEven = data?.break_even_slippage_bps;
   const allProfitable = rows.length > 0 && rows.every((row) => Number(row.total_return) > 0);
+  const lowestBps = rows.length ? Math.min(...rows.map((row) => Number(row.slippage_bps))) : 0;
+  const depletedRows = rows.filter((row) => row.depleted_at);
+  const shortDate = (value) => (value ? new Date(value).toLocaleDateString() : "—");
 
   return (
     <section className="slip-sensitivity">
@@ -140,9 +143,25 @@ export default function SlippageSensitivity({
                 ? `${pct(breakEven / 100, 3)} per fill. Your current setting is ${num(data.current_slippage_bps, 1)} bps.`
                 : allProfitable
                   ? "Still profitable at every tested level."
-                  : "Unprofitable even at zero slippage."}
+                  : lowestBps === 0
+                    ? `Unprofitable even at zero slippage, with the ${pct(data.taker_fee_percentage, 3)} taker fee and the spread alone.`
+                    : `Unprofitable already at ${num(lowestBps, 1)} bps, the lowest tested level.`}
             </small>
           </div>
+
+          {depletedRows.length > 0 && (
+            <div className="slip-sensitivity__note" role="note">
+              <strong>
+                Account used up in {depletedRows.length === rows.length ? "every run" : `${depletedRows.length} of ${rows.length} runs`}
+              </strong>
+              <span>
+                Trading costs used up the starting capital. After that the remaining balance is too small for
+                Kraken&apos;s minimum order, so no new trades are opened and the result stays the same. That is why
+                these runs end with almost the same return; higher slippage only uses the account up sooner
+                (fewer trades). See the Costs section above for the cost per trade.
+              </span>
+            </div>
+          )}
 
           <div className="sf-table-wrap">
             <table className="sf-table slip-sensitivity__table">
@@ -170,7 +189,10 @@ export default function SlippageSensitivity({
                         <small> ({pct(row.slippage_percentage, 3)})</small>
                         {row.is_current_setting && <span className="slip-sensitivity__tag">current</span>}
                       </td>
-                      <td className={tone}>{pct(ret)}</td>
+                      <td className={tone}>
+                        {pct(ret)}
+                        {row.depleted_at && <small className="slip-sensitivity__depleted">used up {shortDate(row.depleted_at)}</small>}
+                      </td>
                       <td className="slip-sensitivity__bar-col">
                         <ReturnBar value={ret} maxAbs={maxAbs} />
                       </td>

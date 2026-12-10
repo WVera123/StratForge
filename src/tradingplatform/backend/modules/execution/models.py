@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 
+from modules.execution.costs import taker_fee_percent
 from modules.execution.order_limits import NO_LIMITS, OrderLimits
 
 
@@ -71,7 +72,7 @@ class CostModel:
         #User settings store fees and slippage as percentages (0.1 = 0.1%).
         settings = settings or {}
         return cls(
-            taker_fee_rate=cls._percent(settings, "takerFee", "taker_fee"),
+            taker_fee_rate=taker_fee_percent(settings, "takerFee", "taker_fee") / 100.0,
             slippage_rate=cls._percent(settings, "slippage", "slippage_rate"),
             spread_rate=cls._percent(settings, "spread"),
         )

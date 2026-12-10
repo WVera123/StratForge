@@ -4,6 +4,7 @@ import BacktestMetrics from "./BacktestMetrics";
 import EquityCurve from "./charts/EquityCurve";
 import InfoTip from "./paper/InfoTip";
 import { TIPS } from "./paper/paperUtils";
+import "../css/cost-breakdown.css";
 
 export default function PerformanceOverview({ performance = {}, initialCapital }) {
   const [activeTab, setActiveTab] = useState("overview");
@@ -139,6 +140,18 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
 
       {activeTab === "overview" ? (
         <>
+          {metrics.cost_summary?.warning && (
+            <div className="cost-breakdown__warning" role="alert">
+              <span className="cost-breakdown__warning-icon" aria-hidden="true">!</span>
+              <div>
+                <strong>Costs eat most of the return</strong>
+                <span>
+                  The gross return per trade is below {metrics.cost_summary.warning_multiple ?? 2}× the round-trip costs.
+                  See Metrics for the cost breakdown.
+                </span>
+              </div>
+            </div>
+          )}
           <div className="sf-metric-grid sf-metric-grid--four">
             {cards.map((card) => (
               <article

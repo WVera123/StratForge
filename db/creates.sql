@@ -144,8 +144,8 @@ CREATE INDEX idx_backtest_trades_timestamp ON backtest_trades(timestamp);
 CREATE TABLE settings (
     user_id INTEGER PRIMARY KEY REFERENCES users(id),
     initial_capital FLOAT NOT NULL DEFAULT 10000.0,
-    taker_fee FLOAT NOT NULL DEFAULT 0.0,
-    maker_fee FLOAT NOT NULL DEFAULT 0.0,
+    taker_fee FLOAT NOT NULL DEFAULT 0.8,
+    maker_fee FLOAT NOT NULL DEFAULT 0.4,
     slippage FLOAT NOT NULL DEFAULT 0.0,
     position_sizing VARCHAR(50) NOT NULL DEFAULT 'fixed',
 	position_allocation FLOAT NOT NULL DEFAULT 100.0,
@@ -190,7 +190,7 @@ CREATE TABLE IF NOT EXISTS paper_session_activity (
             'paused',
             'resumed',
             'stopped',
-            'order_skipped'
+			'order_skipped'
         )
     ),
     description VARCHAR NOT NULL,

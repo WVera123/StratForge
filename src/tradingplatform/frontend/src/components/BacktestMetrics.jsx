@@ -1,6 +1,7 @@
 
 import React from "react";
 import { calculateBacktestMetrics } from "../helpers/MetricsHelper";
+import CostBreakdown from "./CostBreakdown";
 
 function BacktestMetrics({
     metrics,
@@ -58,6 +59,8 @@ function BacktestMetrics({
                     ))}
                 </div>
             </div>
+
+            <CostBreakdown summary={metrics.cost_summary} currency={metrics.currency ?? "USD"} />
         </div>
     );
 }
