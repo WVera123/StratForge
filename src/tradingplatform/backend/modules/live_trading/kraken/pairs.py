@@ -21,6 +21,16 @@ class PairInfo:
     # Kraken's asset codes for Balance/BalanceEx, e.g. "XXBT" and "ZUSD".
     base_asset: str = ""
     quote_asset: str = ""
+    # Kraken's key of the pair ("XXBTZEUR"), used by OpenPositions.
+    name: str = ""
+    # Leverage Kraken allows for a short; empty when the pair has no margin (6.2.2).
+    leverage_sell: tuple[int, ...] = ()
+
+    def allows_short(self, leverage: int) -> bool:
+        return int(leverage) in self.leverage_sell
+
+    def matches(self, kraken_pair: str) -> bool:
+        return str(kraken_pair) in (self.name, self.altname)
 
 
 def _normalize(symbol: str) -> str:
@@ -33,7 +43,7 @@ def find_pair(asset_pairs: dict, symbol: str) -> PairInfo:
     # wsname is "XBT/USD" and AddOrder needs the altname ("XBTUSD").
     wanted = _normalize(symbol)
 
-    for entry in asset_pairs.values():
+    for key, entry in asset_pairs.items():
         wsname = entry.get("wsname")
         if wsname and _normalize(wsname) == wanted:
             costmin = entry.get("costmin")
@@ -48,6 +58,8 @@ def find_pair(asset_pairs: dict, symbol: str) -> PairInfo:
                 status=entry.get("status", "online"),
                 base_asset=entry.get("base", ""),
                 quote_asset=entry.get("quote", ""),
+                name=key,
+                leverage_sell=tuple(int(value) for value in entry.get("leverage_sell") or ()),
             )
 
     raise ValueError(f"Kraken has no spot pair {symbol}.")

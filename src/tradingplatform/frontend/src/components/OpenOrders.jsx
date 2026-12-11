@@ -174,6 +174,12 @@ export default function OpenOrders({
 
                 <td>
                   {order.side ?? order.action ?? "—"}
+                  {/* A short goes through Kraken spot margin (6.2.2). */}
+                  {live && order.leverage ? (
+                    <span className="lt-margin-tag" title={`Spot margin, leverage ${order.leverage}`}>
+                      {order.reduce_only ? "close short" : "short"}
+                    </span>
+                  ) : null}
                 </td>
 
                 <td>

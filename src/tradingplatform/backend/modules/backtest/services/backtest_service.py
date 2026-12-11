@@ -436,6 +436,8 @@ class BacktestService:
             taker_fee_rate=costs.taker_fee_rate,
             slippage_rate=costs.slippage_rate,
             spread_rate=costs.spread_for(INSTRUMENT_A),
+            # Opening and rollover fees of the shorts (6.2.2), already in fees.
+            margin_fees=sum(fill.extra.get("margin_fee", 0.0) for fill in run.fills),
         )
 
     @staticmethod

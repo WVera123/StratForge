@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+from modules.live_trading import config
 from modules.live_trading.kraken.errors import KIND_REJECTED, KrakenError
 from modules.live_trading.kraken.pairs import PairCatalog, minimum_problems, volume_for_amount
 from modules.live_trading.kraken.permissions import check_key
@@ -57,6 +58,10 @@ class ContractRun:
             self.lookup_by_client_id,
             self.closed_orders_paging,
             self.cancel_unknown_client_id,
+            self.margin_short_order,
+            self.margin_close_order,
+            self.open_positions,
+            self.trade_balance,
         ]
         for step in steps:
             try:
@@ -127,9 +132,10 @@ class ContractRun:
         price = self.ask if side == "buy" else self.bid
         return _volume(volume_for_amount(self.amount_quote, price, self.pair), self.pair.lot_decimals)
 
-    def _validate(self, side: str, volume, cl_ord_id: str, deadline: str | None) -> dict:
+    def _validate(self, side: str, volume, cl_ord_id: str, deadline: str | None, leverage: int | None = None,
+                  reduce_only: bool = False) -> dict:
         return self.client.add_order(self.pair.altname, side, str(volume), cl_ord_id,
-                                     validate=True, deadline=deadline)
+                                     validate=True, deadline=deadline, leverage=leverage, reduce_only=reduce_only)
 
     def _deadline(self, seconds: int = DEADLINE_SECONDS) -> str:
         return _iso(self.clock() + timedelta(seconds=seconds))
@@ -233,3 +239,48 @@ class ContractRun:
         self._expect_refusal("cancel_unknown_client_id",
                              lambda: self.client.cancel_order(str(uuid.uuid4())),
                              "the cl_ord_id does not exist")
+
+    # -------------------------------------------------------- spot margin
+    def margin_short_order(self) -> None:
+        # A short as the worker sends it (6.2.2): a sell with leverage 2.
+        if not self.pair.allows_short(config.MARGIN_LEVERAGE):
+            self._add("margin_short_order", False,
+                      f"{self.pair.symbol} allows leverage {self.pair.leverage_sell or 'none'} for a short")
+            return
+        volume = self._live_volume("sell")
+        try:
+            result = self._validate("sell", volume, str(uuid.uuid4()), self._deadline(),
+                                    leverage=config.MARGIN_LEVERAGE)
+        except KrakenError as error:
+            if error.has(INSUFFICIENT_FUNDS) or any("margin" in code.lower() for code in error.codes):
+                self._add("margin_short_order", True,
+                          f"format accepted; Kraken checked the margin ({volume})", error.codes)
+                return
+            raise
+        self._add("margin_short_order", True, f"accepted: {(result.get('descr') or {}).get('order')}")
+
+    def margin_close_order(self) -> None:
+        # Closing a short: a buy with leverage 2 and reduce_only (6.2.2).
+        # Without an open short Kraken may refuse it; the codes are recorded
+        # (research document 6.4.7, point 9).
+        volume = self._live_volume("buy")
+        try:
+            result = self._validate("buy", volume, str(uuid.uuid4()), self._deadline(),
+                                    leverage=config.MARGIN_LEVERAGE, reduce_only=True)
+        except KrakenError as error:
+            invalid = any("invalid arguments" in code.lower() for code in error.codes)
+            self._add("margin_close_order", not invalid,
+                      "refused without an open short" if not invalid else "parameters refused", error.codes)
+            return
+        self._add("margin_close_order", True, f"accepted: {(result.get('descr') or {}).get('order')}")
+
+    def open_positions(self) -> None:
+        # Reconciliation check 3 compares the shorts with OpenPositions.
+        positions = self.client.open_positions()
+        self._add("open_positions", isinstance(positions, (dict, list)), f"{len(positions)} open margin positions")
+
+    def trade_balance(self) -> None:
+        # Risk check 11 reads the free margin (mf) before a short.
+        balance = self.client.trade_balance(self.pair.quote_asset or None)
+        self._add("trade_balance", "mf" in balance,
+                  f"free margin {balance.get('mf')}, margin level {balance.get('ml') or 'none (no positions)'}")

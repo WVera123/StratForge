@@ -180,11 +180,22 @@ class KrakenRestClient:
     def cancel_order(self, cl_ord_id: str) -> dict:
         return self.private("CancelOrder", {"cl_ord_id": cl_ord_id}, retry=False)
 
+    def open_positions(self) -> dict:
+        # Open spot margin positions, e.g. the shorts of the live sessions (6.2.2).
+        return self.private("OpenPositions")
+
+    def trade_balance(self, asset: str | None = None) -> dict:
+        # Equity, free margin (mf) and margin level (ml) of the account (6.2.2).
+        return self.private("TradeBalance", {"asset": asset} if asset else {})
+
     def add_order(
         self, altname: str, side: str, volume: str, cl_ord_id: str, validate: bool, deadline: str | None = None,
+        leverage: int | None = None, reduce_only: bool = False,
     ) -> dict:
-        # Market order on the spot market, fee in the quote currency so the
-        # position equals vol_exec (6.4.2). Never retried automatically (ATN-11).
+        # Market order, fee in the quote currency so the position equals
+        # vol_exec (6.4.2). Never retried automatically (ATN-11). With
+        # leverage it is a spot margin order: a sell opens a short, a buy
+        # with reduce_only closes it (6.2.2).
         if not validate and not config.live_trading_enabled():
             raise LiveTradingDisabledError("LIVE_TRADING_ENABLED is off: orders can only be validated.")
 
@@ -196,6 +207,10 @@ class KrakenRestClient:
             "cl_ord_id": cl_ord_id,
             "oflags": "fciq",
         }
+        if leverage:
+            params["leverage"] = str(int(leverage))
+        if reduce_only:
+            params["reduce_only"] = "true"
         if validate:
             params["validate"] = "true"
         if deadline:

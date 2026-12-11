@@ -19,6 +19,11 @@ class OrderLimits:
     min_quantity: float = 0.0  # Kraken "ordermin", in the base asset
     min_cost: float = 0.0  # Kraken "costmin", in the quote asset
     quantity_decimals: int | None = None  # Kraken "lot_decimals"
+    # Spot margin fees of the pair for a short position (research document
+    # 6.2.2), as fractions of the position value: once when the short opens,
+    # and every 4 hours while it is open.
+    margin_open_rate: float = 0.0
+    margin_rollover_rate: float = 0.0
 
     def round_quantity(self, quantity: float) -> float:
         # Rounded down, so an order never costs more than the sizing allowed.
@@ -37,20 +42,43 @@ class OrderLimits:
 
 NO_LIMITS = OrderLimits()
 
+# Kraken's margin opening fee and rollover fee per 4 hours per coin, as
+# fractions, retrieved on 11 December 2026 (research document 6.2.2). Kraken
+# gives a range; the highest value is used, as with the taker fee, so results
+# are never too optimistic. A coin that is not listed gets the highest fee
+# Kraken names for any pair (0.05%).
+MARGIN_FEES: dict[str, tuple[float, float]] = {
+    "BTC": (0.0002, 0.0002),
+    "ETH": (0.0004, 0.0004),
+    "SOL": (0.0004, 0.0004),
+}
+UNKNOWN_MARGIN_FEES = (0.0005, 0.0005)
+
+
+def _pair(min_quantity: float, min_cost: float, base: str) -> OrderLimits:
+    open_rate, rollover_rate = MARGIN_FEES.get(base, UNKNOWN_MARGIN_FEES)
+    return OrderLimits(
+        min_quantity=min_quantity, min_cost=min_cost, quantity_decimals=8,
+        margin_open_rate=open_rate, margin_rollover_rate=rollover_rate,
+    )
+
+
 # Values from Kraken's public AssetPairs endpoint, retrieved on 8 December 2026.
 # Kraken can change them; live trading reads them from AssetPairs at start-up.
 KRAKEN_ORDER_LIMITS: dict[str, OrderLimits] = {
-    "BTC/USD": OrderLimits(min_quantity=0.00006, min_cost=0.5, quantity_decimals=8),
-    "ETH/USD": OrderLimits(min_quantity=0.002, min_cost=0.5, quantity_decimals=8),
-    "SOL/USD": OrderLimits(min_quantity=0.05, min_cost=0.5, quantity_decimals=8),
-    "BTC/EUR": OrderLimits(min_quantity=0.00006, min_cost=0.45, quantity_decimals=8),
-    "ETH/EUR": OrderLimits(min_quantity=0.002, min_cost=0.45, quantity_decimals=8),
-    "SOL/EUR": OrderLimits(min_quantity=0.05, min_cost=0.45, quantity_decimals=8),
+    "BTC/USD": _pair(0.00006, 0.5, "BTC"),
+    "ETH/USD": _pair(0.002, 0.5, "ETH"),
+    "SOL/USD": _pair(0.05, 0.5, "SOL"),
+    "BTC/EUR": _pair(0.00006, 0.45, "BTC"),
+    "ETH/EUR": _pair(0.002, 0.45, "ETH"),
+    "SOL/EUR": _pair(0.05, 0.45, "SOL"),
 }
 
 # A pair that is not in the table still gets the highest known minimum order
 # value, so no order is ever smaller than what Kraken accepts for any pair.
-UNKNOWN_PAIR_LIMITS = OrderLimits(min_cost=0.5)
+UNKNOWN_PAIR_LIMITS = OrderLimits(
+    min_cost=0.5, margin_open_rate=UNKNOWN_MARGIN_FEES[0], margin_rollover_rate=UNKNOWN_MARGIN_FEES[1],
+)
 
 _CACHE_SECONDS = 600
 _symbols_cache: tuple[float, dict[int, str]] | None = None

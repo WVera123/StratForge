@@ -41,6 +41,22 @@ DEFAULT_ORDERS_PER_DAY = 200
 # A session pauses when market data is missing for this long (6.5.3).
 MARKET_DATA_PAUSE_SECONDS = 300
 
+# A short goes through Kraken spot margin (research document 6.2.2). 2 is the
+# lowest leverage Kraken accepts; the position itself is never larger than
+# the session amount, so the exposure stays 1x, as for a long position.
+MARGIN_LEVERAGE = 2
+# Kraken's margin call and liquidation levels for BTC, ETH and SOL, as
+# margin level = equity / initial margin x 100 (AssetPairs, 11 December 2026).
+MARGIN_CALL_LEVEL_PCT = 80
+LIQUIDATION_LEVEL_PCT = 40
+
+
+def price_rise_to_level(level_pct: float, leverage: int = MARGIN_LEVERAGE) -> float:
+    # Price rise in % at which a short of 1x the session amount reaches the
+    # margin level: the level starts at leverage x 100% and falls with the
+    # loss (6.2.2).
+    return round((1 - level_pct / (leverage * 100)) * 100, 1)
+
 # Advised minimum of completed paper trades before going live (RISK-15).
 MIN_PAPER_ROUND_TRIPS = 30
 

@@ -5,6 +5,7 @@ from modules.trading.services.session_service import TradingSessionService
 from modules.strategy.schemas.strategy import StrategyPrinciple
 from strategies.strategy_factory import StrategyFactory
 from modules.execution.signals import TIMEFRAME_DELTAS
+from modules.execution.order_limits import resolve_order_limits
 
 from modules.live_trading import config
 from modules.live_trading.live import checklist as live_checklist
@@ -18,6 +19,12 @@ logger = logging.getLogger(__name__)
 ACTIVE_STATUSES = ("running", "paused", "stopping", "emergency_stopped")
 # Sessions the emergency stop applies to.
 STOPPABLE_STATUSES = ("running", "paused", "stopping")
+
+
+def uses_margin(principle) -> bool:
+    # Every principle except rule-based may go short; a short goes through
+    # Kraken spot margin (research document 6.2.2, AT-12).
+    return StrategyPrinciple(principle) != StrategyPrinciple.RULE_BASED
 
 
 class LiveSessionRefused(Exception):
@@ -46,6 +53,7 @@ class LiveTradingService(TradingSessionService):
         self, user_id: int, strategy_id: int, amount: float, taker_fee_pct: float,
         confirm_real_money: bool, acknowledge_few_paper_trades: bool = False, risk_limits: dict | None = None,
         paper_session_id: int | None = None, confirmed_checklist: list[str] | None = None,
+        confirm_margin: bool = False,
     ) -> dict:
         if not confirm_real_money:
             raise LiveSessionRefused("Confirm that this session trades with real money.", "confirmation_required")
@@ -65,16 +73,31 @@ class LiveTradingService(TradingSessionService):
             raise LiveSessionRefused("Strategy was not found.", "not_found")
 
         principle = StrategyPrinciple(data["principle"])
-        # First version: rule-based strategies on the spot market, long only (6.2.2).
-        if principle != StrategyPrinciple.RULE_BASED or data.get("crypto2"):
-            raise LiveSessionRefused("Only rule-based strategies on one pair can run live for now.", "unsupported")
+        # Every principle runs live, as in Paper Trading. Longs go through the
+        # spot market, shorts through spot margin (6.2.2, AT-12).
+        margin = uses_margin(principle)
+        if margin and not confirm_margin:
+            raise LiveSessionRefused(
+                "This strategy can go short. A short uses Kraken spot margin, which is not regulated in the "
+                "EEA, and your whole Kraken balance is collateral. Confirm with confirm_margin to start.",
+                "margin_confirmation_required",
+            )
+        if principle == StrategyPrinciple.PAIRS_TRADING and not data.get("crypto2"):
+            raise LiveSessionRefused("A pairs trading strategy needs a second pair.", "unsupported")
         if data["timeframe"] not in TIMEFRAME_DELTAS:
             raise LiveSessionRefused("Unsupported timeframe. Use 1m, 1h or 1d.", "unsupported")
         StrategyFactory.validate_parameters(principle, data.get("parameters") or {})
 
         active = self.repository.list_live_sessions(ACTIVE_STATUSES, user_id=user_id)
-        # One live session per pair per account (AT-15, 6.4.5).
-        if any(int(s["instrument_id"]) == int(data["crypto1"]) for s in active):
+        # One live session per pair per account (AT-15, 6.4.5), for both legs
+        # of a pairs trading session.
+        wanted = {int(data["crypto1"])} | ({int(data["crypto2"])} if data.get("crypto2") else set())
+        in_use = set()
+        for other in active:
+            in_use.add(int(other["instrument_id"]))
+            if other.get("instrument2_id") is not None:
+                in_use.add(int(other["instrument2_id"]))
+        if wanted & in_use:
             raise LiveSessionRefused("There is already a live session on this pair.", "pair_in_use")
 
         # RISK-15 as a warning: fewer than 30 paper trades says little, but it
@@ -100,6 +123,9 @@ class LiveTradingService(TradingSessionService):
             # Ga live: the paper session the user started from (8.7).
             "paperSessionId": paper_session_id,
             "confirmedChecklist": list(confirmed_checklist or []),
+            # Shorts through spot margin, confirmed by the user (6.2.2).
+            "margin": margin,
+            "marginLeverage": config.MARGIN_LEVERAGE if margin else None,
         })
         self._check_minimum_order(principle, data, settings)
         limits = self._limits(user_id, strategy_id, amount, settings, risk_limits)
@@ -118,6 +144,9 @@ class LiveTradingService(TradingSessionService):
             + f". Limits: order {limits['maxOrderAmount']:g}, {limits['ordersPerHour']} orders/hour, "
             f"{limits['ordersPerDay']} orders/day, loss {session['max_loss']['daily']:g} per day and "
             f"{session['max_loss']['session']:g} in total."
+            + (f" Shorts go through Kraken spot margin with leverage {config.MARGIN_LEVERAGE} and at most the "
+               "session amount (1x); the user confirmed that margin is not regulated in the EEA and that the "
+               "whole Kraken balance is collateral." if margin else "")
             + (f" Started from paper session {paper_session_id}." if paper_session_id else "")
             + (f" Checklist items not met, confirmed: {', '.join(confirmed_checklist)}." if confirmed_checklist else ""),
         )
@@ -134,6 +163,7 @@ class LiveTradingService(TradingSessionService):
         if strategy is None or int(self._strategy_dict(strategy)["user_id"]) != int(user_id):
             raise LiveSessionRefused("Strategy was not found.", "not_found")
 
+        data = self._strategy_dict(strategy)
         settings = self._normalize_settings(self.strategy_repository.get_settings(user_id=user_id))
         allocation = self.execution_service._allocation(settings)
         limits = default_limits(float(amount), allocation, self.repository.paper_order_rates(user_id, strategy_id))
@@ -141,6 +171,7 @@ class LiveTradingService(TradingSessionService):
         return {
             "strategy_id": int(strategy_id),
             "amount": float(amount),
+            "margin": self._margin_preview(data),
             "costs": live_checklist.round_trip_costs(taker_fee_pct, float(settings.get("slippage") or 0)),
             "limits": limits,
             "max_loss": self.max_loss(float(amount), limits),
@@ -149,6 +180,29 @@ class LiveTradingService(TradingSessionService):
             "backtest_max_drawdown_pct": backtest_drawdown_pct,
             "checklist": live_checklist.build_checklist(round_trips, paper, backtest_drawdown_pct),
             "emergency_stop_active": bool(self.repository.get_emergency(user_id)),
+        }
+
+    def _margin_preview(self, data: dict) -> dict:
+        # What a short costs and risks, shown before the user confirms (6.2.2).
+        if not uses_margin(data["principle"]):
+            return {"used": False}
+        instruments = [int(data["crypto1"])] + ([int(data["crypto2"])] if data.get("crypto2") else [])
+        currencies_fn = getattr(self.market_data_repository, "get_currencies", None)
+        limits = resolve_order_limits(instruments, currencies_fn)
+        symbols = {int(row["id"]): row["symbol"] for row in (currencies_fn() if currencies_fn else []) or []}
+        return {
+            "used": True,
+            "leverage": config.MARGIN_LEVERAGE,
+            "fees": [{
+                "instrument_id": instrument_id,
+                "symbol": symbols.get(instrument_id),
+                "opening_fee_pct": round(limits[instrument_id].margin_open_rate * 100, 4),
+                "rollover_fee_pct_per_4h": round(limits[instrument_id].margin_rollover_rate * 100, 4),
+            } for instrument_id in instruments],
+            "margin_call_level_pct": config.MARGIN_CALL_LEVEL_PCT,
+            "liquidation_level_pct": config.LIQUIDATION_LEVEL_PCT,
+            "margin_call_price_rise_pct": config.price_rise_to_level(config.MARGIN_CALL_LEVEL_PCT),
+            "liquidation_price_rise_pct": config.price_rise_to_level(config.LIQUIDATION_LEVEL_PCT),
         }
 
     def _limits(self, user_id: int, strategy_id: int, amount: float, settings: dict, overrides: dict | None) -> dict:
@@ -287,7 +341,10 @@ class LiveTradingService(TradingSessionService):
         instrument_id = int(previous_candle["instrument_id"])
         with self.repository.transaction() as tx:
             for session in self.repository.list_live_sessions(("running",)):
-                if int(session["instrument_id"]) == instrument_id and session["timeframe"] == timeframe:
+                instruments = {int(session["instrument_id"])}
+                if session.get("instrument2_id") is not None:
+                    instruments.add(int(session["instrument2_id"]))
+                if instrument_id in instruments and session["timeframe"] == timeframe:
                     auto_pause(
                         self.repository, int(session["id"]),
                         f"gap in the {timeframe} candles between {closed_ts:%Y-%m-%d %H:%M} and {current_ts:%H:%M}", tx,

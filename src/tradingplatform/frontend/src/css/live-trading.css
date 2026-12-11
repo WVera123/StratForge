@@ -108,6 +108,9 @@
 .lt-checklist li.is-failed { background: #FFF6E8; color: #7A4F10; }
 .lt-checklist label, .lt-confirm { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .lt-confirm { padding: 12px 14px; border: 1px solid #F3C1C1; border-radius: 10px; background: #FFF6F6; font-size: 13px; color: #7A1A1A; }
+.lt-confirm + .lt-confirm { margin-top: 8px; }
+/* A short through Kraken spot margin in the orders table (6.2.2). */
+.lt-margin-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #FDECEC; color: #9B1C1C; font-size: 11px; font-weight: 600; }
 .lt-start-button { color: #fff; background: #B42323; }
 .lt-start-button:hover:not(:disabled) { background: #951C1C; }
 

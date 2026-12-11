@@ -347,8 +347,9 @@ export default function LiveTradingPage({
             <h2 id="stop-title">Stop this live session?</h2>
 
             <p>
-              The session's own position is sold on Kraken with a real market order, then the session stops. Coins you
-              bought yourself are not touched. A stopped session can't be resumed.
+              The session's own position is closed on Kraken with a real market order (a long is sold, a short is
+              bought back), then the session stops. Coins and positions you hold yourself are not touched. A stopped
+              session can't be resumed.
             </p>
             {session.status === "running" && (
               <p className="ts-stop__hint">Want to halt without selling? Use Pause instead.</p>

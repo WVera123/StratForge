@@ -50,6 +50,9 @@ class StartSessionBody(BaseModel):
     amount: float = Field(gt=0, description="Maximum amount for this session, in the quote currency (USD).")
     confirm_real_money: bool = Field(description="Must be true: this session trades with real money.")
     acknowledge_few_paper_trades: bool = False
+    # Required for every principle except rule-based: shorts go through Kraken
+    # spot margin (research document 6.2.2, AT-12).
+    confirm_margin: bool = False
     risk_limits: RiskLimitsBody | None = None
     # Ga live from this paper session (8.7); without it the most recent paper
     # session of the strategy is used for the checklist.
@@ -216,6 +219,7 @@ def start_session(body: StartSessionBody, user_id: int = Depends(require_recent_
             body.risk_limits.model_dump(exclude_none=True) if body.risk_limits else None,
             paper_session_id=paper["session_id"] if paper and body.paper_session_id else None,
             confirmed_checklist=[key for key in confirmed if key not in missing],
+            confirm_margin=body.confirm_margin,
         )
     except LiveSessionRefused as error:
         raise _refused(error) from error

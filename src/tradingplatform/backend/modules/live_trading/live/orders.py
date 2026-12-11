@@ -38,7 +38,12 @@ def _iso(moment: datetime) -> str:
 
 def _volume(quantity, lot_decimals: int) -> Decimal:
     step = Decimal(1).scaleb(-lot_decimals)
-    return Decimal(str(quantity)).quantize(step, rounding=ROUND_DOWN)
+    return Decimal(str(abs(float(quantity)))).quantize(step, rounding=ROUND_DOWN)
+
+
+def _open_positions(positions: list[dict]) -> list[dict]:
+    # Long (quantity > 0) and short (quantity < 0) positions of a session.
+    return [p for p in positions if abs(float(p.get("quantity") or 0)) > 1e-12]
 
 
 class OrderManager:
@@ -100,6 +105,7 @@ class OrderManager:
             result = client.add_order(
                 pair.altname, order["side"], str(volume), str(order["client_order_id"]),
                 validate=False, deadline=_iso(deadline),
+                leverage=order.get("leverage"), reduce_only=bool(order.get("reduce_only")),
             )
         except LiveTradingDisabledError as error:
             self._finish(order, order_status.REJECTED, str(error), pause=True)
@@ -287,9 +293,7 @@ class OrderManager:
             if self.repository.get_unfinished_orders(session_id, conn=tx):
                 return
 
-            open_positions = [
-                p for p in self.repository.get_positions(session_id, conn=tx) if float(p.get("quantity") or 0) > 0
-            ]
+            open_positions = _open_positions(self.repository.get_positions(session_id, conn=tx))
             if not open_positions:
                 self.repository.set_live_status(session_id, "stopped", conn=tx)
                 self.repository.add_activity(session_id, "stopped", "Live trading engine stopped; no open position.", conn=tx)
@@ -299,7 +303,8 @@ class OrderManager:
             self._sell_positions(locked, open_positions, "exit_manual", tx)
 
     def _sell_positions(self, session: dict, positions: list[dict], signal: str, tx) -> None:
-        # Sell the session's own position with one market order, at most once a minute.
+        # Close the session's own positions with one market order each, at
+        # most once a minute: a long is sold, a short is bought back (6.2.2).
         session_id = int(session["id"])
         last = self._last_exit_attempt.get(session_id)
         if last is not None and self.monotonic() - last < EXIT_RETRY_SECONDS:
@@ -308,17 +313,19 @@ class OrderManager:
 
         for position in positions:
             instrument_id = int(position["instrument_id"])
+            quantity = float(position["quantity"])
             quote = self.quote_fn(instrument_id)
-            if quote is None or not quote.bid:
+            price = (quote.bid if quantity > 0 else quote.ask) if quote is not None else None
+            if not price:
                 self.repository.add_activity(
                     session_id, "candle_skipped",
-                    "Sell of the open position postponed: no fresh bid/ask from Kraken. Retried in a minute.",
+                    "Closing the open position postponed: no fresh bid/ask from Kraken. Retried in a minute.",
                     conn=tx,
                 )
                 continue
             self.execution_service.create_exit_order(
-                session, tx, instrument_id=instrument_id, quantity=float(position["quantity"]),
-                reference_price=float(quote.bid), candle_timestamp=self.clock(), quote=quote, signal=signal,
+                session, tx, instrument_id=instrument_id, quantity=quantity,
+                reference_price=float(price), candle_timestamp=self.clock(), quote=quote, signal=signal,
             )
 
     # ------------------------------------------------------- emergency stop
@@ -357,9 +364,7 @@ class OrderManager:
                 locked = self.repository.get_session(session_id, conn=tx, for_update=True)
                 if locked is None or locked["status"] != "emergency_stopped":
                     return
-                open_positions = [
-                    p for p in self.repository.get_positions(session_id, conn=tx) if float(p.get("quantity") or 0) > 0
-                ]
+                open_positions = _open_positions(self.repository.get_positions(session_id, conn=tx))
                 if open_positions:
                     self._sell_positions(locked, open_positions, EMERGENCY_EXIT_SIGNAL, tx)
 

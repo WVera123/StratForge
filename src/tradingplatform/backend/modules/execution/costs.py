@@ -19,6 +19,10 @@ WARNING_COST_MULTIPLE = 2.0
 
 SECONDS_PER_YEAR = 365 * 24 * 60 * 60
 
+# Kraken charges the margin rollover fee once every 4 hours that a short is
+# open (research document 6.2.2).
+ROLLOVER_SECONDS = 4 * 60 * 60
+
 
 def _fee_percent(settings: dict | None, keys: tuple, default: float) -> float:
     settings = settings or {}
@@ -103,12 +107,14 @@ def cost_summary(
     taker_fee_rate: float,
     slippage_rate: float,
     spread_rate: float = 0.0,
+    margin_fees: float = 0.0,
 ) -> dict:
     # Result before and after costs, gross return per trade against the
     # round-trip costs, estimated costs per year and the warning (RISK-17).
     #
     # Costs = fees + slippage + spread. The gross result is the net result
-    # plus those costs. Per-trade percentages are relative to the entry value
+    # plus those costs. margin_fees is the part of the fees that Kraken charges
+    # for shorts through spot margin (research document 6.2.2). Per-trade percentages are relative to the entry value
     # of the closed trades; both use the same base, so the warning
     # (gross < 2 x costs) does not depend on it.
     fees = max(0.0, _number(fees))
@@ -164,6 +170,7 @@ def cost_summary(
         "gross_result": gross_result,
         "total_costs": total_costs,
         "fees": fees,
+        "margin_fees": min(fees, max(0.0, _number(margin_fees))),
         "slippage": slippage,
         "spread": spread,
         "net_return_percentage": net_result / initial_capital * 100.0 if initial_capital > 0 else None,
@@ -187,3 +194,38 @@ def cost_summary(
         "warning_multiple": WARNING_COST_MULTIPLE,
         "warning": warning,
     }
+
+
+def rollover_periods(opened_at: Any, closed_at: Any) -> int:
+    # Completed 4-hour periods between opening and closing a short.
+    start, end = _utc(opened_at), _utc(closed_at)
+    if start is None or end is None or end <= start:
+        return 0
+    return int((end - start).total_seconds() // ROLLOVER_SECONDS)
+
+
+def margin_cost(entry_value: float, opened_at: Any, closed_at: Any, open_rate: float, rollover_rate: float) -> float:
+    # Opening fee plus the rollover fees of a short, on the borrowed value
+    # (research document 6.2.2). Comes on top of the taker fee.
+    entry_value = abs(_number(entry_value))
+    if entry_value <= 0:
+        return 0.0
+    periods = rollover_periods(opened_at, closed_at)
+    return entry_value * (max(0.0, _number(open_rate)) + periods * max(0.0, _number(rollover_rate)))
+
+
+def margin_fees_of_trades(trades: Iterable[dict], limits_for) -> float:
+    # Margin fees of the closed shorts, with the same formula the Portfolio
+    # uses when a short closes. limits_for(instrument_id) gives the pair's
+    # OrderLimits with its margin rates.
+    total = 0.0
+    for trade in trades or []:
+        if str(trade.get("side") or "").lower() != "short":
+            continue
+        limits = limits_for(trade.get("instrument_id"))
+        total += margin_cost(
+            _number(trade.get("entry_price")) * abs(_number(trade.get("quantity"))),
+            trade.get("entry_timestamp"), trade.get("exit_timestamp"),
+            getattr(limits, "margin_open_rate", 0.0), getattr(limits, "margin_rollover_rate", 0.0),
+        )
+    return total

@@ -73,9 +73,10 @@ export function EmergencyStopButton({ api, workerAlive, onDone, disabled }) {
                 onClick={() => stop(2)}
                 disabled={busy}
               >
-                <strong>2 · Stop and sell</strong>
+                <strong>2 · Stop and close</strong>
                 <span>
-                  Also <b>sells the position of every live session</b> with a market order, at the current price.
+                  Also <b>closes the position of every live session</b> with a market order, at the current price:
+                  a long is sold, a short is bought back.
                 </span>
               </button>
             </div>
@@ -135,7 +136,7 @@ export function EmergencyBanner({ emergency, api, withStepUp, onCleared }) {
         </strong>
         <span>
           {emergency.level === 2
-            ? "No new orders; open orders are canceled and the positions are sold."
+            ? "No new orders; open orders are canceled and the positions are closed."
             : "No new orders; open orders are canceled. Positions stay open."}{" "}
           New sessions can't start until it is cleared.
         </span>

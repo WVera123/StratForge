@@ -45,12 +45,12 @@ ASSET_PAIRS = {
     "XXBTZUSD": {
         "altname": "XBTUSD", "wsname": "XBT/USD", "ordermin": "0.00005", "costmin": "0.5",
         "lot_decimals": 8, "cost_decimals": 5, "pair_decimals": 1, "status": "online",
-        "base": "XXBT", "quote": "ZUSD",
+        "base": "XXBT", "quote": "ZUSD", "leverage_sell": [2, 3, 4, 5],
     },
     "XETHZUSD": {
         "altname": "ETHUSD", "wsname": "ETH/USD", "ordermin": "0.002", "costmin": "0.5",
         "lot_decimals": 8, "cost_decimals": 5, "pair_decimals": 2, "status": "online",
-        "base": "XETH", "quote": "ZUSD",
+        "base": "XETH", "quote": "ZUSD", "leverage_sell": [2, 3, 4, 5],
     },
 }
 
@@ -78,6 +78,9 @@ class FakeKraken:
             "AddOrder": ok({"descr": {"order": "buy 0.00020000 XBTUSD @ market"}}),
             "CancelOrder": {"error": ["EOrder:Unknown order"]},
             "GetWebSocketsToken": ok({"token": "secret-ws-token", "expires": 900}),
+            "OpenPositions": ok({}),
+            "TradeBalance": ok({"eb": "1000.0", "tb": "1000.0", "m": "0", "n": "0", "e": "1000.0",
+                                "mf": "1000.0"}),
             "TradeVolume": ok({
                 "currency": "ZUSD", "volume": "120.5",
                 "fees": {"XXBTZUSD": {"fee": "0.4000"}}, "fees_maker": {"XXBTZUSD": {"fee": "0.2500"}},

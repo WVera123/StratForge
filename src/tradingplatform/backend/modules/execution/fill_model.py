@@ -60,6 +60,7 @@ def make_fill(
     else:
         mid = base
     spread_cost = abs(base - mid) * quantity if mid else 0.0
+    limits = costs.limits_for(instrument_id)
 
     return Fill(
         instrument_id=int(instrument_id),
@@ -75,4 +76,14 @@ def make_fill(
         price_source=source,
         bid=quote.bid if quote is not None else None,
         ask=quote.ask if quote is not None else None,
+        extra=margin_rates(limits),
     )
+
+
+def margin_rates(limits) -> dict:
+    # The margin fees of the pair travel with the fill; the Portfolio charges
+    # them when the fill closes a short (research document 6.2.2).
+    return {
+        "margin_open_rate": float(getattr(limits, "margin_open_rate", 0.0) or 0.0),
+        "margin_rollover_rate": float(getattr(limits, "margin_rollover_rate", 0.0) or 0.0),
+    }

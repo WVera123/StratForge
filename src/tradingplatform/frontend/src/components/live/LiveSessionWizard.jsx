@@ -78,6 +78,7 @@ export default function LiveSessionWizard({
   const [limits, setLimits] = useState({});
   const [confirmed, setConfirmed] = useState({});
   const [realMoney, setRealMoney] = useState(false);
+  const [marginConfirmed, setMarginConfirmed] = useState(false);
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState("");
 
@@ -86,8 +87,9 @@ export default function LiveSessionWizard({
     [strategies, strategyId]
   );
 
-  // First version: rule-based strategies on one pair, long only (6.2.2).
-  const supported = !strategy || (strategy.principle === "rule_based" && strategy.crypto2 == null);
+  // Every principle except rule-based may go short; a short goes through
+  // Kraken spot margin (6.2.2, AT-12).
+  const goesShort = Boolean(strategy) && strategy.principle !== "rule_based";
   const amountNumber = Number(amount);
 
   useEffect(() => {
@@ -110,6 +112,7 @@ export default function LiveSessionWizard({
       setPreview(result);
       setLimits(result.limits ?? {});
       setConfirmed({});
+      setMarginConfirmed(false);
       setStep(2);
     } catch (e) {
       setError(e.message || "Could not prepare the session.");
@@ -130,6 +133,7 @@ export default function LiveSessionWizard({
       strategy_id: Number(strategyId),
       amount: amountNumber,
       confirm_real_money: realMoney,
+      confirm_margin: goesShort && marginConfirmed,
       acknowledge_few_paper_trades: Boolean(confirmed[PAPER_TRADES]),
       acknowledged_checklist: failed.map((item) => item.key).filter((key) => key !== PAPER_TRADES && confirmed[key]),
       risk_limits: Object.fromEntries(
@@ -154,6 +158,7 @@ export default function LiveSessionWizard({
 
   const costs = preview?.costs;
   const paper = preview?.paper;
+  const margin = preview?.margin;
 
   return (
     <div
@@ -205,9 +210,12 @@ export default function LiveSessionWizard({
                   {formatPrinciple(strategy.principle)} · {marketName(strategy, currencies)} · {strategy.timeframe}
                 </p>
               )}
-              {!supported && (
-                <div className="sf-alert sf-alert--error">
-                  For now only rule-based strategies on one pair can run live (spot market, long only).
+              {goesShort && (
+                <div className="ts-callout ts-callout--amber">
+                  This strategy can go short. Longs are bought on the spot market; a short is opened with Kraken spot
+                  margin (leverage 2, never larger than the session amount)
+                  {strategy.crypto2 != null ? ", so in pairs trading the short leg uses margin" : ""}. Margin
+                  must be enabled on your Kraken account.
                 </div>
               )}
 
@@ -254,6 +262,27 @@ export default function LiveSessionWizard({
                 A trade only makes money when it earns more than the round-trip costs. The fee falls as your 30-day
                 volume on Kraken grows.
               </p>
+
+              {margin?.used && (
+                <>
+                  <span className="ts-caps ts-caps--teal">Extra costs of a short · spot margin</span>
+                  <dl className="lt-facts">
+                    {margin.fees.map((fee) => (
+                      <div key={fee.instrument_id}>
+                        <dt>{fee.symbol ?? `Pair ${fee.instrument_id}`}</dt>
+                        <dd>
+                          {fmtPercent(fee.opening_fee_pct, 3)} to open, {fmtPercent(fee.rollover_fee_pct_per_4h, 3)}{" "}
+                          per 4 hours
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="lt-muted">
+                    Kraken charges these on top of the taker fee, on the value of the short. They are paid while the
+                    short is open, so they grow with time. Backtests and Paper Trading count them too.
+                  </p>
+                </>
+              )}
 
               <span className="ts-caps ts-caps--teal">Limits · checked before every order</span>
               <div className="lt-limits">
@@ -342,10 +371,33 @@ export default function LiveSessionWizard({
                 </p>
               </div>
 
+              {margin?.used && (
+                <div className="ts-review">
+                  <p>
+                    <b>Shorts use Kraken spot margin.</b> In the EEA this service is offered by Payward Trading Ltd and
+                    is not regulated, so you don't get the protection of a regulated service. Your whole Kraken
+                    balance is collateral. With leverage {margin.leverage} and a short no larger than the session
+                    amount, Kraken sends a margin call after a price rise of about {margin.margin_call_price_rise_pct}%
+                    and closes the short at about {margin.liquidation_price_rise_pct}%. The loss limits pause the
+                    session long before that, but only while the worker runs.
+                  </p>
+                </div>
+              )}
+
               <label className="lt-confirm">
                 <input type="checkbox" checked={realMoney} onChange={(e) => setRealMoney(e.target.checked)} />
                 I understand this session trades with real money and can lose it.
               </label>
+              {margin?.used && (
+                <label className="lt-confirm">
+                  <input
+                    type="checkbox"
+                    checked={marginConfirmed}
+                    onChange={(e) => setMarginConfirmed(e.target.checked)}
+                  />
+                  I understand shorts use unregulated spot margin and that my whole Kraken balance is collateral.
+                </label>
+              )}
             </>
           )}
 
@@ -379,7 +431,7 @@ export default function LiveSessionWizard({
                 type="button"
                 className="sf-button sf-button--primary"
                 onClick={loadPreview}
-                disabled={!strategy || !supported || !(amountNumber > 0) || previewLoading}
+                disabled={!strategy || !(amountNumber > 0) || previewLoading}
               >
                 {previewLoading ? "Fetching your fee tier…" : "Next →"}
               </button>
@@ -394,7 +446,13 @@ export default function LiveSessionWizard({
                 type="button"
                 className="sf-button lt-start-button"
                 onClick={start}
-                disabled={starting || !realMoney || !allConfirmed || preview.emergency_stop_active}
+                disabled={
+                  starting ||
+                  !realMoney ||
+                  (margin?.used && !marginConfirmed) ||
+                  !allConfirmed ||
+                  preview.emergency_stop_active
+                }
               >
                 {starting ? "Starting…" : "Start live session"}
               </button>

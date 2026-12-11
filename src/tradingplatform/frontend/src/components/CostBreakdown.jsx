@@ -7,6 +7,7 @@ import "../css/cost-breakdown.css";
 
 const TIPS = {
   gross: "Result before fees, slippage and spread: the net result plus all trading costs.",
+  margin: "A short is borrowed through Kraken spot margin. Kraken charges an opening fee and a rollover fee every 4 hours the short is open (BTC 0.02%, ETH and SOL 0.04% each, on the value of the short). They are booked when the short closes.",
   roundTrip: "Costs of one complete trade (buy and later sell): two fees, two times slippage and the full spread, relative to the trade value.",
   perYear: "Number of completed trades per year (extrapolated from this period) times the average costs per trade.",
   takerFee: "Market orders pay Kraken's taker fee. 0.80% is the highest rate (30-day volume under $ 2,500); with more volume the fee drops, e.g. 0.38% from $ 10,000. Your own rate is shown in your Kraken account under fees.",
@@ -76,6 +77,12 @@ export default function CostBreakdown({ summary, currency = "USD" }) {
           <strong>{money(summary.total_costs)}</strong>
           <small>
             fees {money(summary.fees)} · slippage {money(summary.slippage)} · spread {money(summary.spread)}
+            {summary.margin_fees > 0 && (
+              <>
+                <br />
+                of the fees {money(summary.margin_fees)} margin fees for shorts <InfoTip text={TIPS.margin} />
+              </>
+            )}
           </small>
         </div>
         <div>

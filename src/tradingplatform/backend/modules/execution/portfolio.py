@@ -4,6 +4,7 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime
 
+from modules.execution.costs import margin_cost
 from modules.execution.fill_model import base_price
 from modules.execution.models import CostModel, Fill, Quote
 from modules.execution.venue import SIMULATED_VENUE, ExecutionVenue, OrderRequest
@@ -146,12 +147,22 @@ class Portfolio:
         remaining = quantity
         remaining_fee = fill.fee
         closed_trade = None
+        margin_fee = 0.0
 
         # 1. An opposite fill first closes (part of) the existing position.
         if old_direction and old_direction != direction:
             closed_qty = min(abs(old_qty), remaining)
             entry_fee_part = position.entry_fees * (closed_qty / abs(old_qty))
-            exit_fee_part = fill.fee * (closed_qty / quantity)
+            taker_fee_part = fill.fee * (closed_qty / quantity)
+            exit_fee_part = taker_fee_part
+            if old_direction < 0 and not self.is_spot:
+                # A short is borrowed through spot margin: the opening fee and
+                # the rollover fees are paid when it closes (6.2.2).
+                margin_fee = margin_cost(
+                    position.average_entry_price * closed_qty, position.entry_timestamp, fill.timestamp,
+                    fill.extra.get("margin_open_rate", 0.0), fill.extra.get("margin_rollover_rate", 0.0),
+                )
+                exit_fee_part += margin_fee
             gross_pnl = (fill.price - position.average_entry_price) * old_direction * closed_qty
             net_pnl = gross_pnl - entry_fee_part - exit_fee_part
 
@@ -181,7 +192,7 @@ class Portfolio:
             position.quantity = old_qty - old_direction * closed_qty
             position.entry_fees -= entry_fee_part
             remaining -= closed_qty
-            remaining_fee -= exit_fee_part
+            remaining_fee -= taker_fee_part
 
             if abs(position.quantity) <= EPSILON:
                 position.quantity = 0.0
@@ -207,6 +218,11 @@ class Portfolio:
                 self.cash -= remaining_fee
 
         position.current_price = fill.price
+        # The margin fee is part of the costs of this fill, so it shows up in
+        # the order and in the cost totals of backtest and paper trading.
+        if margin_fee > 0:
+            fill.fee += margin_fee
+            fill.extra["margin_fee"] = margin_fee
         return closed_trade
 
     # ------------------------------------------------------------- decisions

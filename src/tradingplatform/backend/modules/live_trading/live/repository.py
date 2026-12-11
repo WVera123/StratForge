@@ -39,24 +39,26 @@ class LiveTradingRepository(TradingSessionRepository):
         self, conn, *, session_id: int, instrument_id: int, candle_timestamp: datetime, side: str,
         quantity: float, signal: str, reference_price: float, expected_price: float | None,
         bid: float | None, ask: float | None, signal_id: int | None, client_order_id: str,
+        leverage: int | None = None, reduce_only: bool = False,
     ) -> dict:
         # Stored with status 'pending' before anything is sent (6.4.3, ATN-11).
+        # leverage is set for a spot margin order: opening or closing a short (6.2.2).
         row = conn.execute(text("""
             INSERT INTO trading_orders (
                 session_id, instrument_id, candle_timestamp, side, order_type, quantity, signal,
                 reference_price, fill_price, fee, slippage, status, bid, ask, price_source, signal_id,
-                client_order_id, expected_price
+                client_order_id, expected_price, leverage, reduce_only
             ) VALUES (
                 :session_id, :instrument_id, :candle_timestamp, :side, 'market', :quantity, :signal,
                 :reference_price, NULL, 0, 0, 'pending', :bid, :ask, 'exchange', :signal_id,
-                CAST(:client_order_id AS UUID), :expected_price
+                CAST(:client_order_id AS UUID), :expected_price, :leverage, :reduce_only
             )
             RETURNING *
         """), {
             "session_id": session_id, "instrument_id": instrument_id, "candle_timestamp": candle_timestamp,
             "side": side, "quantity": quantity, "signal": signal, "reference_price": reference_price,
             "bid": bid, "ask": ask, "signal_id": signal_id, "client_order_id": client_order_id,
-            "expected_price": expected_price,
+            "expected_price": expected_price, "leverage": leverage, "reduce_only": bool(reduce_only),
         }).fetchone()
         return dict(row._mapping)
 

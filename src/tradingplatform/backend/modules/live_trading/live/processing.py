@@ -1,7 +1,9 @@
 import logging
 from datetime import datetime, timezone
 
+from modules.execution.fill_model import margin_rates
 from modules.execution.models import Fill
+from modules.execution.order_limits import limits_for_symbol
 from modules.trading.services.session_state import load_portfolio, persist_portfolio
 
 from modules.live_trading.live import status as order_status
@@ -118,7 +120,7 @@ def book_fill(
     session = repository.get_session(session_id, conn=tx, for_update=True)
     portfolio = load_portfolio(session, repository.get_positions(session_id, conn=tx))
 
-    trade = portfolio.apply_fill(Fill(
+    fill = Fill(
         instrument_id=int(order["instrument_id"]),
         side=order["side"],
         quantity=quantity,
@@ -130,8 +132,21 @@ def book_fill(
         price_source="exchange",
         bid=order.get("bid"),
         ask=order.get("ask"),
-    ))
+        # Kraken's margin fees of the pair, for a fill that closes a short (6.2.2).
+        extra=margin_rates(limits_for_symbol(repository.instrument_symbol(int(order["instrument_id"])))),
+    )
+    trade = portfolio.apply_fill(fill)
     persist_portfolio(repository, session_id, portfolio, trades=[trade] if trade else [], conn=tx)
+    if fill.extra.get("margin_fee"):
+        # Kraken books the opening and rollover fees in the ledger, not in the
+        # execution; until the practical test shows where (6.4.7, point 10),
+        # the session books them at the rates of the pair.
+        repository.add_activity(
+            session_id, "margin_fee",
+            f"Margin fees of the closed short booked: {fill.extra['margin_fee']:.4f} (opening fee and "
+            "rollover fees per 4 hours, at Kraken's rates for this pair).",
+            conn=tx,
+        )
 
     # Order totals: volume-weighted fill price, total fee, and the slippage
     # against the bid/ask at the moment of the decision (implementation shortfall).

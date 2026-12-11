@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal
 
-from test_live_kraken import FakeKraken, ok  # noqa: F401  (also sets up the stubs)
+from test_live_kraken import ASSET_PAIRS, FakeKraken, ok  # noqa: F401  (also sets up the stubs)
 
 from modules.live_trading.contract import ContractRun  # noqa: E402
 
@@ -36,6 +36,8 @@ class ContractRunTests(unittest.TestCase):
             refused("EOrder:Order minimum not met"),                    # below minimum
             refused("EGeneral:Invalid arguments:deadline"),             # deadline in the past
             refused("EGeneral:Invalid arguments:cl_ord_id"),            # invalid client id
+            ok({"descr": {"order": "sell 0.00020000 XBTUSD @ market with 2:1 leverage"}}),  # margin short
+            refused("EOrder:Insufficient margin"),                     # margin close without a short
         ]
 
     def run_contract(self):
@@ -46,12 +48,12 @@ class ContractRunTests(unittest.TestCase):
         run, checks = self.run_contract()
         self.assertEqual([name for name, check in checks.items() if not check.passed], [])
         self.assertTrue(run.passed)
-        self.assertEqual(len(checks), 17)
+        self.assertEqual(len(checks), 21)
 
     def test_orders_are_only_validated(self):
         self.run_contract()
         orders = [params(request) for request in self.kraken.calls("AddOrder")]
-        self.assertEqual(len(orders), 8)
+        self.assertEqual(len(orders), 10)
         self.assertTrue(all(order["validate"] == "true" for order in orders))
 
     def test_live_order_is_built_like_the_worker_builds_it(self):
@@ -62,6 +64,27 @@ class ContractRunTests(unittest.TestCase):
         self.assertEqual(buy["ordertype"], "market")
         self.assertEqual(buy["deadline"], "2026-12-10T12:00:30.000Z")
         self.assertEqual(buy["volume"], "0.00020000")
+
+    def test_margin_orders_are_built_like_the_worker_builds_them(self):
+        # Research document 6.2.2: a short is a sell with leverage 2, closing
+        # it a buy with leverage 2 and reduce_only.
+        self.run_contract()
+        short, close = (params(request) for request in self.kraken.calls("AddOrder")[8:10])
+        self.assertEqual((short["type"], short["leverage"]), ("sell", "2"))
+        self.assertNotIn("reduce_only", short)
+        self.assertEqual((close["type"], close["leverage"], close["reduce_only"]), ("buy", "2", "true"))
+        self.assertTrue(short["validate"] == close["validate"] == "true")
+
+    def test_refused_margin_parameters_fail(self):
+        self.kraken.answers["AddOrder"][9] = refused("EGeneral:Invalid arguments:reduce_only")
+        _, checks = self.run_contract()
+        self.assertFalse(checks["margin_close_order"].passed)
+
+    def test_pair_without_margin_fails_the_short_check(self):
+        pairs = {key: {**value, "leverage_sell": []} for key, value in ASSET_PAIRS.items()}
+        self.kraken.answers["AssetPairs"] = ok(pairs)
+        _, checks = self.run_contract()
+        self.assertFalse(checks["margin_short_order"].passed)
 
     def test_cancel_is_only_sent_for_a_new_random_id(self):
         self.run_contract()

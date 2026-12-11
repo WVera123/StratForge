@@ -7,7 +7,8 @@ from typing import Any
 
 import pandas as pd
 
-from modules.execution.costs import cost_summary, order_spread_cost
+from modules.execution.costs import cost_summary, margin_fees_of_trades, order_spread_cost
+from modules.execution.order_limits import NO_LIMITS, resolve_order_limits
 from modules.execution.metrics import annualized_sharpe, periods_per_year
 from modules.execution.models import Fill
 from modules.execution.portfolio import Portfolio
@@ -182,7 +183,7 @@ class SessionAnalytics:
 
     @staticmethod
     def calculate_metrics(session: dict, equity_curve: list[dict],
-                          orders: list[dict], trades: list[dict]) -> dict:
+                          orders: list[dict], trades: list[dict], margin_fees: float = 0.0) -> dict:
         initial = _number(session.get("initial_capital"))
         final_equity = _number(equity_curve[-1].get("equity")) if equity_curve else initial
         total_net_profit = final_equity - initial
@@ -261,6 +262,7 @@ class SessionAnalytics:
             taker_fee_rate=_number(settings.get("takerFee", settings.get("taker_fee"))) / 100.0,
             slippage_rate=_number(settings.get("slippage")) / 100.0,
             spread_rate=_number(settings.get("spread")) / 100.0,
+            margin_fees=margin_fees,
         )
         net_realized = sum(pnls)
         net_unrealized = _number(equity_curve[-1].get("unrealized_pnl")) if equity_curve else 0.0
@@ -290,11 +292,26 @@ class SessionAnalytics:
             "currency": "USD",
         }
 
+    def _margin_fees(self, session: dict, closed_trades: list[dict]) -> float:
+        # The opening and rollover fees of the closed shorts (6.2.2). They are
+        # already part of the order fees; this shows them separately.
+        if str(session.get("principle", "")) == "rule_based":
+            return 0.0
+        instruments = [session.get("instrument_id"), session.get("instrument2_id")]
+        limits = resolve_order_limits(
+            [i for i in instruments if i is not None],
+            getattr(self.market_data_repository, "get_currencies", None),
+        )
+        return margin_fees_of_trades(
+            closed_trades, lambda instrument_id: limits.get(int(instrument_id or 0), NO_LIMITS),
+        )
+
     def build(self, session: dict) -> dict:
         orders = self._all_orders(int(session["id"]))
         trades = self._all_trades(int(session["id"]))
         curve = self.build_equity_curve(session, orders)
-        metrics = self.calculate_metrics(session, curve, orders, trades)
+        closed = [t for t in trades if t.get("net_pnl") is not None]
+        metrics = self.calculate_metrics(session, curve, orders, trades, self._margin_fees(session, closed))
         return {
             "performance": metrics,
             "equity_curve": curve,

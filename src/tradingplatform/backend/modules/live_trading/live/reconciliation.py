@@ -42,6 +42,21 @@ def _difference(kind: str, explained: bool, detail: str, session_id: int | None 
     return {"kind": kind, "explained": explained, "detail": detail, "session_id": session_id, **extra}
 
 
+def short_volume(open_positions, pair) -> float:
+    # Volume of the open spot margin shorts on this pair (OpenPositions,
+    # research document 6.2.2): opened minus already closed. Kraken returns a
+    # dict per position, or a list when the positions are consolidated.
+    items = open_positions.values() if isinstance(open_positions, dict) else (open_positions or [])
+    total = 0.0
+    for item in items:
+        if item.get("type") != "sell" or not pair.matches(item.get("pair")):
+            continue
+        if item.get("posstatus", "open") != "open":
+            continue
+        total += float(item.get("vol") or 0) - float(item.get("vol_closed") or 0)
+    return total
+
+
 class ReconciliationService:
     def __init__(self, repository, pool, catalog, processor, lookup_fn,
                  clock=lambda: datetime.now(timezone.utc), monotonic=time.monotonic):
@@ -203,46 +218,60 @@ class ReconciliationService:
         ), 0
 
     def _balances(self, client, user_id: int) -> list[dict]:
-        # Check 3: the balance per coin covers the positions of all live sessions.
+        # Check 3: the balance per coin covers the long positions of all live
+        # sessions, and Kraken's open margin positions cover their shorts.
         held: dict[str, list[tuple[dict, dict, object]]] = {}
+        shorts: dict[str, list[tuple[dict, dict, object]]] = {}
         for session in self.repository.list_live_sessions(SESSION_STATUSES, user_id=user_id):
             for position in self.repository.get_positions(int(session["id"])):
-                if float(position.get("quantity") or 0) > 0:
-                    pair = self.catalog.get(self.repository.instrument_symbol(int(position["instrument_id"])))
+                quantity = float(position.get("quantity") or 0)
+                if abs(quantity) <= EPSILON:
+                    continue
+                pair = self.catalog.get(self.repository.instrument_symbol(int(position["instrument_id"])))
+                if quantity > 0:
                     held.setdefault(pair.base_asset, []).append((session, position, pair))
-        if not held:
+                else:
+                    shorts.setdefault(pair.symbol, []).append((session, position, pair))
+
+        differences = []
+        if held:
+            balances = client.balance_ex()
+            for asset, items in held.items():
+                have = float((balances.get(asset) or {}).get("balance") or 0)
+                differences += self._compare(asset, have, items, "balance_shortfall", "Kraken holds")
+        if shorts:
+            positions = client.open_positions()
+            for symbol, items in shorts.items():
+                pair = items[0][2]
+                have = short_volume(positions, pair)
+                differences += self._compare(symbol, have, items, "short_shortfall", "Kraken's open short is")
+        return differences
+
+    def _compare(self, label: str, have: float, items: list, kind: str, wording: str) -> list[dict]:
+        # More at Kraken is fine: StratForge only trades what the session
+        # bought or sold short itself (6.4.5). Less is taken over from Kraken.
+        total = sum(abs(float(position["quantity"])) for _, position, _ in items)
+        tolerance = 10 ** -min(pair.lot_decimals for _, _, pair in items)
+        if have + tolerance >= total:
             return []
 
-        balances = client.balance_ex()
-        differences = []
-        for asset, items in held.items():
-            total = sum(float(position["quantity"]) for _, position, _ in items)
-            have = float((balances.get(asset) or {}).get("balance") or 0)
-            tolerance = 10 ** -min(pair.lot_decimals for _, _, pair in items)
-            if have + tolerance >= total:
-                # More is fine: StratForge only trades what the session bought.
-                continue
-
-            if len(items) == 1:
-                session, position, _ = items[0]
-                with self.repository.transaction() as tx:
-                    self.repository.set_position_quantity(int(session["id"]), int(position["instrument_id"]),
-                                                          max(have, 0.0), conn=tx)
-                differences.append(_difference(
-                    "balance_shortfall", False,
-                    f"{asset}: Kraken holds {have:.8f}, the session's position was {total:.8f}; "
-                    "position lowered to Kraken's balance",
-                    session_id=int(session["id"]), asset=asset,
-                ))
-            else:
-                # Several sessions hold this coin: the shortfall can not be assigned (AT-15).
-                for session, _, _ in items:
-                    differences.append(_difference(
-                        "balance_shortfall", False,
-                        f"{asset}: Kraken holds {have:.8f}, the live sessions together {total:.8f}",
-                        session_id=int(session["id"]), asset=asset,
-                    ))
-        return differences
+        if len(items) == 1:
+            session, position, _ = items[0]
+            sign = 1 if float(position["quantity"]) > 0 else -1
+            with self.repository.transaction() as tx:
+                self.repository.set_position_quantity(int(session["id"]), int(position["instrument_id"]),
+                                                      sign * max(have, 0.0), conn=tx)
+            return [_difference(
+                kind, False,
+                f"{label}: {wording} {have:.8f}, the session's position was {total:.8f}; "
+                "position lowered to Kraken's state",
+                session_id=int(session["id"]), asset=label,
+            )]
+        # Several sessions hold this coin: the shortfall can not be assigned (AT-15).
+        return [_difference(
+            kind, False, f"{label}: {wording} {have:.8f}, the live sessions together {total:.8f}",
+            session_id=int(session["id"]), asset=label,
+        ) for session, _, _ in items]
 
     # --------------------------------------------------------------- outcome
     def _act(self, user_id: int, trigger: str, differences: list[dict]) -> None:

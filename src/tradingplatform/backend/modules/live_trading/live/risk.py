@@ -85,15 +85,50 @@ def session_limits(session: dict) -> dict:
     return {**default_limits(float(session.get("initial_capital") or 0), float(allocation)), **stored}
 
 
-def session_equity(session: dict, positions: list[dict], quote) -> float:
-    # Liquidation value: cash plus the own position at the bid.
+def _quote_for(quotes, instrument_id: int):
+    # quotes is one Quote (single-pair session) or {instrument_id: Quote}.
+    if isinstance(quotes, dict):
+        return quotes.get(int(instrument_id))
+    return quotes
+
+
+def _close_price(position: dict, quotes) -> float:
+    # The price at which the position can be closed now: the bid for a long,
+    # the ask for a short; without a quote the last known price.
+    quantity = float(position.get("quantity") or 0)
+    quote = _quote_for(quotes, int(position["instrument_id"]))
+    price = None
+    if quote is not None:
+        price = quote.bid if quantity > 0 else quote.ask
+    return float(price or position.get("current_price") or 0)
+
+
+def session_equity(session: dict, positions: list[dict], quotes) -> float:
+    # Liquidation value of the session. A rule-based session pays its long
+    # position in full: cash plus the position at the bid. Other sessions
+    # may go short through spot margin (6.2.2); their cash only changes by
+    # fees and realised results, so the open result is added.
     value = float(session.get("cash") or 0)
+    spot = str(session.get("principle", "")) == "rule_based"
     for position in positions:
         quantity = float(position.get("quantity") or 0)
-        if quantity > 0:
-            price = quote.bid if quote is not None and quote.bid else float(position.get("current_price") or 0)
-            value += quantity * float(price)
+        if abs(quantity) <= 1e-12:
+            continue
+        price = _close_price(position, quotes)
+        if spot:
+            value += quantity * price
+        else:
+            value += (price - float(position.get("average_entry_price") or 0)) * quantity
     return value
+
+
+def opens_exposure(order: dict) -> bool:
+    # True for an order that opens or adds to a position: a spot buy or a
+    # margin sell that opens a short. A spot sell and a margin buy with
+    # reduce_only lower the risk and are never blocked by a limit.
+    if order.get("reduce_only"):
+        return False
+    return order["side"] == "buy" or bool(order.get("leverage"))
 
 
 def loss_problem(session: dict, limits: dict, equity: float, day_start_equity: float) -> str | None:
@@ -147,6 +182,7 @@ class RiskManager:
     def check(self, order: dict, session: dict, client, pair, volume: Decimal, quote) -> RiskRefusal | None:
         signal = str(order.get("signal") or "")
         buying = order["side"] == "buy"
+        opening = opens_exposure(order)
         limits = session_limits(session)
         session_id = int(session["id"])
         user_id = int(session["user_id"])
@@ -165,25 +201,28 @@ class RiskManager:
         if quote is None or not quote.bid or not quote.ask:
             return RiskRefusal(3, "no fresh bid/ask from Kraken")
 
-        # 4. No other unfinished order of the session (ATN-12).
-        if any(int(o["id"]) != int(order["id"]) for o in self.repository.get_unfinished_orders(session_id)):
-            return RiskRefusal(4, "another order of the session is not finished yet")
+        # 4. No other unfinished order of the session on this pair (ATN-12).
+        # A pairs trading session sends one order per leg at the same candle.
+        if any(int(o["id"]) != int(order["id"]) and int(o["instrument_id"]) == int(order["instrument_id"])
+               for o in self.repository.get_unfinished_orders(session_id)):
+            return RiskRefusal(4, "another order of the session on this pair is not finished yet")
 
         price = float(quote.ask if buying else quote.bid)
         value = float(volume) * price
         positions = self.repository.get_positions(session_id)
+        quotes = {int(order["instrument_id"]): quote}
 
-        if buying:
-            # Checks 5 to 8 only for orders that add to the position: a sell
-            # is never blocked by a limit, it lowers the risk.
+        if opening:
+            # Checks 5 to 8 only for orders that open or add to a position: a
+            # closing order is never blocked by a limit, it lowers the risk.
             # Checks 5 and 6 look for a calculation error, so they use the
             # price of the decision; a price move since then is check 9.
-            decision_value = float(volume) * float(order.get("ask") or price)
+            decision_value = float(volume) * float(order.get("ask" if buying else "bid") or price)
             if decision_value > float(limits["maxOrderAmount"]) + 1e-9:
                 return RiskRefusal(5, f"order value {decision_value:.2f} is above the maximum of "
                                       f"{float(limits['maxOrderAmount']):g}", pause=True)
 
-            refusal = self._exposure(session, positions, decision_value, quote)
+            refusal = self._exposure(session, positions, decision_value, quotes)
             if refusal:
                 return refusal
 
@@ -191,7 +230,7 @@ class RiskManager:
             if refusal:
                 return refusal
 
-            equity = session_equity(session, positions, quote)
+            equity = session_equity(session, positions, quotes)
             start = day_start_equity(self.repository, session, equity, self.clock().date().isoformat())
             problem = loss_problem(session, limits, equity, start)
             if problem:
@@ -211,19 +250,27 @@ class RiskManager:
         if spread > float(limits["maxSpreadPct"]):
             return RiskRefusal(10, f"spread {spread:.3f}% is above {float(limits['maxSpreadPct']):g}%")
 
-        # 11. Kraken's minimums and enough balance, including the fee.
+        # 11. Kraken's minimums, margin on the pair for a short, and enough
+        # balance or free margin, including the fee.
         problems = minimum_problems(volume, Decimal(str(price)), pair)
         if problems:
             return RiskRefusal(11, " ".join(problems))
+        leverage = order.get("leverage")
+        if leverage and opening and not pair.allows_short(int(leverage)):
+            return RiskRefusal(11, f"Kraken allows no short with leverage {leverage} on {pair.symbol}", pause=True)
+        if leverage:
+            return self._free_margin(client, pair, opening, int(leverage), value, session)
         return self._balance(client, pair, buying, volume, value, session)
 
-    def _exposure(self, session: dict, positions: list[dict], value: float, quote) -> RiskRefusal | None:
-        # 6. The position after the order stays within the session amount, or
-        # its equity after a profit. There is no maximum per user: the
-        # balance at Kraken limits all sessions together (check 11).
-        held = sum(float(p.get("quantity") or 0) for p in positions)
-        after = held * float(quote.ask) + value
-        equity = session_equity(session, positions, quote)
+    def _exposure(self, session: dict, positions: list[dict], value: float, quotes) -> RiskRefusal | None:
+        # 6. All positions after the order, long and short together, stay
+        # within the session amount, or its equity after a profit. A short is
+        # never larger than the session amount either, so the exposure stays
+        # 1x (6.2.2). There is no maximum per user: the balance and the free
+        # margin at Kraken limit all sessions together (check 11).
+        held = sum(abs(float(p.get("quantity") or 0)) * _close_price(p, quotes) for p in positions)
+        after = held + value
+        equity = session_equity(session, positions, quotes)
         allowed = max(float(session.get("initial_capital") or 0), equity) * EXPOSURE_MARGIN
         if after > allowed:
             return RiskRefusal(6, f"position after the order {after:.2f} is above the session maximum of "
@@ -263,6 +310,22 @@ class RiskManager:
                 return RiskRefusal(11, f"{have:.8f} {pair.base_asset} available, {volume} needed", pause=True)
         return None
 
+    def _free_margin(self, client, pair, opening: bool, leverage: int, value: float,
+                     session: dict) -> RiskRefusal | None:
+        # A short needs free margin, not the coin: Kraken lends it. The margin
+        # is the order value divided by the leverage (6.2.2). Closing a short
+        # with reduce_only lowers the margin in use and needs no check.
+        if not opening:
+            return None
+        balance = client.trade_balance(pair.quote_asset or None)
+        fee = float((session.get("settings") or {}).get("takerFee") or 0) / 100
+        needed = value / leverage + value * fee
+        have = float(balance.get("mf") or 0)
+        if have + 1e-9 < needed:
+            return RiskRefusal(11, f"{have:.2f} free margin, {needed:.2f} needed for a short of {value:.2f} "
+                                   f"with leverage {leverage}, including the fee", pause=True)
+        return None
+
     def _kraken_status(self, client) -> str:
         cached = self._engine_status
         if cached and self.monotonic() - cached[0] < ENGINE_STATUS_SECONDS:
@@ -297,17 +360,25 @@ class RiskMonitor:
                 logger.exception("Risk monitor failed for live session %s", session["id"])
 
     def _check(self, session: dict) -> None:
-        instrument_id = int(session["instrument_id"])
-        quote = self.quote_fn(instrument_id)
-        if quote is None or not quote.bid:
-            since = self._missing_since.setdefault(instrument_id, self.monotonic())
-            if self.monotonic() - since >= config.MARKET_DATA_PAUSE_SECONDS:
-                self.pause_fn(int(session["id"]), f"no market data for {config.MARKET_DATA_PAUSE_SECONDS // 60} minutes")
-            return
-        self._missing_since.pop(instrument_id, None)
+        # Both legs for a pairs trading session.
+        instruments = [int(session["instrument_id"])]
+        if session.get("instrument2_id") is not None:
+            instruments.append(int(session["instrument2_id"]))
+
+        quotes = {}
+        for instrument_id in instruments:
+            quote = self.quote_fn(instrument_id)
+            if quote is None or not quote.bid or not quote.ask:
+                since = self._missing_since.setdefault(instrument_id, self.monotonic())
+                if self.monotonic() - since >= config.MARKET_DATA_PAUSE_SECONDS:
+                    self.pause_fn(int(session["id"]),
+                                  f"no market data for {config.MARKET_DATA_PAUSE_SECONDS // 60} minutes")
+                return
+            self._missing_since.pop(instrument_id, None)
+            quotes[instrument_id] = quote
 
         positions = self.repository.get_positions(int(session["id"]))
-        equity = session_equity(session, positions, quote)
+        equity = session_equity(session, positions, quotes)
         start = day_start_equity(self.repository, session, equity, self.clock().date().isoformat())
         problem = loss_problem(session, session_limits(session), equity, start)
         if problem:
