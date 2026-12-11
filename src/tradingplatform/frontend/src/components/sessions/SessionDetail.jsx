@@ -58,9 +58,11 @@ export default function SessionDetail({
   onResume,
   onStop,
   onRunAgain,
+  onGoLive,
   onOpenSettings,
   onSelectTrade,
   onSelectPosition,
+  live = false,
 }) {
   const [activeTab, setActiveTab] = useState("trades");
   const [focusedOrder, setFocusedOrder] = useState(null);
@@ -103,7 +105,9 @@ export default function SessionDetail({
         onResume={onResume}
         onStop={onStop}
         onRunAgain={onRunAgain}
+        onGoLive={onGoLive}
         onOpenSettings={onOpenSettings}
+        live={live}
       />
 
       {newSkips.length > 0 && (
@@ -172,7 +176,7 @@ export default function SessionDetail({
         </div>
 
         <div className="ts-activity-tabs">
-          <div className="sf-tabs" role="tablist" aria-label="Paper trading activity">
+          <div className="sf-tabs" role="tablist" aria-label={live ? "Live trading activity" : "Paper trading activity"}>
             {ACTIVITY_TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -201,6 +205,7 @@ export default function SessionDetail({
             currencies={currencies}
             onSelect={selectOrder}
             selectedOrderId={focusedOrder?.id}
+            live={live}
           />
         )}
 

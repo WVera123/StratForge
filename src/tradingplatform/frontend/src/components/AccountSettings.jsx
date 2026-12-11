@@ -22,7 +22,7 @@ function StatusMessage({ error, success }) {
   return null;
 }
 
-function CodeInput({ id, value, onChange, label = "Code from your authenticator app" }) {
+export function CodeInput({ id, value, onChange, label = "Code from your authenticator app" }) {
   return (
     <div className="form-group">
       <label htmlFor={id}>{label}</label>

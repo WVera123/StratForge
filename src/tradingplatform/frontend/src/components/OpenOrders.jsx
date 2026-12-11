@@ -51,6 +51,29 @@ const getInstrumentName = (order, currencies) => {
     : currency.symbol ?? `Unknown (${instrumentId})`;
 };
 
+const formatDeviation = (value) => {
+  const number = Number(value);
+  if (value == null || !Number.isFinite(number)) return "—";
+  return `${number > 0 ? "+" : ""}${number.toFixed(3)}%`;
+};
+
+// Live orders: the actual fill against the expected price of the fill model
+// (AT-10). A positive deviation is worse for the user.
+function LiveOrderCells({ order }) {
+  const deviation = Number(order.price_deviation_pct);
+
+  return (
+    <>
+      <td>{formatPrice(order.expected_price)}</td>
+      <td>{formatPrice(order.fill_price)}</td>
+      <td className={Number.isFinite(deviation) && deviation > 0 ? "sf-value--negative" : undefined}>
+        {formatDeviation(order.price_deviation_pct)}
+      </td>
+      <td>{order.fill_price != null ? formatPrice(order.fee) : "—"}</td>
+    </>
+  );
+}
+
 // onSelect (optional) makes rows clickable; trading sessions use it to show the
 // order's signal in the price chart.
 export default function OpenOrders({
@@ -58,6 +81,7 @@ export default function OpenOrders({
   currencies = [],
   onSelect,
   selectedOrderId,
+  live = false,
 }) {
   const {
     currentPage,
@@ -93,9 +117,20 @@ export default function OpenOrders({
               <th>Type</th>
               <th>Side</th>
               <th>Quantity</th>
-              <th>Price</th>
-              <th>Bid / Ask</th>
-              <th>Source</th>
+              {live ? (
+                <>
+                  <th>Expected</th>
+                  <th>Filled at</th>
+                  <th>Deviation</th>
+                  <th>Fee</th>
+                </>
+              ) : (
+                <>
+                  <th>Price</th>
+                  <th>Bid / Ask</th>
+                  <th>Source</th>
+                </>
+              )}
               <th>Status</th>
               <th>Created</th>
             </tr>
@@ -145,25 +180,31 @@ export default function OpenOrders({
                   {order.quantity ?? order.size ?? "—"}
                 </td>
 
-                <td>
-                  {order.limit_price ??
-                    order.price ??
-                    order.reference_price ??
-                    order.fill_price ??
-                    "—"}
-                </td>
+                {live ? (
+                  <LiveOrderCells order={order} />
+                ) : (
+                  <>
+                    <td>
+                      {order.limit_price ??
+                        order.price ??
+                        order.reference_price ??
+                        order.fill_price ??
+                        "—"}
+                    </td>
 
-                <td>
-                  {order.bid != null || order.ask != null
-                    ? `${formatPrice(order.bid)} / ${formatPrice(order.ask)}`
-                    : "—"}
-                </td>
+                    <td>
+                      {order.bid != null || order.ask != null
+                        ? `${formatPrice(order.bid)} / ${formatPrice(order.ask)}`
+                        : "—"}
+                    </td>
 
-                <td>{order.price_source ?? "—"}</td>
+                    <td>{order.price_source ?? "—"}</td>
+                  </>
+                )}
 
-                <td>
+                <td title={order.status_reason ?? undefined}>
                   <span className="sf-status sf-status--neutral">
-                    {order.status ?? "Pending"}
+                    {String(order.status ?? "Pending").replaceAll("_", " ")}
                   </span>
                 </td>
 

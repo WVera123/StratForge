@@ -18,6 +18,8 @@ import StrategyPage from "./StrategyPage";
 import SettingsPage from "./SettingsPage";
 import WikiPage from "./WikiPage";
 import PaperTradePage from "./PaperTradePage";
+import LiveTradingPage from "./LiveTradingPage";
+import NotificationBell from "./components/live/NotificationBell";
 import { API_BASE_URL, apiFetch } from "./helpers/auth";
 import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
 
@@ -280,6 +282,15 @@ export default function App() {
             </NavLink>
 
             <NavLink
+              to="/live-trading"
+              className={({ isActive }) =>
+                `main-navigation-item ${isActive ? "active" : ""}`
+              }
+            >
+              Automated Trading
+            </NavLink>
+
+            <NavLink
               to="/wiki"
               className={({ isActive }) =>
                 `main-navigation-item ${isActive ? "active" : ""}`
@@ -292,6 +303,8 @@ export default function App() {
         </div>
 
         <div className="header-right">
+
+          <NotificationBell />
 
           <button
             className="user-profile-button"
@@ -392,6 +405,11 @@ export default function App() {
                 currencies={currencies}
               />
             }
+          />
+
+          <Route
+            path="/live-trading"
+            element={<LiveTradingPage BASE_URL={BASE_URL} />}
           />
 
           <Route

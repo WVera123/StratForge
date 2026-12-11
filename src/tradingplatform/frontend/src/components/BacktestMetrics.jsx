@@ -1,6 +1,6 @@
 
 import React from "react";
-import { calculateBacktestMetrics } from "../helpers/MetricsHelper";
+import { calculateBacktestMetrics } from "../helpers/metricsHelper";
 import CostBreakdown from "./CostBreakdown";
 
 function BacktestMetrics({

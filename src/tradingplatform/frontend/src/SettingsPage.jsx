@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 
 import AccountSettings from "./components/AccountSettings";
 import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
@@ -152,7 +153,13 @@ function SettingsPage({ settings, onSaveSettings }) {
 
         <section className="settings-security-card">
           <h2>API Access &amp; Security</h2>
-          <p>API keys are required for live data feeds and automated execution. Keys should be encrypted at rest and never transmitted in plain text.</p>
+          <p>
+            Automated Trading uses an API key of your own Kraken account, without withdrawal rights. The key is
+            encrypted on the server and only its last four characters are shown again.
+          </p>
+          <p>
+            <Link to="/live-trading">Link or manage your Kraken key in Automated Trading →</Link>
+          </p>
         </section>
 
         <div className="settings-actions">

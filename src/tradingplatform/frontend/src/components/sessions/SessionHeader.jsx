@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 
 import InfoTip from "../InfoTip";
+import "../../css/live-trading.css";
 import {
   TIPS,
   TIMEFRAME_WORDS,
@@ -14,6 +15,7 @@ import {
   formatUtcTime,
   nextCandleClose,
   normalizeAssumptions,
+  STATUS_LABELS,
   statusTone,
 } from "./sessionUtils";
 
@@ -28,6 +30,72 @@ function useNow(enabled) {
   }, [enabled]);
 
   return now;
+}
+
+function LiveStatusExplainer({ session }) {
+  const status = String(session.status);
+  const timeframe = session.timeframe;
+  const now = useNow(status === "running");
+
+  if (status === "running") {
+    const next = nextCandleClose(timeframe, now);
+
+    return (
+      <div className="ts-explainer ts-explainer--running" aria-live="polite">
+        <p>
+          Running with real money: the strategy is evaluated every time a {TIMEFRAME_WORDS[timeframe] ?? timeframe}{" "}
+          candle closes. On a signal, the Risk Manager checks the order and a real market order is sent to Kraken.
+        </p>
+        {next && (
+          <div className="ts-explainer__countdown">
+            <strong>
+              Next evaluation in {formatCountdown(next.remainingMs)}
+              <span> · {timeframe} candle closes at {formatUtcTime(next.close, timeframe)}</span>
+            </strong>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (status === "paused") {
+    return (
+      <div className="ts-explainer ts-explainer--paused">
+        <p>
+          Paused: no new orders are sent. The position stays open; a pause never sells it.
+          {session.pause_reason && <> Reason: <b>{session.pause_reason}</b>.</>}
+        </p>
+        <strong>Resuming asks for a 2FA code and first compares StratForge with your Kraken account.</strong>
+      </div>
+    );
+  }
+
+  if (status === "stopping") {
+    return (
+      <div className="ts-explainer ts-explainer--paused">
+        <p>Stopping: the session's own position is sold with a market order. The session stops once it is filled.</p>
+        <strong>The sale waits while the spread is too wide and is tried again every minute.</strong>
+      </div>
+    );
+  }
+
+  if (status === "emergency_stopped") {
+    return (
+      <div className="ts-explainer ts-explainer--emergency">
+        <p>
+          Emergency stop: no new orders, and open orders are canceled. At level 2 the position is sold as well.
+        </p>
+        <strong>Clear the emergency stop at the top of the page, then check and resume each session.</strong>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ts-explainer ts-explainer--stopped">
+      <p>Ended {fmtDateTime(session.stopped_at)}. The session's position was sold; this result is final.</p>
+      <strong>Start a new live session from a strategy, or with Go live from Paper Trading.</strong>
+    </div>
+  );
 }
 
 function StatusExplainer({ session }) {
@@ -119,10 +187,13 @@ export default function SessionHeader({
   onResume,
   onStop,
   onRunAgain,
+  onGoLive,
   onOpenSettings,
+  live = false,
 }) {
   const status = String(session.status);
   const started = session.started_at ?? session.created_at;
+  const canStop = status === "running" || status === "paused";
 
   return (
     <section className="sf-card ts-header">
@@ -130,8 +201,9 @@ export default function SessionHeader({
         <div>
           <div className="ts-header__title">
             <h2>{name}</h2>
+            {live && <span className="ts-live-badge">Live · real money</span>}
             <span className={`ts-status ts-status--${statusTone(status)}`}>
-              {status === "stopped" ? "Stopped · final result" : status}
+              {status === "stopped" ? "Stopped · final result" : STATUS_LABELS[status] ?? status}
             </span>
           </div>
           <p className="ts-header__meta">
@@ -151,25 +223,40 @@ export default function SessionHeader({
               Resume
             </button>
           )}
-          {(status === "running" || status === "paused") && (
+          {canStop && (
             <button type="button" className="sf-button ts-button--pink-outline" onClick={onStop} disabled={busy}>
               Stop
             </button>
           )}
-          {status === "stopped" && (
+          {status === "stopped" && !live && (
             <button type="button" className="sf-button ts-button--pink" onClick={onRunAgain} disabled={busy}>
               Run again ↻
+            </button>
+          )}
+          {!live && onGoLive && (
+            <button
+              type="button"
+              className="sf-button ts-button--live"
+              onClick={onGoLive}
+              disabled={busy}
+              title="Start a live session with real money and the same strategy"
+            >
+              Go live →
             </button>
           )}
         </div>
       </div>
 
-      <StatusExplainer session={session} />
+      {live ? <LiveStatusExplainer session={session} /> : <StatusExplainer session={session} />}
 
       <AssumptionChips
         settings={session.settings}
         onOpenSettings={onOpenSettings}
-        note="Copied from Settings when this session started. Later changes in Settings don't affect it."
+        note={
+          live
+            ? "Copied when this live session started; the taker fee is your actual Kraken fee tier at that moment."
+            : "Copied from Settings when this session started. Later changes in Settings don't affect it."
+        }
       />
     </section>
   );

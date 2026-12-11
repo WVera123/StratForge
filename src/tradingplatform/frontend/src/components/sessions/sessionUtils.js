@@ -1,6 +1,14 @@
 // Shared helpers for the trading session pages and their components.
 
 export const ACTIVE_STATUSES = ["running", "paused"];
+// A live session is also active while it sells its position or is held by
+// the emergency stop (research document 6.5.4).
+export const LIVE_ACTIVE_STATUSES = ["running", "paused", "stopping", "emergency_stopped"];
+
+export const STATUS_LABELS = {
+  stopping: "Stopping",
+  emergency_stopped: "Emergency stop",
+};
 
 export const TIMEFRAME_SECONDS = {
   "1m": 60,
@@ -107,6 +115,8 @@ export const statusTone = (status) => {
   if (normalized === "running") return "running";
   if (normalized === "paused") return "paused";
   if (normalized === "stopped") return "stopped";
+  if (normalized === "stopping") return "paused";
+  if (normalized === "emergency_stopped") return "emergency";
   return "neutral";
 };
 

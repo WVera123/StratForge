@@ -2,6 +2,7 @@ import React from "react";
 
 import {
   ACTIVE_STATUSES,
+  STATUS_LABELS,
   fmtDateTime,
   fmtSignedPct,
   getId,
@@ -24,18 +25,22 @@ export default function SessionList({
   onRunAgain,
   onNewSession,
   busy,
+  activeStatuses = ACTIVE_STATUSES,
+  fallbackName = "Paper session",
+  ariaLabel = "Paper-trading sessions",
+  live = false,
 }) {
-  const active = sessions.filter((s) => ACTIVE_STATUSES.includes(String(s.status)));
-  const history = sessions.filter((s) => !ACTIVE_STATUSES.includes(String(s.status)));
+  const active = sessions.filter((s) => activeStatuses.includes(String(s.status)));
+  const history = sessions.filter((s) => !activeStatuses.includes(String(s.status)));
   const visible = tab === "history" ? history : active;
 
   const nameOf = (session) => {
     const strategy = strategies.find((s) => String(getId(s)) === String(session.strategy_id));
-    return session.strategy_name ?? (strategy ? getStrategyName(strategy) : "Paper session");
+    return session.strategy_name ?? (strategy ? getStrategyName(strategy) : fallbackName);
   };
 
   return (
-    <aside className="sf-card ts-list" aria-label="Paper-trading sessions">
+    <aside className={`sf-card ts-list${live ? " ts-list--live" : ""}`} aria-label={ariaLabel}>
       <h2 className="ts-list__title">Sessions</h2>
 
       <div className="sf-tabs ts-list__tabs" role="tablist">
@@ -63,7 +68,11 @@ export default function SessionList({
         <div className="ts-list__empty">
           <span className="ts-caps">Getting started</span>
           <strong>No sessions yet.</strong>
-          <span>Start one in three short steps: choose a strategy, check the assumptions, start.</span>
+          <span>
+            {live
+              ? "Start one from a strategy, or with Go live from a Paper Trading session."
+              : "Start one in three short steps: choose a strategy, check the assumptions, start."}
+          </span>
           <button type="button" className="sf-button sf-button--primary" onClick={onNewSession}>
             New session +
           </button>
@@ -72,7 +81,9 @@ export default function SessionList({
         <p className="ts-list__hint">
           {tab === "history"
             ? "Stopped sessions appear here with their final, frozen result."
-            : "No active sessions. Start a new one, or run a stopped session again from History."}
+            : live
+              ? "No active live sessions. Start a new one."
+              : "No active sessions. Start a new one, or run a stopped session again from History."}
         </p>
       ) : (
         <ul className="ts-list__items">
@@ -91,6 +102,7 @@ export default function SessionList({
                 >
                   <span className="ts-list__row">
                     <strong>
+                      {live && <span className="ts-live-badge">Live</span>}
                       {nameOf(session)} <small>#{session.id}</small>
                     </strong>
                     <b className={ret < 0 ? "ts-negative" : ""}>{fmtSignedPct(ret)}</b>
@@ -105,7 +117,7 @@ export default function SessionList({
 
                   <span className="ts-list__row">
                     <span className={`ts-status ts-status--${statusTone(status)}`}>
-                      {status === "stopped" ? "Stopped · final" : status}
+                      {status === "stopped" ? "Stopped · final" : STATUS_LABELS[status] ?? status}
                     </span>
                     {session.parent_session_id && (
                       <small className="ts-list__parent">Rerun of #{session.parent_session_id}</small>
@@ -113,7 +125,7 @@ export default function SessionList({
                   </span>
                 </button>
 
-                {status === "stopped" && (
+                {status === "stopped" && !live && (
                   <button
                     type="button"
                     className="ts-link ts-link--pink ts-list__rerun"

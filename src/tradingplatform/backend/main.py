@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from contextlib import asynccontextmanager
 
@@ -11,6 +12,7 @@ from api.routers.SettingsRouter import router as settings_router
 from api.routers.PrincipleRouter import router as principle_router
 from api.routers.PaperTradingRouter import router as paper_trading_router
 from api.routers.AuthRouter import router as auth_router
+from api.routers.LiveTradingRouter import notifications_loop, router as live_trading_router
 
 logging.basicConfig(
     level=logging.INFO,
@@ -23,10 +25,13 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Crypto Backtesting API...")
+    notifications_task = asyncio.create_task(notifications_loop())
 
-    yield
-
-    logger.info("Crypto Backtesting API stopped.")
+    try:
+        yield
+    finally:
+        notifications_task.cancel()
+        logger.info("Crypto Backtesting API stopped.")
 
 app = FastAPI(
     title="Crypto Backtesting API",
@@ -55,6 +60,7 @@ app.include_router(settings_router)
 app.include_router(principle_router)
 app.include_router(paper_trading_router)
 app.include_router(auth_router)
+app.include_router(live_trading_router)
 
 
 @app.get("/")
