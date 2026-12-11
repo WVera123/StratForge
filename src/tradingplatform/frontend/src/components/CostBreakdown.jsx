@@ -1,4 +1,4 @@
-import InfoTip from "./paper/InfoTip";
+import InfoTip from "./InfoTip";
 import "../css/cost-breakdown.css";
 
 // Result before and after costs, gross return per trade against the

@@ -51,7 +51,7 @@ const getInstrumentName = (order, currencies) => {
     : currency.symbol ?? `Unknown (${instrumentId})`;
 };
 
-// onSelect (optional) makes rows clickable; paper trading uses it to show the
+// onSelect (optional) makes rows clickable; trading sessions use it to show the
 // order's signal in the price chart.
 export default function OpenOrders({
   orders = [],

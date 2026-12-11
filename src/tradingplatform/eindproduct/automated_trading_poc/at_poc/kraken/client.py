@@ -138,14 +138,38 @@ class KrakenRestClient:
     def balance(self) -> dict:
         return self.private("Balance")
 
+    def balance_ex(self) -> dict:
+        # Balance per asset with the part reserved by open orders (hold_trade).
+        return self.private("BalanceEx")
+
+    def system_status(self) -> str:
+        # "online", "maintenance", "cancel_only" or "post_only" (6.4.3).
+        return str(self.public("SystemStatus").get("status", ""))
+
     def trade_volume(self, altname: str) -> dict:
         return self.private("TradeVolume", {"pair": altname})
 
-    def open_orders(self) -> dict:
-        return self.private("OpenOrders")
+    def open_orders(self, cl_ord_id: str | None = None) -> dict:
+        params = {"trades": "true"}
+        if cl_ord_id:
+            params["cl_ord_id"] = cl_ord_id
+        return self.private("OpenOrders", params)
 
-    def closed_orders(self) -> dict:
-        return self.private("ClosedOrders")
+    def closed_orders(self, cl_ord_id: str | None = None) -> dict:
+        params = {"trades": "true"}
+        if cl_ord_id:
+            params["cl_ord_id"] = cl_ord_id
+        return self.private("ClosedOrders", params)
+
+    def closed_orders_since(self, start: int, offset: int = 0) -> dict:
+        # Closed orders from `start` (unix time), 50 per page (6.4.4, check 2).
+        return self.private("ClosedOrders", {"trades": "true", "start": str(int(start)), "ofs": str(int(offset))})
+
+    def query_orders(self, txid: str) -> dict:
+        return self.private("QueryOrders", {"txid": txid, "trades": "true"})
+
+    def query_trades(self, trade_ids: list[str]) -> dict:
+        return self.private("QueryTrades", {"txid": ",".join(trade_ids)})
 
     def websocket_token(self) -> dict:
         return self.private("GetWebSocketsToken")

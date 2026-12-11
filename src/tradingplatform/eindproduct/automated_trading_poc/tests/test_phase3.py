@@ -49,10 +49,12 @@ ASSET_PAIRS = {
     "XXBTZUSD": {
         "altname": "XBTUSD", "wsname": "XBT/USD", "ordermin": "0.00005", "costmin": "0.5",
         "lot_decimals": 8, "cost_decimals": 5, "pair_decimals": 1, "status": "online",
+        "base": "XXBT", "quote": "ZUSD",
     },
     "XETHZUSD": {
         "altname": "ETHUSD", "wsname": "ETH/USD", "ordermin": "0.002", "costmin": "0.5",
         "lot_decimals": 8, "cost_decimals": 5, "pair_decimals": 2, "status": "online",
+        "base": "XETH", "quote": "ZUSD",
     },
 }
 
@@ -71,6 +73,9 @@ class FakeKraken:
             "AssetPairs": ok(ASSET_PAIRS),
             "Ticker": ok({"XXBTZUSD": {"a": ["50000.0", "1", "1"], "b": ["49990.0", "1", "1"]}}),
             "Balance": ok({"ZUSD": "100.0"}),
+            "BalanceEx": ok({"ZUSD": {"balance": "1000.0", "hold_trade": "0"},
+                             "XXBT": {"balance": "1.0", "hold_trade": "0"}}),
+            "SystemStatus": ok({"status": "online", "timestamp": "2026-12-10T12:00:00Z"}),
             "WithdrawInfo": DENIED,
             "OpenOrders": ok({"open": {}}),
             "ClosedOrders": ok({"closed": {}, "count": 0}),

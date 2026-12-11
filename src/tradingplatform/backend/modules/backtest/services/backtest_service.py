@@ -69,7 +69,7 @@ class BacktestService:
         elif isinstance(start_date, date) and not isinstance(start_date, datetime):
             start_date = datetime.combine(start_date, datetime.min.time())
 
-        # Same warmup rule as paper trading (modules.execution.signals.warmup_candles).
+        # Same warmup rule as paper and live trading (modules.execution.signals.warmup_candles).
         candles = warmup_candles_for_lookback(lookback)
 
         if timeframe == "1m":
@@ -319,7 +319,7 @@ class BacktestService:
     # Simulation. Uses the shared strategy runner (modules.execution.signals)
     # and the event-driven engine (modules.execution.backtester), i.e. the
     # same signal interpretation, order sizing, fill model and portfolio
-    # accounting as paper trading.
+    # accounting as paper and live trading.
     # ------------------------------------------------------------------
     @staticmethod
     def _range_start(start_date):
@@ -851,7 +851,7 @@ class BacktestService:
                 raise ValueError(
                     "Pairs Trading requires two different cryptocurrencies."
                 )
-        # Fees and slippage of the strategy's owner (same source as paper trading).
+        # Fees and slippage of the strategy's owner (same source as paper and live trading).
         user_settings = self.repository.get_settings(
             user_id=int(saved_strategy.user_id)
         ) or {}

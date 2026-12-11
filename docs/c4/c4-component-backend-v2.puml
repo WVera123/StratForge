@@ -37,7 +37,7 @@ System_Boundary(cloud, "Oracle Cloud VM") {
 
         Component(marketService, "Market Data Service", "Python, asyncio", "Verwerkt candles en bid/ask, houdt de laatste quote in het geheugen bij, schrijft quotes en spreadstatistieken per minuut weg en meldt afgeronde candles aan listeners.")
 
-        Component(engine, "Paper Trading Engine", "Python", "PaperTradingService in de worker: voert bij iedere candle close de strategie uit voor actieve sessies, claimt de candle als signal ID en herstelt sessies na een herstart.")
+        Component(engine, "Paper Trading Engine", "Python", "TradingSessionService in de worker: voert bij iedere candle close de strategie uit voor actieve sessies, claimt de candle als signal ID en herstelt sessies na een herstart.")
 
         Component(execution, "Paper Execution & Portfolio Services", "Python", "Zet signalen om in virtuele market orders, verwerkt fills en werkt saldo, posities en PnL bij, ook voor gepauzeerde sessies (mark-to-market).")
 

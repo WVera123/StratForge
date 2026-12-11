@@ -1,4 +1,4 @@
-# Tests for the shared execution core (backtest + paper trading).
+# Tests for the shared execution core (backtest + paper and live trading sessions).
 #
 # Run from src/tradingplatform/backend:
 #     python -m unittest discover -s tests -v
@@ -105,7 +105,7 @@ class PortfolioTests(unittest.TestCase):
         self.assertEqual(portfolio.position(1).direction, -1)
 
     def test_replaying_fills_reproduces_the_state(self):
-        # Paper analytics replays stored fills with apply_fill; it must
+        # Session analytics replays stored fills with apply_fill; it must
         # end in the same state as the live rebalance that created them.
         live = Portfolio(1000)
         costs = CostModel(0.001, 0.0005)
@@ -255,12 +255,12 @@ class EventDrivenBacktestTests(unittest.TestCase):
         self.assertIsNone(BacktestService._break_even_bps(rows))
 
 
-class BacktestMatchesPaperTradingTests(unittest.TestCase):
-    # Replays live paper trading candle by candle - strategy recomputed on
+class BacktestMatchesTradingSessionTests(unittest.TestCase):
+    # Replays a trading session candle by candle - strategy recomputed on
     # the data known at each close, order at the next open through the
     # Portfolio - and compares it with the event-driven backtest.
 
-    def test_same_fills_as_candle_by_candle_paper_trading(self):
+    def test_same_fills_as_candle_by_candle_trading_session(self):
         principle = StrategyPrinciple.MEAN_REVERSION
         params = StrategyFactory.validate_parameters(principle, STRATEGY_CASES[principle])
         frame = candles(random_walk(320, seed=11))
@@ -270,13 +270,13 @@ class BacktestMatchesPaperTradingTests(unittest.TestCase):
         full, _, _ = run_strategy(principle, params, frame)
         backtest = EventDrivenBacktester(principle, costs).run(full, start=start)
 
-        paper = Portfolio(10_000)
-        paper_fills = []
+        session = Portfolio(10_000)
+        session_fills = []
         for t in range(150, len(frame) - 1):
             known = frame.iloc[: t + 1].reset_index(drop=True)
             result, _, _ = run_strategy(principle, params, known)
             states, sources = target_states(result, principle, start)
-            fills, _ = paper.rebalance(
+            fills, _ = session.rebalance(
                 instrument_id=1,
                 target=int(states[-1]),
                 reference_price=float(frame["open"][t + 1]),
@@ -285,18 +285,18 @@ class BacktestMatchesPaperTradingTests(unittest.TestCase):
                 costs=costs,
                 allocation_fraction=1.0,
             )
-            paper_fills += fills
+            session_fills += fills
 
         live_part = [f for f in backtest.fills if f.signal != "force_close"]
-        self.assertGreater(len(paper_fills), 0)
-        self.assertEqual(len(live_part), len(paper_fills))
-        for a, b in zip(live_part, paper_fills):
+        self.assertGreater(len(session_fills), 0)
+        self.assertEqual(len(live_part), len(session_fills))
+        for a, b in zip(live_part, session_fills):
             self.assertEqual(a.timestamp, b.timestamp)
             self.assertEqual(a.side, b.side)
             self.assertAlmostEqual(a.price, b.price, places=9)
 
 
-class FakePaperRepository:
+class FakeSessionRepository:
     def __init__(self):
         self.session = {
             "id": 1, "status": "running", "principle": "trend_following",
@@ -329,12 +329,12 @@ class FakePaperRepository:
         self.session.update(values)
 
 
-class PaperExecutionTests(unittest.TestCase):
+class SessionExecutionTests(unittest.TestCase):
     def test_paper_buy_fills_at_the_ask_and_stores_the_quote(self):
-        from modules.paper_trading.services.paper_execution_service import PaperExecutionService
+        from modules.trading.services.execution_service import SessionExecutionService
 
-        repo = FakePaperRepository()
-        PaperExecutionService(repo).execute_signal(
+        repo = FakeSessionRepository()
+        SessionExecutionService(repo).execute_signal(
             repo.session, instrument_id=1, signal="long", reference_price=100.0,
             candle_timestamp=T0, quote=Quote(bid=99.5, ask=100.5),
         )
@@ -380,8 +380,8 @@ class SharpeTests(unittest.TestCase):
             (8760 / 365) ** 0.5,
         )
 
-    def test_backtest_and_paper_use_same_sharpe(self):
-        from modules.paper_trading.services.paper_trading_analytics import PaperTradingAnalytics
+    def test_backtest_and_sessions_use_same_sharpe(self):
+        from modules.trading.services.analytics import SessionAnalytics
         equity = [10_000, 10_050, 10_020, 10_100, 10_080]
         curve = [
             {"timestamp": (T0 + timedelta(hours=i)).isoformat(), "equity": e, "drawdown_percentage": 0}
@@ -390,10 +390,10 @@ class SharpeTests(unittest.TestCase):
         backtest = BacktestService.__new__(BacktestService)._calculate_equity_metrics(
             curve, [], initial_capital=10_000, timeframe="1h"
         )
-        paper = PaperTradingAnalytics.calculate_metrics(
+        session = SessionAnalytics.calculate_metrics(
             {"initial_capital": 10_000, "timeframe": "1h"}, curve, [], []
         )
-        self.assertAlmostEqual(backtest["sharpe_ratio"], paper["sharpe_ratio"])
+        self.assertAlmostEqual(backtest["sharpe_ratio"], session["sharpe_ratio"])
         self.assertEqual(backtest["sharpe_periods_per_year"], 8760)
 
 

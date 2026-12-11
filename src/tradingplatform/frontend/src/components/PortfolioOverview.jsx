@@ -1,6 +1,6 @@
 import React from "react";
-import InfoTip from "./paper/InfoTip";
-import { TIPS } from "./paper/paperUtils";
+import InfoTip from "./InfoTip";
+import { TIPS } from "./sessions/sessionUtils";
 
 const money = (value, currency = "USD") => {
   const n = Number(value);
@@ -30,8 +30,8 @@ export default function PortfolioOverview({ portfolio = {} }) {
   const active = Number(portfolio.active_sessions ?? 0);
 
   return (
-    <section className="paper-section">
-      <div className="paper-section__heading">
+    <section className="session-section">
+      <div className="session-section__heading">
         <div>
           <h2>Active portfolio</h2>
           <p>

@@ -55,7 +55,7 @@ function toChartTimestamp(value) {
     : null;
 }
 
-// seriesLabel / drawdownLabel default to the backtest wording; paper trading passes its own labels.
+// seriesLabel / drawdownLabel default to the backtest wording; trading sessions pass their own labels.
 function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor = "#A9792E", showBenchmark = true, benchmarkData = [], initialCapital, seriesLabel = "In-Sample", drawdownLabel = "In-Sample DD", }) {
   const eqContainerRef = useRef(null);
   const ddContainerRef = useRef(null);

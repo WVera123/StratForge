@@ -117,7 +117,7 @@ package "Services" {
     -_listen(websocket, key)
   }
 
-  class PaperTradingService {
+  class TradingSessionService {
     +set_quote_provider(provider)
     +create_session(user_id, strategy_id)
     +rerun_session(session_id, user_id)
@@ -132,27 +132,27 @@ package "Services" {
     +on_candle_completed(previous_candle, current_candle)
   }
 
-  class PaperExecutionService {
+  class SessionExecutionService {
     +execute_signal(session, instrument_id, signal, reference_price, candle_timestamp, signal_id)
     +execute_pair_signal(session, signal, instrument1, instrument2, price1, price2, signal_id)
   }
 
-  class PaperPortfolioService {
+  class SessionPortfolioService {
     +mark_to_market(session, prices, timestamp)
   }
 
-  class PaperTradingAnalytics {
+  class SessionAnalytics {
     +build(session)
     +build_equity_curve(session, orders)
     +calculate_metrics(session, equity_curve)
   }
 
-  class paper_trading_aggregation <<module>> {
+  class aggregation <<module>> {
     +calculate_session_metrics(session, trades)
     +build_portfolio_summary(sessions, repository)
   }
 
-  class paper_state <<module>> {
+  class session_state <<module>> {
     +is_spot_session(session)
     +load_portfolio(session, position_rows)
     +persist_portfolio(...)
@@ -352,7 +352,7 @@ package "API schemas (Pydantic)" {
     +spread
   }
 
-  class PaperSession {
+  class TradingSession {
     +id
     +user_id
     +strategy_id
@@ -374,7 +374,7 @@ package "API schemas (Pydantic)" {
     +parent_session_id
   }
 
-  class PaperOrder {
+  class SessionOrder {
     +id
     +session_id
     +instrument_id
@@ -394,7 +394,7 @@ package "API schemas (Pydantic)" {
     +status: filled | rejected
   }
 
-  class PaperPosition {
+  class SessionPosition {
     +id
     +session_id
     +instrument_id
@@ -408,7 +408,7 @@ package "API schemas (Pydantic)" {
     +entry_fees
   }
 
-  class PaperTrade {
+  class SessionTrade {
     +id
     +session_id
     +instrument_id
@@ -484,14 +484,14 @@ package "Domain models" {
   }
 
   User "1" -- "0..*" StrategyEntity : owns
-  User "1" -- "0..*" PaperSession : runs
-  StrategyEntity "1" -- "0..*" PaperSession : is used in
-  PaperSession "0..1" -- "0..*" PaperSession : rerun of
-  PaperSession "1" *-- "0..*" CandleExecution : claims
-  PaperSession "1" *-- "0..*" PaperOrder : contains
-  PaperSession "1" *-- "0..*" PaperPosition : holds
-  PaperSession "1" *-- "0..*" PaperTrade : contains
-  CandleExecution "1" -- "0..1" PaperOrder : signal_id
+  User "1" -- "0..*" TradingSession : runs
+  StrategyEntity "1" -- "0..*" TradingSession : is used in
+  TradingSession "0..1" -- "0..*" TradingSession : rerun of
+  TradingSession "1" *-- "0..*" CandleExecution : claims
+  TradingSession "1" *-- "0..*" SessionOrder : contains
+  TradingSession "1" *-- "0..*" SessionPosition : holds
+  TradingSession "1" *-- "0..*" SessionTrade : contains
+  CandleExecution "1" -- "0..1" SessionOrder : signal_id
   StrategyEntity "1" -- "0..*" BacktestExecution : has
   BacktestExecution "1" *-- "0..*" Trade : contains
 
@@ -545,7 +545,7 @@ package "Repositories" {
     +get_latest_quote(instrument_id)
   }
 
-  class PaperTradingRepository {
+  class TradingSessionRepository {
     +transaction()
     +create_session(...)
     +get_session(session_id, user_id)
@@ -726,10 +726,10 @@ BacktestRouter ..> StrategyPreviewRequest : request
 BacktestRouter ..> BacktestRequest : request
 BacktestRouter ..> SlippageSensitivityRequest : request
 
-PaperTradingRouter ..> PaperSession : response
-PaperTradingRouter ..> PaperOrder : response
-PaperTradingRouter ..> PaperPosition : response
-PaperTradingRouter ..> PaperTrade : response
+PaperTradingRouter ..> TradingSession : response
+PaperTradingRouter ..> SessionOrder : response
+PaperTradingRouter ..> SessionPosition : response
+PaperTradingRouter ..> SessionTrade : response
 
 MarketDataRouter ..> Currency : response
 MarketDataRouter ..> MarketData : response
@@ -750,7 +750,7 @@ BacktestRouter ..> BacktestHistoryService
 MarketDataRouter ..> MarketDataService
 SettingsRouter ..> SettingsService
 PrincipleRouter ..> PrincipleService
-PaperTradingRouter ..> PaperTradingService
+PaperTradingRouter ..> TradingSessionService
 
 StrategyService ..> StrategyRepository
 
@@ -769,30 +769,30 @@ BacktestService ..> signals
 
 MarketDataService ..> MarketDataRepository
 MarketDataService --> KrakenWebSocketClient : on_message
-MarketDataService ..> PaperTradingService : on_candle_completed / quote provider
+MarketDataService ..> TradingSessionService : on_candle_completed / quote provider
 
-PaperTradingService ..> PaperTradingRepository
-PaperTradingService ..> StrategyRepository
-PaperTradingService ..> MarketDataRepository
-PaperTradingService --> PaperExecutionService
-PaperTradingService --> PaperPortfolioService
-PaperTradingService --> PaperTradingAnalytics
-PaperTradingService ..> paper_trading_aggregation
-PaperTradingService ..> StrategyFactory
-PaperTradingService ..> signals
-PaperTradingService ..> spread
-PaperTradingService ..> Quote
+TradingSessionService ..> TradingSessionRepository
+TradingSessionService ..> StrategyRepository
+TradingSessionService ..> MarketDataRepository
+TradingSessionService --> SessionExecutionService
+TradingSessionService --> SessionPortfolioService
+TradingSessionService --> SessionAnalytics
+TradingSessionService ..> aggregation
+TradingSessionService ..> StrategyFactory
+TradingSessionService ..> signals
+TradingSessionService ..> spread
+TradingSessionService ..> Quote
 
-PaperExecutionService ..> PaperTradingRepository
-PaperExecutionService ..> PaperPortfolioService
-PaperExecutionService ..> paper_state
-PaperExecutionService ..> fill_model
-PaperPortfolioService ..> PaperTradingRepository
-PaperPortfolioService ..> paper_state
-paper_state ..> Portfolio
-PaperTradingAnalytics ..> PaperTradingRepository
-PaperTradingAnalytics ..> MarketDataRepository
-PaperTradingAnalytics ..> metrics
+SessionExecutionService ..> TradingSessionRepository
+SessionExecutionService ..> SessionPortfolioService
+SessionExecutionService ..> session_state
+SessionExecutionService ..> fill_model
+SessionPortfolioService ..> TradingSessionRepository
+SessionPortfolioService ..> session_state
+session_state ..> Portfolio
+SessionAnalytics ..> TradingSessionRepository
+SessionAnalytics ..> MarketDataRepository
+SessionAnalytics ..> metrics
 
 signals ..> StrategyFactory
 SettingsService ..> SettingsRepository
@@ -806,11 +806,11 @@ RuleBasedStrategy ..> IndicatorService
 StrategyRepository ..> StrategyEntity
 BacktestRepository ..> BacktestExecution
 BacktestRepository ..> Trade
-PaperTradingRepository ..> PaperSession
-PaperTradingRepository ..> PaperOrder
-PaperTradingRepository ..> PaperPosition
-PaperTradingRepository ..> PaperTrade
-PaperTradingRepository ..> CandleExecution
+TradingSessionRepository ..> TradingSession
+TradingSessionRepository ..> SessionOrder
+TradingSessionRepository ..> SessionPosition
+TradingSessionRepository ..> SessionTrade
+TradingSessionRepository ..> CandleExecution
 
 StrategyCreate --> StrategyPrinciple
 Strategy --> StrategyPrinciple

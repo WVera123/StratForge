@@ -1,4 +1,4 @@
-# Shared trading core used by BOTH the backtest and paper trading.
+# Shared trading core used by the backtest and by paper and live trading.
 #
 # - signals.py    : runs a strategy and turns its signals into a target position
 # - models.py     : Quote, CostModel and Fill value objects
@@ -7,5 +7,5 @@
 # - portfolio.py  : cash/position accounting (apply_fill, rebalance, mark)
 # - backtester.py : event-driven backtest loop built on the pieces above
 #
-# Paper trading persists the Portfolio state in the database; the backtest
+# Trading sessions (paper and live) persist the Portfolio state in the database; the backtest
 # keeps it in memory. The decision and accounting code is the same.

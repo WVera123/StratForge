@@ -9,7 +9,7 @@
 #                     the portfolio turns a change of target into an OrderEvent
 #                     that waits for the next BarOpen
 #
-# This is the same sequence as live paper trading: the strategy decides on a
+# This is the same sequence as a paper or live trading session: the strategy decides on a
 # closed candle and the order is executed at the start of the next candle,
 # through the same Portfolio and fill model. The only difference is the price
 # source: the backtest has no historical order book, so it fills at the candle

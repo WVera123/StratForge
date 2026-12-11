@@ -130,7 +130,7 @@ api --> fe : sessie gestopt
 user -> fe : sessiedetails openen
 fe -> api : GET prestaties
 api -> db : orders en fills
-api -> api : PaperTradingAnalytics: equity curve,\nmetrics, kosten, vergelijking schaduwsessie
+api -> api : SessionAnalytics: equity curve,\nmetrics, kosten, vergelijking schaduwsessie
 api --> fe : grafieken en metrics
 
 == 8. Noodstop (op ieder moment) ==

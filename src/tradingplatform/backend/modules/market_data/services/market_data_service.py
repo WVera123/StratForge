@@ -49,10 +49,10 @@ class MarketDataService:
         return self.repository.get_market_data_range(crypto=crypto, timeframe=timeframe)
 
     async def start(self):
-        # Register lazily to avoid importing paper-trading modules during module initialization.
+        # Register lazily to avoid importing trading-session modules during module initialization.
         if not self._paper_listener_registered:
             try:
-                from modules.paper_trading.services.paper_trading_service import paper_trading_service
+                from modules.trading.services.session_service import paper_trading_service
                 self.add_candle_listener(paper_trading_service.on_candle_completed)
                 # Live quotes from memory; the API process reads them from the database.
                 paper_trading_service.set_quote_provider(self.get_quote)

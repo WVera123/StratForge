@@ -1,6 +1,6 @@
 # Tests for the exchange minimum order rules (research document 6.2.3):
 # an order below Kraken's minimum quantity or minimum order value is never
-# placed, in the backtest and in paper trading, and a paper-trading session
+# placed, in the backtest and in trading sessions, and a trading session
 # whose orders would always be too small is refused at the start.
 #
 # Run from src/tradingplatform/backend:
@@ -20,8 +20,8 @@ from modules.execution import order_limits  # noqa: E402
 from modules.execution.models import CostModel  # noqa: E402
 from modules.execution.order_limits import OrderLimits, limits_for_symbol, resolve_order_limits  # noqa: E402
 from modules.execution.portfolio import Portfolio  # noqa: E402
-from modules.paper_trading.services.paper_execution_service import PaperExecutionService  # noqa: E402
-from modules.paper_trading.services.paper_trading_service import PaperTradingService  # noqa: E402
+from modules.trading.services.execution_service import SessionExecutionService  # noqa: E402
+from modules.trading.services.session_service import TradingSessionService  # noqa: E402
 from modules.strategy.schemas.strategy import StrategyPrinciple  # noqa: E402
 
 NOW = datetime(2026, 12, 8, tzinfo=timezone.utc)
@@ -99,7 +99,7 @@ class SkippedOrderActivityTests(unittest.TestCase):
             def add_activity(self, session_id, event_type, description, conn=None):
                 logged.append((session_id, event_type, description))
 
-        service = PaperExecutionService(Repository(), currencies_fn=lambda: [{"id": 1, "symbol": "SOL/USD"}])
+        service = SessionExecutionService(Repository(), currencies_fn=lambda: [{"id": 1, "symbol": "SOL/USD"}])
         service._log_skipped_orders(7, portfolio, conn=None)
 
         self.assertEqual(len(logged), 1)
@@ -127,7 +127,7 @@ class SessionStartTests(unittest.TestCase):
         order_limits.clear_cache()
 
     def service(self, close):
-        return PaperTradingService(
+        return TradingSessionService(
             repository=FakeRepository(close), strategy_repository=object(), market_data_repository=FakeMarketData(),
         )
 

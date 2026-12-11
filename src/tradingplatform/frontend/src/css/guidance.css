@@ -1,24 +1,24 @@
 /* Guidance elements shared by the Strategy and Paper Trading pages:
    (i) hover tips, the "showing the signal for ..." chart bar and hints. */
 
-.pt-infotip { position:relative; display:inline-flex; vertical-align:middle; margin-left:4px; }
-.pt-infotip .pt-infotip__icon { display:grid; place-items:center; width:14px; height:14px; padding:0; border:1px solid currentColor; border-radius:50%; background:none; color:#8992A9; font:700 9px/1 "Manrope",sans-serif; text-transform:none; letter-spacing:0; cursor:help; }
-.pt-infotip .pt-infotip__icon:hover { color:#5D5FEF; }
-.pt-infotip .pt-infotip__icon:focus-visible { outline:2px solid #5D5FEF; outline-offset:2px; }
-.pt-infotip .pt-infotip__bubble { position:absolute; z-index:50; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); width:240px; padding:10px 12px; border-radius:8px; background:#20283F; color:#fff; font-size:11px; font-weight:500; line-height:1.5; letter-spacing:0; text-align:left; text-transform:none; white-space:normal; box-shadow:0 8px 24px rgba(20,25,45,.2); pointer-events:none; }
+.sf-infotip { position:relative; display:inline-flex; vertical-align:middle; margin-left:4px; }
+.sf-infotip .sf-infotip__icon { display:grid; place-items:center; width:14px; height:14px; padding:0; border:1px solid currentColor; border-radius:50%; background:none; color:#8992A9; font:700 9px/1 "Manrope",sans-serif; text-transform:none; letter-spacing:0; cursor:help; }
+.sf-infotip .sf-infotip__icon:hover { color:#5D5FEF; }
+.sf-infotip .sf-infotip__icon:focus-visible { outline:2px solid #5D5FEF; outline-offset:2px; }
+.sf-infotip .sf-infotip__bubble { position:absolute; z-index:50; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%); width:240px; padding:10px 12px; border-radius:8px; background:#20283F; color:#fff; font-size:11px; font-weight:500; line-height:1.5; letter-spacing:0; text-align:left; text-transform:none; white-space:normal; box-shadow:0 8px 24px rgba(20,25,45,.2); pointer-events:none; }
 
-.pt-focusbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; padding:10px 14px; border:1px solid #5D5FEF; border-radius:10px; background:#F4F4FF; color:#20283F; font-size:12px; }
-.pt-focusbar .pt-focusbar__clear { flex:0 0 auto; padding:0; border:0; background:none; color:#5D5FEF; font:600 12px "Manrope",sans-serif; cursor:pointer; }
-.pt-focusbar__clear:hover { text-decoration:underline; }
+.sf-focusbar { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 10px; padding:10px 14px; border:1px solid #5D5FEF; border-radius:10px; background:#F4F4FF; color:#20283F; font-size:12px; }
+.sf-focusbar .sf-focusbar__clear { flex:0 0 auto; padding:0; border:0; background:none; color:#5D5FEF; font:600 12px "Manrope",sans-serif; cursor:pointer; }
+.sf-focusbar__clear:hover { text-decoration:underline; }
 
-.pt-hint { color:#5D5FEF; font-size:11px; font-weight:600; }
+.sf-hint { color:#5D5FEF; font-size:11px; font-weight:600; }
 
 /* Step colours: each page step has its own colour, and a focus bar or hint
    takes the colour of the step it belongs to. */
-.pt-focusbar--pink { border-color:#E85DAF; background:#FDEEF6; }
-.pt-focusbar--pink .pt-focusbar__clear { color:#C8468A; }
-.pt-focusbar--amber { border-color:#A57329; background:#F8F1E6; }
-.pt-focusbar--amber .pt-focusbar__clear { color:#A57329; }
-.pt-hint--pink { color:#C8468A; }
-.pt-hint--amber { color:#A57329; }
+.sf-focusbar--pink { border-color:#E85DAF; background:#FDEEF6; }
+.sf-focusbar--pink .sf-focusbar__clear { color:#C8468A; }
+.sf-focusbar--amber { border-color:#A57329; background:#F8F1E6; }
+.sf-focusbar--amber .sf-focusbar__clear { color:#A57329; }
+.sf-hint--pink { color:#C8468A; }
+.sf-hint--amber { color:#A57329; }
 .strategy-chart { scroll-margin-top:90px; }

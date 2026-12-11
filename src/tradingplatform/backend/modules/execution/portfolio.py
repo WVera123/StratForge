@@ -48,7 +48,7 @@ class Position:
 
 
 class Portfolio:
-    #Cash and position accounting shared by backtest and paper trading.
+    #Cash and position accounting shared by backtest, paper and live trading.
 
     #Spot accounts (rule-based, long only) pay the full position value in cash.
     #Other accounts (trend following, mean reversion, pairs) may go short:

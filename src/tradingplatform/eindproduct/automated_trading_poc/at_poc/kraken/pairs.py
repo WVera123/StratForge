@@ -18,6 +18,9 @@ class PairInfo:
     cost_decimals: int
     pair_decimals: int
     status: str
+    # Kraken's asset codes for Balance/BalanceEx, e.g. "XXBT" and "ZUSD".
+    base_asset: str = ""
+    quote_asset: str = ""
 
 
 def _normalize(symbol: str) -> str:
@@ -43,6 +46,8 @@ def find_pair(asset_pairs: dict, symbol: str) -> PairInfo:
                 cost_decimals=int(entry.get("cost_decimals", 2)),
                 pair_decimals=int(entry["pair_decimals"]),
                 status=entry.get("status", "online"),
+                base_asset=entry.get("base", ""),
+                quote_asset=entry.get("quote", ""),
             )
 
     raise ValueError(f"Kraken has no spot pair {symbol}.")

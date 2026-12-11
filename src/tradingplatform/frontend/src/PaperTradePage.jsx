@@ -7,9 +7,9 @@ import React, {
 import { useNavigate } from "react-router-dom";
 
 import PortfolioOverview from "./components/PortfolioOverview";
-import SessionList from "./components/paper/SessionList";
-import SessionDetail from "./components/paper/SessionDetail";
-import NewSessionWizard from "./components/paper/NewSessionWizard";
+import SessionList from "./components/sessions/SessionList";
+import SessionDetail from "./components/sessions/SessionDetail";
+import NewSessionWizard from "./components/sessions/NewSessionWizard";
 import {
   ACTIVE_STATUSES,
   asArray,
@@ -17,9 +17,9 @@ import {
   getStrategyName,
   instrumentName,
   marketName,
-} from "./components/paper/paperUtils";
+} from "./components/sessions/sessionUtils";
 
-import "./css/paper-trading.css";
+import "./css/trading-sessions.css";
 import { apiFetch } from "./helpers/auth";
 
 const REFRESH_INTERVAL = 60000;
@@ -535,16 +535,16 @@ export default function PaperTradePage({
   const openSettings = () => navigate("/settings");
 
   return (
-    <main className="paper-page">
-      <header className="paper-page__header">
-        <div className="paper-page__heading">
+    <main className="session-page">
+      <header className="session-page__header">
+        <div className="session-page__heading">
           <h1>Paper trading</h1>
-          <p className="paper-page__subtitle">
+          <p className="session-page__subtitle">
             Test saved strategies on live Kraken market data with virtual money. No real orders are sent.
           </p>
         </div>
 
-        <div className="paper-page__header-actions">
+        <div className="session-page__header-actions">
           <button
             type="button"
             className="sf-button sf-button--secondary"
@@ -566,10 +566,10 @@ export default function PaperTradePage({
         </div>
       </header>
 
-      <ol className="pt-steps" aria-label="How paper trading works">
+      <ol className="ts-steps" aria-label="How paper trading works">
         {STEPS.map((step) => (
-          <li key={step.n} className={`sf-card pt-steps__item pt-tone--${step.tone}`}>
-            <span className="pt-badge">{step.n}</span>
+          <li key={step.n} className={`sf-card ts-steps__item ts-tone--${step.tone}`}>
+            <span className="ts-badge">{step.n}</span>
             <span>
               <strong>{step.title}</strong>
               <small>{step.text}</small>
@@ -586,7 +586,7 @@ export default function PaperTradePage({
 
       <PortfolioOverview portfolio={portfolio} />
 
-      <div className="pt-layout">
+      <div className="ts-layout">
         <SessionList
           sessions={sessions}
           strategies={strategies}
@@ -627,7 +627,7 @@ export default function PaperTradePage({
             onSelectPosition={onSelectPosition}
           />
         ) : (
-          <div className="sf-card pt-module pt-placeholder">
+          <div className="sf-card ts-module ts-placeholder">
             <strong>{loading ? "Loading sessions…" : "No session selected"}</strong>
             <span>
               {loading
@@ -662,7 +662,7 @@ export default function PaperTradePage({
             if (e.target === e.currentTarget) setConfirmStop(false);
           }}
         >
-          <div className="sf-modal pt-stop" role="dialog" aria-modal="true" aria-labelledby="stop-title">
+          <div className="sf-modal ts-stop" role="dialog" aria-modal="true" aria-labelledby="stop-title">
             <div className="sf-modal__icon sf-modal__icon--danger">!</div>
 
             <h2 id="stop-title">Stop this session?</h2>
@@ -672,7 +672,7 @@ export default function PaperTradePage({
               You can't resume a stopped session; use Run again to start a fresh one.
             </p>
             {session.status === "running" && (
-              <p className="pt-stop__hint">Want to halt temporarily? Use Pause instead.</p>
+              <p className="ts-stop__hint">Want to halt temporarily? Use Pause instead.</p>
             )}
 
             <div className="sf-modal__actions">
@@ -683,7 +683,7 @@ export default function PaperTradePage({
               {session.status === "running" && (
                 <button
                   type="button"
-                  className="sf-button pt-button--pink-outline"
+                  className="sf-button ts-button--pink-outline"
                   onClick={async () => {
                     setConfirmStop(false);
                     await sessionAction("pause");
@@ -695,7 +695,7 @@ export default function PaperTradePage({
 
               <button
                 type="button"
-                className="sf-button pt-button--pink"
+                className="sf-button ts-button--pink"
                 onClick={async () => {
                   setConfirmStop(false);
                   await sessionAction("stop");

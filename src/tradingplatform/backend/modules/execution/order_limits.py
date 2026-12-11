@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 
 # Kraken's minimum order rules per pair (research document 6.2.3). An order
 # below the minimum quantity or the minimum order value is rejected by Kraken,
-# so the simulation does not place it either: backtests, paper trading and
-# later live trading then behave the same.
+# so StratForge does not place it either: backtests, paper trading and
+# live trading then behave the same.
 
 
 @dataclass(frozen=True)

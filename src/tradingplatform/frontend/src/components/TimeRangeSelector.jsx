@@ -1,4 +1,4 @@
-import InfoTip from "./paper/InfoTip";
+import InfoTip from "./InfoTip";
 import { STRATEGY_TIPS } from "./strategyTips";
 
 function TimeRangeSelector({

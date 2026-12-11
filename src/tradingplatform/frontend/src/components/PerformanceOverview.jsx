@@ -2,8 +2,8 @@
 import React, { useMemo, useState } from "react";
 import BacktestMetrics from "./BacktestMetrics";
 import EquityCurve from "./charts/EquityCurve";
-import InfoTip from "./paper/InfoTip";
-import { TIPS } from "./paper/paperUtils";
+import InfoTip from "./InfoTip";
+import { TIPS } from "./sessions/sessionUtils";
 import "../css/cost-breakdown.css";
 
 export default function PerformanceOverview({ performance = {}, initialCapital }) {
@@ -95,8 +95,8 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
   ];
 
   return (
-    <section className="paper-section paper-performance">
-      <div className="paper-section__heading">
+    <section className="session-section session-performance">
+      <div className="session-section__heading">
         <div>
           <h2>Performance</h2>
           <p>
@@ -113,7 +113,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
       </div>
 
       <div
-        className="sf-tabs paper-performance__tabs"
+        className="sf-tabs session-performance__tabs"
         role="tablist"
         aria-label="Performance views"
       >
@@ -207,10 +207,10 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
           bnhReturnPct={benchmark.returnPct}
           bnhReturnAbs={benchmark.returnAbs}
           showBenchmark
-          isPaperTrading
+          isTradingSession
         />
       )}
-      <p className="pt-disclaimer">
+      <p className="ts-disclaimer">
         Simulation: assumes your orders don't move the price and always fill in full.
         Real results may be different.
       </p>

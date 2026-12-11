@@ -22,7 +22,7 @@ participant "Kraken API" as kraken
 
 mds -> engine : 1. Candle gesloten (on_candle_completed)
 activate engine
-engine -> db : 2. Claim candle voor sessie\n(paper_candle_executions)
+engine -> db : 2. Claim candle voor sessie\n(trading_candle_executions)
 alt Candle al geclaimd
   db --> engine : geen claim
   engine --> mds : stoppen, geen nieuwe order
@@ -85,7 +85,7 @@ deactivate listener
 note over db
   8. Equity curve, metrics en grafieken worden zoals
   bij Paper Trading berekend op basis van de opgeslagen
-  orders (PaperTradingAnalytics, via de backend API).
+  orders (SessionAnalytics, via de backend API).
 end note
 
 @enduml

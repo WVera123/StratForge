@@ -173,7 +173,7 @@
   border-radius: 12px 12px 0 0;
 }
 
-.cost-breakdown .pt-infotip .pt-infotip__bubble {
+.cost-breakdown .sf-infotip .sf-infotip__bubble {
   left: -8px;
   transform: none;
 }

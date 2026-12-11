@@ -2,12 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from api.dependencies.auth import get_current_user_id
 
-from modules.paper_trading.services.paper_trading_service import paper_trading_service
-from modules.paper_trading.schemas.paper_session import PaperSession
-from modules.paper_trading.schemas.paper_position import PaperPosition
-from modules.paper_trading.schemas.paper_order import PaperOrder
-from modules.paper_trading.schemas.paper_trade import PaperTrade
-from modules.paper_trading.services.paper_trading_aggregation import build_portfolio_summary
+from modules.trading.services.session_service import paper_trading_service
+from modules.trading.schemas.session import TradingSession
+from modules.trading.schemas.position import SessionPosition
+from modules.trading.schemas.order import SessionOrder
+from modules.trading.schemas.trade import SessionTrade
+from modules.trading.services.aggregation import build_portfolio_summary
 
 router = APIRouter(prefix="/paper-trading", tags=["Paper Trading"])
 
@@ -21,7 +21,7 @@ def handle_error(error: Exception):
 
     raise HTTPException(status_code=500, detail="An unexpected error occurred.")
 
-@router.get("/sessions/get", response_model=list[PaperSession])
+@router.get("/sessions/get", response_model=list[TradingSession])
 def get_paper_trading_sessions(user_id: int = Depends(get_current_user_id)):
     try:
         return paper_trading_service.list_sessions(user_id)
@@ -63,7 +63,7 @@ def get_paper_trading_session_chart(
     except Exception as error:
         handle_error(error)
 
-@router.get("/sessions/{session_id}/positions", response_model=list[PaperPosition])
+@router.get("/sessions/{session_id}/positions", response_model=list[SessionPosition])
 def get_positions(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
         paper_trading_service.get_session(session_id, user_id)
@@ -72,7 +72,7 @@ def get_positions(session_id: int, user_id: int = Depends(get_current_user_id)):
         handle_error(error)
 
 
-@router.get("/sessions/{session_id}/trades", response_model=list[PaperTrade])
+@router.get("/sessions/{session_id}/trades", response_model=list[SessionTrade])
 def get_trades(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
         paper_trading_service.get_session(session_id, user_id)
@@ -81,7 +81,7 @@ def get_trades(session_id: int, user_id: int = Depends(get_current_user_id)):
         handle_error(error)
 
 
-@router.get("/sessions/{session_id}/orders", response_model=list[PaperOrder])
+@router.get("/sessions/{session_id}/orders", response_model=list[SessionOrder])
 def get_orders(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
         paper_trading_service.get_session(session_id, user_id)

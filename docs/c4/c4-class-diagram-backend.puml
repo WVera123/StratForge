@@ -93,7 +93,7 @@ package "Services" {
     +save_market_data(market_data)
   }
 
-  class PaperTradingService {
+  class TradingSessionService {
     +start(strategy_id)
     +pause(strategy_id)
     +stop(strategy_id)
@@ -371,7 +371,7 @@ package "Repositories" {
     +save_live_market_data(market_data)
   }
 
-  class PaperTradingRepository {
+  class TradingSessionRepository {
     +save_order(order)
     +save_fill(fill)
     +save_position(position)
@@ -433,7 +433,7 @@ BacktestRouter ..> BacktestHistoryService
 MarketDataRouter ..> MarketDataService
 SettingsRouter ..> SettingsService
 PrincipleRouter ..> PrincipleService
-PaperTradingRouter ..> PaperTradingService
+PaperTradingRouter ..> TradingSessionService
 
 StrategyService ..> StrategyRepository
 
@@ -445,7 +445,7 @@ BacktestService ..> StrategyFactory
 BacktestHistoryService ..> BacktestRepository
 
 MarketDataService ..> MarketDataRepository
-PaperTradingService ..> PaperTradingRepository
+TradingSessionService ..> TradingSessionRepository
 SettingsService ..> SettingsRepository
 PrincipleService ..> PrincipleRepository
 

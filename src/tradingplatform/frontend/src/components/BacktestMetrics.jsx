@@ -9,7 +9,7 @@ function BacktestMetrics({
     bnhReturnPct = null,
     bnhReturnAbs = null,
     showBenchmark = true,
-    isPaperTrading = false,
+    isTradingSession = false,
 }) {
     if (!metrics) return null;
 
@@ -20,7 +20,7 @@ function BacktestMetrics({
         bnhReturnAbs,
         {
             showBenchmark,
-            isPaperTrading,
+            isTradingSession,
         }
     );
 

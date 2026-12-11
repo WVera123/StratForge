@@ -8,6 +8,7 @@ from pathlib import Path
 
 from at_poc import config  # noqa: F401  (loads backend/.env)
 from at_poc import operations
+from at_poc.contract import ContractRun
 from at_poc.credentials.crypto import generate_keypair
 from at_poc.kraken.client import KrakenRestClient
 from at_poc.kraken.pairs import PairCatalog
@@ -90,6 +91,23 @@ def validate_order_command(args) -> int:
     return 0 if result["valid"] else 1
 
 
+def contract_command(args) -> int:
+    client = _client()
+    try:
+        run = ContractRun(client, args.symbol, Decimal(args.amount))
+        checks = run.run()
+    finally:
+        client.close()
+
+    width = max(len(check.name) for check in checks)
+    for check in checks:
+        codes = f"  [{', '.join(check.codes)}]" if check.codes else ""
+        print(f"{'PASS' if check.passed else 'FAIL'}  {check.name.ljust(width)}  {check.detail}{codes}")
+    print()
+    print(f"{sum(c.passed for c in checks)} of {len(checks)} checks passed. Nothing was traded.")
+    return 0 if run.passed else 1
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(prog="python -m at_poc.cli", description="StratForge Automated Trading PoC")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -112,6 +130,12 @@ def main(argv=None) -> int:
     validate.add_argument("--side", choices=sorted(operations.SIDES), default="buy")
     validate.add_argument("--amount", default="10", help="Order value in the quote currency.")
     validate.set_defaults(func=validate_order_command)
+
+    contract = commands.add_parser(
+        "contract", help="Contract tests against the real Kraken API (validate=true only). Nothing is traded.")
+    contract.add_argument("--symbol", default="BTC/USD")
+    contract.add_argument("--amount", default="10", help="Order value in the quote currency.")
+    contract.set_defaults(func=contract_command)
 
     args = parser.parse_args(argv)
     return args.func(args)

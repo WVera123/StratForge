@@ -10,7 +10,7 @@ export function calculateBacktestMetrics(
 
     const {
         showBenchmark = true,
-        isPaperTrading = false,
+        isTradingSession = false,
     } = options;
 
     const number = (value, fallback = 0) => {
@@ -69,8 +69,8 @@ export function calculateBacktestMetrics(
     let avgLoss;
     let avgTradeReturn;
 
-    if (isPaperTrading) {
-        // Paper-trading analytics are calculated by the backend.
+    if (isTradingSession) {
+        // Trading session analytics are calculated by the backend.
         avgWin = optionalNumber(metrics.avg_win);
         avgLoss = optionalNumber(metrics.avg_loss);
         avgTradeReturn = optionalNumber(
@@ -132,7 +132,7 @@ export function calculateBacktestMetrics(
     const sharpeRatio = optionalNumber(metrics.sharpe_ratio);
 
     const totalFees = optionalNumber(metrics.total_fees);
-    // Paper sessions report total_slippage, backtests total_slippage_cost.
+    // Trading sessions report total_slippage, backtests total_slippage_cost.
     const totalSlippage = optionalNumber(metrics.total_slippage ?? metrics.total_slippage_cost);
     const totalSpread = optionalNumber(metrics.total_spread_cost);
     const spreadBps = optionalNumber(metrics.spread_bps);

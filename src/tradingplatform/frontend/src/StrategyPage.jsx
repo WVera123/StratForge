@@ -21,7 +21,7 @@ import EquityCurve from "./components/charts/EquityCurve";
 import BacktestMetrics from "./components/BacktestMetrics";
 import SlippageSensitivity from "./components/SlippageSensitivity";
 import TradeLogTable from "./components/TradeLogTable";
-import InfoTip from "./components/paper/InfoTip";
+import InfoTip from "./components/InfoTip";
 import MinimumOrderWarning from "./components/MinimumOrderWarning";
 import { STRATEGY_TIPS } from "./components/strategyTips";
 import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
@@ -1640,15 +1640,15 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </div>
 
                 {loadingTradeWindow && (
-                  <div className="pt-focusbar pt-focusbar--pink" role="status">
+                  <div className="sf-focusbar sf-focusbar--pink" role="status">
                     <span>Loading the candles around trade <b>{tradeFocus.title}</b>…</span>
                   </div>
                 )}
 
                 {tradeFocus && !focusInPreview && tradeWindowReady && tradeWindow.error && (
-                  <div className="pt-focusbar pt-focusbar--pink" role="alert">
+                  <div className="sf-focusbar sf-focusbar--pink" role="alert">
                     <span>Could not show trade <b>{tradeFocus.title}</b> in the price chart: {tradeWindow.error}</span>
-                    <button type="button" className="pt-focusbar__clear" onClick={() => setFocusedTrade(null)}>
+                    <button type="button" className="sf-focusbar__clear" onClick={() => setFocusedTrade(null)}>
                       Clear
                     </button>
                   </div>

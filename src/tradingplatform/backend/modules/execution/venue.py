@@ -12,8 +12,8 @@ from modules.execution.models import CostModel, Fill, Quote
 #
 # The Portfolio decides WHICH order is needed (side and quantity); the venue
 # decides HOW it is executed. Backtest and paper trading use the
-# SimulatedVenue; live trading will use a KrakenVenue that sends the order to
-# the exchange. Everything before the venue (strategy, candle claim, sizing)
+# SimulatedVenue; live trading uses a venue that sends the order to the
+# exchange. Everything before the venue (strategy, candle claim, sizing)
 # is shared.
 
 

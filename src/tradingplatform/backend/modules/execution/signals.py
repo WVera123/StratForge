@@ -1,7 +1,7 @@
 # One place that runs a strategy and interprets its signals.
 #
-# Used by the backtest, by live paper trading and by the paper-trading chart,
-# so all three see exactly the same signals for the same candles.
+# Used by the backtest, by paper and live trading sessions and by the session
+# chart, so all of them see exactly the same signals for the same candles.
 from __future__ import annotations
 
 from datetime import datetime, timedelta

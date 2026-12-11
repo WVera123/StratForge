@@ -24,6 +24,38 @@ RETRY_BASE_SECONDS = 1.0
 JOB_WAIT_SECONDS = 20
 WORKER_POLL_SECONDS = 1.0
 
+# Upper limits of the system for the PoC (research document 6.5.2). A user
+# can choose lower limits per session, never higher ones.
+MAX_SESSION_AMOUNT = 250.0
+MAX_USER_AMOUNT = 500.0
+MAX_ORDER_AMOUNT = 100.0
+MAX_ORDERS_PER_HOUR = 30
+MAX_ORDERS_PER_DAY = 200
+MAX_DAILY_LOSS_PCT = 10.0
+MAX_SESSION_LOSS_PCT = 25.0
+MAX_PRICE_DEVIATION_PCT = 2.0
+MAX_SPREAD_PCT = 0.5
+
+# Defaults of the session limits (6.5.2).
+DEFAULT_DAILY_LOSS_PCT = 5.0
+DEFAULT_SESSION_LOSS_PCT = 15.0
+# Orders per hour/day: this many times the highest number in Paper Trading.
+ORDER_RATE_FACTOR = 3
+
+# A session pauses when market data is missing for this long (6.5.3).
+MARKET_DATA_PAUSE_SECONDS = 300
+
+# Advised minimum of completed paper trades before going live (RISK-15).
+MIN_PAPER_ROUND_TRIPS = 30
+
+# Worker heartbeat (6.5.5): written every 10 s; the API reports an outage
+# after 60 s, within one candle of the shortest timeframe (RISK-11).
+WORKER_NAME = "at_poc_worker"
+HEARTBEAT_SECONDS = 10
+HEARTBEAT_TIMEOUT_SECONDS = 60
+
+KRAKEN_WS_AUTH_URL = os.environ.get("KRAKEN_WS_AUTH_URL", "wss://ws-auth.kraken.com/v2")
+
 
 def live_trading_enabled() -> bool:
     # Platform-wide switch (RISK-22). Off by default: in phase 3 orders are

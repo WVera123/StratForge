@@ -63,7 +63,7 @@ def _utc(value: Any) -> datetime | None:
 
 
 def order_spread_cost(order: dict) -> float:
-    # Half-spread paid by a stored paper order, relative to the mid price.
+    # Half-spread paid by a stored session order, relative to the mid price.
     # fill_price = base +/- slippage, so the base is recovered from the
     # stored slippage cost.
     quantity = abs(_number(order.get("quantity")))

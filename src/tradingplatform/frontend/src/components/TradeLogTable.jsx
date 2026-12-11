@@ -2,7 +2,7 @@
 import React, { useState, useMemo } from "react";
 import usePagination from "../hooks/usePagination";
 import Pagination from "../helpers/Pagination";
-import InfoTip from "./paper/InfoTip";
+import InfoTip from "./InfoTip";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -203,7 +203,7 @@ function TradeLogTable({
                             {formatPnl(netPnl)}
                         </strong>
                     </span>
-                    {hint && <span className={`pt-hint${hintTone ? ` pt-hint--${hintTone}` : ""}`}>{hint}</span>}
+                    {hint && <span className={`sf-hint${hintTone ? ` sf-hint--${hintTone}` : ""}`}>{hint}</span>}
                 </div>
 
                 <select

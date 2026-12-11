@@ -640,10 +640,10 @@ Een mogelijke database-indeling is:
 | ------------------------ | -------------------------------------------------- |
 | `paper_accounts`         | Virtuele accounts en startkapitaal                 |
 | `paper_strategies`       | Actieve Paper Trading-strategieën en configuraties |
-| `paper_orders`           | Aangemaakte virtuele orders                        |
+| `trading_orders`           | Aangemaakte virtuele orders                        |
 | `paper_fills`            | Uitgevoerde of gedeeltelijk uitgevoerde orders     |
-| `paper_positions`        | Open posities                                      |
-| `paper_trades`           | Afgeronde transacties                              |
+| `trading_positions`        | Open posities                                      |
+| `trading_trades`           | Afgeronde transacties                              |
 | `paper_transactions`     | Saldoveranderingen en kosten                       |
 | `paper_equity_snapshots` | Historische portfolio- en equitywaarden            |
 
@@ -787,12 +787,12 @@ In plaats van de voorgestelde indeling uit hoofdstuk 11 is gekozen voor de volge
 
 | Tabel                     | Doel                                                                                     |
 | ------------------------- | ---------------------------------------------------------------------------------------- |
-| `paper_sessions`          | Sessie met strategie, parameters, vastgelegde aannames, status, saldo en equity          |
-| `paper_candle_executions` | Eenmalige verwerking per candle; het ID dient als signal ID                              |
-| `paper_orders`            | Virtuele orders inclusief bid, ask, uitvoeringsprijs, fees, slippage en signal ID        |
-| `paper_positions`         | Open posities met entry price, omvang en tijdstip van openen                             |
-| `paper_trades`            | Afgeronde transacties met gerealiseerde PnL                                              |
-| `paper_session_activity`  | Activiteitenlog per sessie, zoals starten, pauzeren, stoppen en fouten                   |
+| `trading_sessions`          | Sessie met strategie, parameters, vastgelegde aannames, status, saldo en equity          |
+| `trading_candle_executions` | Eenmalige verwerking per candle; het ID dient als signal ID                              |
+| `trading_orders`            | Virtuele orders inclusief bid, ask, uitvoeringsprijs, fees, slippage en signal ID        |
+| `trading_positions`         | Open posities met entry price, omvang en tijdstip van openen                             |
+| `trading_trades`            | Afgeronde transacties met gerealiseerde PnL                                              |
+| `trading_session_activity`  | Activiteitenlog per sessie, zoals starten, pauzeren, stoppen en fouten                   |
 | `market_quotes`           | Laatst ontvangen best bid en best ask per markt                                          |
 | `market_spread_stats`     | Gemiddelde en maximale spread per minuut, voor de spreadschatting                        |
 

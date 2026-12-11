@@ -1,40 +1,41 @@
+import asyncio
 import logging
 import os
 import signal
-import time
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from at_poc import config
-from at_poc.credentials.crypto import decrypt_credentials
+from at_poc import operations
 from at_poc.kraken.client import KrakenRestClient
 from at_poc.kraken.errors import KrakenError, KrakenTransportError
 from at_poc.kraken.pairs import PairCatalog
-from at_poc.kraken.signing import NonceCounter
-from at_poc import operations
+from at_poc.kraken.pool import ClientPool, NoLinkedAccount
 
 logger = logging.getLogger(__name__)
 
 JOB_FEES = "trade_volume"
 JOB_VALIDATE_ORDER = "validate_order"
+JOB_RECONCILE = "reconcile"
 
 # A job that waited longer than this is not run anymore: the API has already
 # given up on it, and a validate on old prices says nothing.
 JOB_MAX_AGE = timedelta(seconds=60)
 
+ORDER_MANAGER_SECONDS = 1.0
+RISK_MONITOR_SECONDS = 10.0
+RECONCILIATION_SECONDS = 5.0
+
 
 class JobRunner:
     # Runs jobs from the API with the user's decrypted key. Only the worker
-    # holds the private key (ATN-02, ATN-05). One nonce counter per user,
-    # because the nonce must keep rising per key (6.4.3).
-    def __init__(self, jobs, credentials, api_log, private_key: bytes, client_factory=KrakenRestClient):
+    # holds the private key (ATN-02, ATN-05).
+    def __init__(self, jobs, credentials, api_log, private_key: bytes, client_factory=KrakenRestClient, pool=None,
+                 reconciler=None):
         self._jobs = jobs
-        self._credentials = credentials
-        self._api_log = api_log
-        self._private_key = private_key
-        self._client_factory = client_factory
-        self._nonces: dict[int, NonceCounter] = {}
-        self._catalog = PairCatalog(client_factory())
+        self._pool = pool or ClientPool(credentials, api_log, private_key, client_factory)
+        self._catalog = PairCatalog(self._pool.public_client())
+        self._reconciler = reconciler
 
     def run_once(self) -> bool:
         job = self._jobs.claim_next()
@@ -43,6 +44,8 @@ class JobRunner:
 
         try:
             self._jobs.finish(job["id"], result=self._run(job))
+        except NoLinkedAccount as error:
+            self._jobs.finish(job["id"], error=str(error))
         except (KrakenError, KrakenTransportError, ValueError) as error:
             self._jobs.finish(job["id"], error=str(error))
         except Exception as error:
@@ -50,26 +53,18 @@ class JobRunner:
             self._jobs.finish(job["id"], error=f"Internal error: {type(error).__name__}")
         return True
 
-    def _client(self, user_id: int):
-        encrypted = self._credentials.get_encrypted(user_id)
-        if encrypted is None:
-            raise ValueError("No Kraken account linked.")
-
-        api_key, api_secret = decrypt_credentials(self._private_key, encrypted)
-        nonce = self._nonces.setdefault(user_id, NonceCounter())
-        return self._client_factory(
-            api_key=api_key,
-            api_secret=api_secret,
-            nonce=nonce,
-            api_log=lambda entry: self._api_log.insert(user_id, entry),
-        )
-
     def _run(self, job: dict) -> dict:
         if datetime.now(timezone.utc) - job["created_at"] > JOB_MAX_AGE:
             raise ValueError("Job expired before the worker picked it up.")
 
         params = job["params"] or {}
-        client = self._client(job["user_id"])
+        if job["kind"] == JOB_RECONCILE:
+            # Before a resume (RISK-08) or on request: only the worker has the key.
+            if self._reconciler is None:
+                raise ValueError("Reconciliation is not available in this worker.")
+            return self._reconciler.reconcile(int(job["user_id"]), params.get("trigger", "manual"))
+
+        client = self._pool.client(job["user_id"])
         try:
             if job["kind"] == JOB_FEES:
                 return operations.fetch_fees(client, self._catalog, params["symbol"])
@@ -82,31 +77,119 @@ class JobRunner:
             client.close()
 
 
-def main():
+async def _loop(stop: asyncio.Event, step, interval: float, name: str) -> None:
+    # Runs a blocking step in a thread, again and again, until the worker stops.
+    while not stop.is_set():
+        try:
+            busy = await asyncio.to_thread(step)
+        except Exception:
+            logger.exception("%s failed", name)
+            busy = False
+        if not busy:
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=interval)
+            except asyncio.TimeoutError:
+                pass
+
+
+async def run_worker() -> None:
+    from modules.market_data.services.market_data_service import MarketDataService
+
+    from at_poc.live.engine import LiveTradingService
+    from at_poc.live.listener import ExecutionsListener
+    from at_poc.live.orders import OrderManager
+    from at_poc.live.processing import ExecutionProcessor, auto_pause
+    from at_poc.live.reconciliation import ReconciliationService
+    from at_poc.live.risk import RiskMonitor
     from at_poc.repositories import ApiLogRepository, CredentialRepository, JobRepository
 
+    pool = ClientPool(CredentialRepository(), ApiLogRepository(), config.credential_private_key())
+
+    # Its own trading session engine with live sessions only (decision 1, phase
+    # 4a). The backend worker keeps running the paper sessions.
+    engine = LiveTradingService()
+    market_data = MarketDataService()
+    market_data._paper_listener_registered = True
+    market_data.add_candle_listener(engine.on_candle_completed)
+    engine.set_quote_provider(market_data.get_quote)
+    engine.recover_sessions()
+
+    processor = ExecutionProcessor(engine.repository)
+    catalog = PairCatalog(pool.public_client())
+    orders = OrderManager(
+        engine.repository, pool, catalog, processor,
+        engine.execution_service, engine._get_quote,
+    )
+    reconciler = ReconciliationService(engine.repository, pool, catalog, processor, orders._lookup)
+    jobs = JobRunner(JobRepository(), None, None, b"", pool=pool, reconciler=reconciler)
+    listener = ExecutionsListener(engine.repository, pool, processor,
+                                  on_reconnect=lambda user_id: reconciler.request(user_id, "reconnect"))
+    started_at = datetime.now(timezone.utc)
+
+    def beat() -> None:
+        # The API reports an outage when this stops (6.5.5, RISK-11).
+        engine.repository.beat(config.WORKER_NAME, started_at, config.live_trading_enabled())
+
+    def pause(session_id: int, reason: str) -> None:
+        with engine.repository.transaction() as tx:
+            auto_pause(engine.repository, session_id, reason, tx)
+
+    monitor = RiskMonitor(engine.repository, engine._get_quote, pause)
+
+    # The emergency stop is checked before sessions run again (6.5.4): the
+    # order manager handles emergency-stopped sessions in its first round.
+    for user_id in {int(s["user_id"]) for s in engine.repository.list_live_sessions(("emergency_stopped",))}:
+        logger.warning("Emergency stop active for user %s", user_id)
+
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop.set)
+        except NotImplementedError:
+            # Windows: Ctrl+C raises KeyboardInterrupt instead.
+            pass
+
+    logger.info("Automated Trading PoC worker is running (live trading enabled: %s)", config.live_trading_enabled())
+    await asyncio.to_thread(beat)
+
+    # Reconciliation after a restart, before any order is sent: every session
+    # with a difference is paused (6.4.4, RISK-12).
+    for user_id in await asyncio.to_thread(engine.repository.users_with_live_activity):
+        try:
+            await asyncio.to_thread(reconciler.reconcile, int(user_id), "startup")
+        except Exception:
+            logger.exception("Startup reconciliation of user %s failed", user_id)
+
+    await market_data.start()
+    tasks = [
+        asyncio.create_task(_loop(stop, beat, config.HEARTBEAT_SECONDS, "Heartbeat")),
+        asyncio.create_task(_loop(stop, reconciler.run_once, RECONCILIATION_SECONDS, "Reconciliation")),
+        asyncio.create_task(_loop(stop, jobs.run_once, config.WORKER_POLL_SECONDS, "Job runner")),
+        asyncio.create_task(_loop(stop, orders.run_once, ORDER_MANAGER_SECONDS, "Order manager")),
+        asyncio.create_task(_loop(stop, monitor.run_once, RISK_MONITOR_SECONDS, "Risk monitor")),
+        asyncio.create_task(listener.run(stop)),
+    ]
+    try:
+        await stop.wait()
+    finally:
+        stop.set()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        await market_data.stop()
+        logger.info("Automated Trading PoC worker stopped")
+
+
+def main():
     logging.basicConfig(
         level=os.getenv("LOG_LEVEL", "INFO"),
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
     )
-
     logging.getLogger("httpx").setLevel(logging.WARNING)
 
-    runner = JobRunner(JobRepository(), CredentialRepository(), ApiLogRepository(), config.credential_private_key())
-    stopping = False
-
-    def stop(*_):
-        nonlocal stopping
-        stopping = True
-
-    signal.signal(signal.SIGINT, stop)
-    signal.signal(signal.SIGTERM, stop)
-
-    logger.info("Automated Trading PoC worker is running (live trading enabled: %s)", config.live_trading_enabled())
-    while not stopping:
-        if not runner.run_once():
-            time.sleep(config.WORKER_POLL_SECONDS)
-    logger.info("Automated Trading PoC worker stopped")
+    try:
+        asyncio.run(run_worker())
+    except KeyboardInterrupt:
+        logger.info("Automated Trading PoC worker stopped")
 
 
 if __name__ == "__main__":
