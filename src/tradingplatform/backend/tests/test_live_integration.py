@@ -42,6 +42,25 @@ class ChecklistTests(unittest.TestCase):
         items = checklist.build_checklist(40, None, backtest_drawdown_pct=None)
         self.assertEqual(keys(items, True), [checklist.PAPER_TRADES])
 
+    def test_labels_describe_what_was_found(self):
+        items = {item["key"]: item for item in checklist.build_checklist(3, paper(net=-910.94), 4.0)}
+        self.assertIn("not positive", items[checklist.PAPER_NET_RESULT]["label"])
+        self.assertIn("Fewer than", items[checklist.PAPER_TRADES]["label"])
+
+    def test_drawdown_limit_is_at_most_100_percent(self):
+        items = {item["key"]: item for item in checklist.build_checklist(30, paper(drawdown=10.86), 99.98)}
+        self.assertEqual(items[checklist.PAPER_DRAWDOWN]["limit"], 100.0)
+        self.assertEqual(items[checklist.PAPER_DRAWDOWN]["backtest"], 99.98)
+
+    def test_funds_on_kraken(self):
+        def funds(available):
+            items = checklist.build_checklist(30, paper(), 4.0, amount=100, available_quote=available)
+            return next(item for item in items if item["key"] == checklist.KRAKEN_FUNDS)["passed"]
+
+        self.assertTrue(funds(100.0))
+        self.assertFalse(funds(99.99))
+        self.assertFalse(funds(None))
+
     def test_unconfirmed_items(self):
         items = checklist.build_checklist(3, paper(net=-1.0), backtest_drawdown_pct=4.0)
         self.assertEqual(checklist.unconfirmed(items, False, []), [checklist.PAPER_TRADES, checklist.PAPER_NET_RESULT])
@@ -74,7 +93,8 @@ class PreviewAndMandateTests(unittest.TestCase):
     start = StartSessionTests.start
 
     def test_preview_shows_costs_limits_and_checklist(self):
-        preview = self.service.start_preview(USER, 3, 200.0, 0.4, paper(), backtest_drawdown_pct=4.0)
+        preview = self.service.start_preview(USER, 3, 200.0, 0.4, paper(), backtest_drawdown_pct=4.0,
+                                             available_quote=500.0)
         self.assertEqual(preview["amount"], 200.0)
         self.assertAlmostEqual(preview["costs"]["round_trip_cost_pct"], 0.8)
         self.assertEqual(preview["limits"]["maxOrderAmount"], 200.0)
@@ -124,7 +144,7 @@ class RouterTests(unittest.TestCase):
         self._saved_notifications = self.api.notification_service
         self.api.live_service = self.service
         self.api.paper_trading_service = Paper()
-        self.api._run_job = lambda user_id, kind, params: {"taker_fee_pct": "0.4"}
+        self.api._run_job = lambda user_id, kind, params: {"taker_fee_pct": "0.4", "available_quote": "1000"}
 
     def tearDown(self):
         self.api.live_service, self.api.paper_trading_service, self.api._run_job = self._saved
@@ -146,6 +166,15 @@ class RouterTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["paper"]["session_id"], 9)
         self.assertEqual(keys(response.json()["checklist"], False), [checklist.PAPER_DAYS])
+
+    def test_too_little_on_kraken_must_be_confirmed(self):
+        self.api._run_job = lambda user_id, kind, params: {"taker_fee_pct": "0.4", "available_quote": "50"}
+        response = self.client.post(
+            "/live-trading/sessions", headers=self.headers(),
+            json=self.body(paper_session_id=9, acknowledged_checklist=[checklist.PAPER_DAYS]),
+        )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"]["unconfirmed"], [checklist.KRAKEN_FUNDS])
 
     def test_start_needs_recent_2fa(self):
         response = self.client.post("/live-trading/sessions", json=self.body(), headers=self.headers(30))

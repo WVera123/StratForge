@@ -15,6 +15,7 @@ from modules.live_trading.kraken.pool import ClientPool, NoLinkedAccount
 logger = logging.getLogger(__name__)
 
 JOB_FEES = "trade_volume"
+JOB_START_INFO = "start_info"
 JOB_VALIDATE_ORDER = "validate_order"
 JOB_RECONCILE = "reconcile"
 
@@ -68,6 +69,8 @@ class JobRunner:
         try:
             if job["kind"] == JOB_FEES:
                 return operations.fetch_fees(client, self._catalog, params["symbol"])
+            if job["kind"] == JOB_START_INFO:
+                return operations.fetch_start_info(client, self._catalog, params["symbol"])
             if job["kind"] == JOB_VALIDATE_ORDER:
                 return operations.validate_order(
                     client, self._catalog, params["symbol"], params["side"], Decimal(str(params["amount_quote"])),

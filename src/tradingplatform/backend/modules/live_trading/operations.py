@@ -30,6 +30,17 @@ def fetch_fees(client, catalog: PairCatalog, symbol: str) -> dict:
     }
 
 
+def fetch_start_info(client, catalog: PairCatalog, symbol: str) -> dict:
+    # Before going live: the fee tier and the quote currency that is free on
+    # Kraken (balance minus what open orders hold). Only the user can deposit
+    # it, on Kraken itself.
+    fees = fetch_fees(client, catalog, symbol)
+    pair = catalog.get(symbol)
+    entry = (client.balance_ex() or {}).get(pair.quote_asset) or {}
+    available = Decimal(str(entry.get("balance") or 0)) - Decimal(str(entry.get("hold_trade") or 0))
+    return {**fees, "quote_asset": pair.quote_asset, "available_quote": str(available)}
+
+
 def validate_order(client, catalog: PairCatalog, symbol: str, side: str, amount_quote: Decimal) -> dict:
     # Builds the market order the live session would send and lets Kraken
     # check it with validate=true: nothing is traded.

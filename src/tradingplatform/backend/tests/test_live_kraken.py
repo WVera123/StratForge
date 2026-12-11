@@ -35,7 +35,7 @@ from modules.live_trading.kraken.errors import KrakenError, KrakenTransportError
 from modules.live_trading.kraken.pairs import PairCatalog, find_pair, minimum_problems, volume_for_amount  # noqa: E402
 from modules.live_trading.kraken.permissions import check_key  # noqa: E402
 from modules.live_trading.kraken.signing import NonceCounter, sign_request  # noqa: E402
-from modules.live_trading.worker import JOB_FEES, JOB_VALIDATE_ORDER, JobRunner  # noqa: E402
+from modules.live_trading.worker import JOB_FEES, JOB_START_INFO, JOB_VALIDATE_ORDER, JobRunner  # noqa: E402
 
 API_KEY = "test-api-key-ABCD"
 API_SECRET = base64.b64encode(b"x" * 64).decode()
@@ -384,6 +384,15 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(job["result"]["taker_fee_pct"], "0.4000")
         self.assertEqual(job["result"]["round_trip_fee_pct"], "0.8000")
         self.assertEqual(self.kraken.calls("TradeVolume")[0].headers["API-Key"], API_KEY)
+
+    def test_start_info_job_reads_the_free_quote_balance(self):
+        self.kraken.answers["BalanceEx"] = ok({"ZUSD": {"balance": "1000.0", "hold_trade": "250.0"}})
+        job_id = self.jobs.create(7, JOB_START_INFO, {"symbol": "BTC/USD"})
+        self.runner.run_once()
+        result = self.jobs.rows[job_id]["result"]
+        self.assertEqual(result["taker_fee_pct"], "0.4000")
+        self.assertEqual(result["quote_asset"], "ZUSD")
+        self.assertEqual(float(result["available_quote"]), 750.0)
 
     def test_validate_job_sends_validate_only(self):
         job_id = self.jobs.create(7, JOB_VALIDATE_ORDER, {"symbol": "BTC/USD", "side": "buy", "amount_quote": "10"})

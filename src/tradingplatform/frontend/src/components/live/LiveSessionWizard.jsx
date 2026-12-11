@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
+import InfoTip from "../InfoTip";
+
 import {
   fmtMoney,
   fmtPercent,
@@ -18,14 +20,84 @@ const STEPS = [
 // Editable limits (6.5.2). There is no upper limit: only Kraken's minimum
 // order size applies. Percentages are of the session amount.
 const LIMIT_FIELDS = [
-  { key: "maxOrderAmount", label: "Maximum order amount", unit: "USD", step: "0.01" },
-  { key: "ordersPerHour", label: "Orders per hour", unit: "orders", step: "1" },
-  { key: "ordersPerDay", label: "Orders per 24 hours", unit: "orders", step: "1" },
-  { key: "dailyLossPct", label: "Loss limit per day", unit: "%", step: "0.1", money: true },
-  { key: "sessionLossPct", label: "Loss limit for the session", unit: "%", step: "0.1", money: true },
-  { key: "maxPriceDeviationPct", label: "Price check", unit: "%", step: "0.1" },
-  { key: "maxSpreadPct", label: "Spread check", unit: "%", step: "0.01" },
+  {
+    key: "maxOrderAmount",
+    label: "Maximum order amount",
+    unit: "USD",
+    step: "0.01",
+    tip: "The largest single order this session may send. A larger order is not sent to Kraken and the session pauses, because it points to a calculation error. The default is the session amount times your position allocation.",
+  },
+  {
+    key: "ordersPerHour",
+    label: "Orders per hour",
+    unit: "orders",
+    step: "1",
+    tip: "When the session has sent this many orders in the last hour, the next order is not sent and the session pauses. This stops a strategy that trades far more often than expected. The default is three times the busiest hour in Paper Trading.",
+  },
+  {
+    key: "ordersPerDay",
+    label: "Orders per 24 hours",
+    unit: "orders",
+    step: "1",
+    tip: "The same check over the last 24 hours. The default is three times the busiest day in Paper Trading.",
+  },
+  {
+    key: "dailyLossPct",
+    label: "Loss limit per day",
+    unit: "%",
+    step: "0.1",
+    money: true,
+    tip: "Percentage of the session amount. When the session has lost this much since the start of the day (UTC), it pauses. The position is kept, not sold.",
+  },
+  {
+    key: "sessionLossPct",
+    label: "Loss limit for the session",
+    unit: "%",
+    step: "0.1",
+    money: true,
+    tip: "Percentage of the session amount. When the session has lost this much since it started, it pauses. The position is kept, not sold.",
+  },
+  {
+    key: "maxPriceDeviationPct",
+    label: "Price check",
+    unit: "%",
+    step: "0.1",
+    tip: "Before each order, the current Kraken price is compared with the price the strategy decided on. If they differ by more than this percentage, the order is not sent: the data may be outdated or the price is moving too fast.",
+  },
+  {
+    key: "maxSpreadPct",
+    label: "Spread check",
+    unit: "%",
+    step: "0.01",
+    tip: "The spread is the gap between the best buy and sell price on Kraken. A market order pays part of it. If the spread is wider than this percentage, the order is not sent, because the market is too thin at that moment.",
+  },
 ];
+
+const COST_TIPS = {
+  taker:
+    "What Kraken charges for each market order, as a percentage of the order value. It is read from your own Kraken account and drops as your 30-day trading volume grows.",
+  slippage:
+    "The expected difference between the price when the signal comes and the price the order actually fills at. It comes from your strategy settings, and backtests and Paper Trading use the same assumption.",
+  roundTrip:
+    "A complete trade buys and later sells, so it pays the taker fee and slippage twice. A trade only makes money when the price moves more than this.",
+  warning:
+    "Twice the round-trip costs. If a strategy earns less than this per trade before costs, the costs take most of the profit.",
+  margin:
+    "The opening fee is charged once when the short opens. The rollover fee is charged every 4 hours while the short stays open. Both are on the value of the short.",
+};
+
+const CHECKLIST_TIPS = {
+  paper_trades:
+    "Enough completed trades show that orders, fills and costs work end to end. Too few trades say little about how the strategy behaves.",
+  paper_days:
+    "A longer run covers more market conditions, such as quiet and volatile periods, and more of the worker's day-to-day behaviour.",
+  paper_net_result:
+    "The total profit or loss in Paper Trading after fees and slippage. A negative result means the strategy lost money on the same market data, before any real money was involved.",
+  paper_drawdown:
+    "Drawdown is the largest drop from a peak in value. If Paper Trading drops much further than the backtest did, the strategy behaves differently on live data than in the test.",
+  kraken_funds:
+    "The session buys with the USD that is free on your Kraken account (not held by open orders). StratForge cannot deposit money: deposit on Kraken itself. Without enough funds, orders are refused and the session pauses.",
+};
 
 const PAPER_TRADES = "paper_trades";
 
@@ -52,8 +124,10 @@ const fmtValue = (item) => {
   if (item.key === "paper_days") return `${item.value} days`;
   if (item.key === "paper_net_result") return fmtMoney(item.value);
   if (item.key === "paper_drawdown") {
-    return `${fmtPercent(item.value)}${item.limit != null ? ` (limit ${fmtPercent(item.limit)})` : " (no backtest)"}`;
+    if (item.backtest == null) return fmtPercent(item.value);
+    return `${fmtPercent(item.value)} (backtest ${fmtPercent(item.backtest)}, limit ${fmtPercent(item.limit)})`;
   }
+  if (item.key === "kraken_funds") return `${fmtMoney(item.value)} free, ${fmtMoney(item.amount)} needed`;
   return String(item.value);
 };
 
@@ -242,19 +316,29 @@ export default function LiveSessionWizard({
               <span className="ts-caps ts-caps--teal">Costs at your fee tier</span>
               <dl className="lt-facts">
                 <div>
-                  <dt>Your taker fee on Kraken</dt>
+                  <dt>
+                    Your taker fee on Kraken <InfoTip floating label="About the taker fee" text={COST_TIPS.taker} />
+                  </dt>
                   <dd>{fmtPercent(costs.taker_fee_pct, 3)}</dd>
                 </div>
                 <div>
-                  <dt>Slippage assumption</dt>
+                  <dt>
+                    Slippage assumption <InfoTip floating label="About slippage" text={COST_TIPS.slippage} />
+                  </dt>
                   <dd>{fmtPercent(costs.slippage_pct, 3)}</dd>
                 </div>
                 <div>
-                  <dt>Round trip (buy and sell)</dt>
+                  <dt>
+                    Round trip (buy and sell){" "}
+                    <InfoTip floating label="About the round-trip costs" text={COST_TIPS.roundTrip} />
+                  </dt>
                   <dd>{fmtPercent(costs.round_trip_cost_pct, 3)}</dd>
                 </div>
                 <div>
-                  <dt>Warning below a gross return per trade of</dt>
+                  <dt>
+                    Warning below a gross return per trade of{" "}
+                    <InfoTip floating label="About the warning threshold" text={COST_TIPS.warning} />
+                  </dt>
                   <dd>{fmtPercent(costs.warning_threshold_pct, 3)}</dd>
                 </div>
               </dl>
@@ -265,7 +349,10 @@ export default function LiveSessionWizard({
 
               {margin?.used && (
                 <>
-                  <span className="ts-caps ts-caps--teal">Extra costs of a short · spot margin</span>
+                  <span className="ts-caps ts-caps--teal">
+                    Extra costs of a short · spot margin{" "}
+                    <InfoTip floating label="About the margin fees" text={COST_TIPS.margin} />
+                  </span>
                   <dl className="lt-facts">
                     {margin.fees.map((fee) => (
                       <div key={fee.instrument_id}>
@@ -289,7 +376,8 @@ export default function LiveSessionWizard({
                 {LIMIT_FIELDS.map((field) => (
                   <label key={field.key} className="lt-field">
                     <span>
-                      {field.label} ({field.unit})
+                      {field.label} ({field.unit}){" "}
+                      <InfoTip floating label={`About ${field.label.toLowerCase()}`} text={field.tip} />
                     </span>
                     <input
                       type="number"
@@ -344,7 +432,13 @@ export default function LiveSessionWizard({
                   <li key={item.key} className={item.passed ? "is-passed" : "is-failed"}>
                     <span>
                       {item.passed ? "✓" : "!"} {item.label}: <b>{fmtValue(item)}</b>
+                      {CHECKLIST_TIPS[item.key] && (
+                        <InfoTip floating label="About this check" text={CHECKLIST_TIPS[item.key]} />
+                      )}
                     </span>
+                    {item.key === "kraken_funds" && !item.passed && (
+                      <small>Deposit funds on Kraken itself; StratForge can not deposit or move money.</small>
+                    )}
                     {!item.passed && (
                       <label>
                         <input
@@ -409,7 +503,7 @@ export default function LiveSessionWizard({
         </div>
 
         <div className="ts-wizard__foot">
-          <span>{step === 3 ? "Starting asks for a 2FA code." : "Nothing is traded until you confirm."}</span>
+          <span>{step === 3 ? "Starting asks for a 2FA code." : "The session does not start until you confirm."}</span>
           <div>
             {step === 1 ? (
               <button type="button" className="sf-button sf-button--secondary" onClick={onClose}>

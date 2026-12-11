@@ -155,6 +155,7 @@ class LiveTradingService(TradingSessionService):
     def start_preview(
         self, user_id: int, strategy_id: int, amount: float, taker_fee_pct: float,
         paper: dict | None = None, backtest_drawdown_pct: float | None = None,
+        available_quote: float | None = None,
     ) -> dict:
         # Everything the user confirms before going live (6.5.6, RISK-14):
         # the amount, the maximum loss, the costs at the actual fee tier, the
@@ -178,7 +179,10 @@ class LiveTradingService(TradingSessionService):
             "paper": paper,
             "paper_round_trips": round_trips,
             "backtest_max_drawdown_pct": backtest_drawdown_pct,
-            "checklist": live_checklist.build_checklist(round_trips, paper, backtest_drawdown_pct),
+            "available_quote": available_quote,
+            "checklist": live_checklist.build_checklist(
+                round_trips, paper, backtest_drawdown_pct, float(amount), available_quote,
+            ),
             "emergency_stop_active": bool(self.repository.get_emergency(user_id)),
         }
 

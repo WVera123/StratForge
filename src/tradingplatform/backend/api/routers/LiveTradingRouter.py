@@ -14,7 +14,7 @@ from modules.live_trading.live import checklist as live_checklist
 from modules.live_trading.live.engine import LiveSessionRefused, LiveTradingService
 from modules.live_trading.notifications import NotificationService
 from modules.live_trading.repositories import ApiLogRepository, CredentialRepository, JobRepository
-from modules.live_trading.worker import JOB_FEES, JOB_RECONCILE, JOB_VALIDATE_ORDER
+from modules.live_trading.worker import JOB_FEES, JOB_RECONCILE, JOB_START_INFO, JOB_VALIDATE_ORDER
 from modules.trading.services.session_service import paper_trading_service
 
 logger = logging.getLogger(__name__)
@@ -152,10 +152,13 @@ def _owned_strategy(strategy_id: int, user_id: int) -> dict:
     return live_service._strategy_dict(strategy)
 
 
-def _taker_fee(user_id: int, strategy: dict) -> float:
-    # The actual fee tier, fetched by the worker (RISK-18).
+def _kraken_account(user_id: int, strategy: dict) -> tuple[float, float | None]:
+    # The actual fee tier (RISK-18) and the free quote balance on Kraken,
+    # fetched by the worker.
     symbol = live_service.repository.instrument_symbol(int(strategy["crypto1"]))
-    return float(_run_job(user_id, JOB_FEES, {"symbol": symbol})["taker_fee_pct"])
+    result = _run_job(user_id, JOB_START_INFO, {"symbol": symbol})
+    available = result.get("available_quote")
+    return float(result["taker_fee_pct"]), float(available) if available is not None else None
 
 
 def _paper_context(user_id: int, strategy_id: int, paper_session_id: int | None) -> tuple[dict | None, float | None]:
@@ -186,9 +189,10 @@ def start_preview(strategy_id: int, amount: float, paper_session_id: int | None 
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="The amount must be above 0.")
     strategy = _owned_strategy(strategy_id, user_id)
     paper, backtest_drawdown = _paper_context(user_id, strategy_id, paper_session_id)
+    taker_fee, available = _kraken_account(user_id, strategy)
     try:
         return live_service.start_preview(
-            user_id, strategy_id, amount, _taker_fee(user_id, strategy), paper, backtest_drawdown,
+            user_id, strategy_id, amount, taker_fee, paper, backtest_drawdown, available,
         )
     except LiveSessionRefused as error:
         raise _refused(error) from error
@@ -199,10 +203,11 @@ def start_session(body: StartSessionBody, user_id: int = Depends(require_recent_
     # Step-up 2FA: starting a live session is an action with real money (AUTH-06).
     strategy = _owned_strategy(body.strategy_id, user_id)
     paper, backtest_drawdown = _paper_context(user_id, body.strategy_id, body.paper_session_id)
+    taker_fee, available = _kraken_account(user_id, strategy)
 
     # RISK-16: every checklist item that is not met is confirmed explicitly.
     round_trips = live_service.repository.count_paper_round_trips(user_id, body.strategy_id)
-    checklist = live_checklist.build_checklist(round_trips, paper, backtest_drawdown)
+    checklist = live_checklist.build_checklist(round_trips, paper, backtest_drawdown, body.amount, available)
     missing = live_checklist.unconfirmed(checklist, body.acknowledge_few_paper_trades, body.acknowledged_checklist)
     if missing and missing != [live_checklist.PAPER_TRADES]:
         raise HTTPException(status.HTTP_409_CONFLICT, detail={
@@ -214,7 +219,7 @@ def start_session(body: StartSessionBody, user_id: int = Depends(require_recent_
 
     try:
         return live_service.create_live_session(
-            user_id, body.strategy_id, body.amount, _taker_fee(user_id, strategy),
+            user_id, body.strategy_id, body.amount, taker_fee,
             body.confirm_real_money, body.acknowledge_few_paper_trades,
             body.risk_limits.model_dump(exclude_none=True) if body.risk_limits else None,
             paper_session_id=paper["session_id"] if paper and body.paper_session_id else None,
