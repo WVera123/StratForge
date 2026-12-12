@@ -27,6 +27,11 @@ class BacktestService:
     # after it have a gap that still has to be repaired; move this date (or
     # set it to None) once the data is complete again.
     BACKTEST_DATA_END = date(2026, 9, 30)
+    # A preview on a short timeframe shows at most this many candles (the
+    # last ones of the requested period), so the chart stays fast: 7 days of
+    # 1m, 35 days of 5m, 105 days of 15m.
+    PREVIEW_MAX_CANDLES = 10_080
+    PREVIEW_CAPPED_TIMEFRAMES = {"1m", "5m", "15m"}
 
     @classmethod
     def _cap_end_date(cls, end_date, start_date=None):
@@ -555,11 +560,12 @@ class BacktestService:
             getattr(request, "crypto2", None),
         )
 
-        if request.timeframe == "1m" and request.start_date and request.end_date:
+        if request.timeframe in self.PREVIEW_CAPPED_TIMEFRAMES and request.start_date and request.end_date:
             end_ts = pd.to_datetime(request.end_date, utc=True)
             start_ts = pd.to_datetime(request.start_date, utc=True)
-            if (end_ts - start_ts).total_seconds() / 60 > 10080:
-                request.start_date = (end_ts - pd.Timedelta(minutes=10080)).to_pydatetime().replace(tzinfo=None)
+            max_span = TIMEFRAME_DELTAS[request.timeframe] * self.PREVIEW_MAX_CANDLES
+            if end_ts - start_ts > max_span:
+                request.start_date = (end_ts - max_span).to_pydatetime().replace(tzinfo=None)
 
         parameters = StrategyFactory.validate_parameters(principle, request.parameters)
 

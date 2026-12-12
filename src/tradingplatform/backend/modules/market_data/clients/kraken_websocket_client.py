@@ -14,7 +14,7 @@ class KrakenWebSocketClient:
 
     SYMBOLS = ["BTC/USD", "ETH/USD", "SOL/USD"]
 
-    OHLC_INTERVALS = [1, 5, 15, 60, 1440]
+    OHLC_INTERVALS = [1, 5, 15, 60, 240, 1440]
 
     def __init__(self, on_message):
         self.on_message = on_message

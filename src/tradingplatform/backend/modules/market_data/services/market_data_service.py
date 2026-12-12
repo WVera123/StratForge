@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 
 
 class MarketDataService:
-    TIMEFRAME_MAPPING = {1: "1m", 5: "5m", 15: "15m", 60: "1h", 1440: "1d"}
-    TIMEFRAME_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
+    TIMEFRAME_MAPPING = {1: "1m", 5: "5m", 15: "15m", 60: "1h", 240: "4h", 1440: "1d"}
+    TIMEFRAME_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400}
 
     def __init__(self):
         self.repository = MarketDataRepository()

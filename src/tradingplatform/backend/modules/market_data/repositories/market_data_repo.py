@@ -5,7 +5,7 @@ import pandas as pd
 from sqlalchemy import text
 from database import engine
 
-SUPPORTED_TIMEFRAMES = {"1m", "5m", "15m", "1h", "1d"}
+SUPPORTED_TIMEFRAMES = {"1m", "5m", "15m", "1h", "4h", "1d"}
 
 
 class MarketDataRepository:
@@ -48,7 +48,7 @@ class MarketDataRepository:
 
     def _candle_query(self, crypto: int, timeframe: str, start_date=None, end_date=None, limit: int | None = None, as_float: bool = False):
         if timeframe not in SUPPORTED_TIMEFRAMES:
-            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h or 1d.")
+            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d.")
         params = {"crypto": crypto, "timeframe": timeframe}
         if start_date is not None:
             params["created_at"] = datetime.strptime(start_date, "%Y-%m-%d") if isinstance(start_date, str) and len(start_date) == 10 else start_date
@@ -81,7 +81,7 @@ class MarketDataRepository:
 
     def get_recent_market_data_one_currency(self, crypto: int, timeframe: str, limit: int = 1000):
         if timeframe not in SUPPORTED_TIMEFRAMES:
-            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h or 1d.")
+            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d.")
         query = text("""
             SELECT timestamp, open, high, low, close, volume FROM (
                 SELECT timestamp, open, high, low, close, volume
@@ -102,7 +102,7 @@ class MarketDataRepository:
 
     def get_market_data_range(self, crypto: int, timeframe: str):
         if timeframe not in SUPPORTED_TIMEFRAMES:
-            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h or 1d.")
+            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d.")
         query = text("SELECT MIN(timestamp) AS min_ts, MAX(timestamp) AS max_ts FROM candles WHERE instrument_id = :crypto AND timeframe = :timeframe")
         with engine.connect() as connection:
             row = connection.execute(query, {"crypto": crypto, "timeframe": timeframe}).fetchone()

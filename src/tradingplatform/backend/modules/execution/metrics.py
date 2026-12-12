@@ -7,7 +7,7 @@ import pandas as pd
 
 # Crypto trades 24/7, so a year has 365 full days of candles.
 SECONDS_PER_YEAR = 365 * 24 * 60 * 60
-TIMEFRAME_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3_600, "1d": 86_400}
+TIMEFRAME_SECONDS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3_600, "4h": 14_400, "1d": 86_400}
 
 
 def periods_per_year(timeframe: str | None = None, timestamps: Iterable | None = None) -> float:

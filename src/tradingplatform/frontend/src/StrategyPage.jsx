@@ -35,8 +35,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 // BacktestService.BACKTEST_DATA_END in the backend.
 const BACKTEST_DATA_END = "2026-09-30";
 // Days of candles loaded either side of a selected trade that is not in the
-// preview (the 1m preview only holds the last 7 days of its range).
-const TRADE_WINDOW_DAYS = { "1m": 1, "5m": 3, "15m": 7, "1h": 10, "1d": 150 };
+// preview (1m, 5m and 15m previews only hold the last 10,080 candles of
+// their range: 7, 35 and 105 days).
+const TRADE_WINDOW_DAYS = { "1m": 1, "5m": 3, "15m": 7, "1h": 10, "4h": 40, "1d": 150 };
 // Review & refine (step 04) is pink, so a trade selected there is too.
 const REVIEW_TONE = { tone: "pink", color: "#E85DAF" };
 

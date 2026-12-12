@@ -215,7 +215,7 @@ class StrategyCreate(BaseModel):
     title: str
     crypto1: int
     crypto2: int | None = None
-    timeframe: str = Field(pattern=r"^(1m|5m|15m|1h|1d)$")
+    timeframe: str = Field(pattern=r"^(1m|5m|15m|1h|4h|1d)$")
     principle: StrategyPrinciple
     start_date: date
     split: float
@@ -239,7 +239,7 @@ class Strategy(BaseModel):
 class StrategyPreviewRequest(BaseModel):
     crypto1: int
     crypto2: int | None = None
-    timeframe: str = Field(pattern=r"^(1m|5m|15m|1h|1d)$")
+    timeframe: str = Field(pattern=r"^(1m|5m|15m|1h|4h|1d)$")
     start_date: date | None = None
     end_date: date | None = None
     principle: StrategyPrinciple

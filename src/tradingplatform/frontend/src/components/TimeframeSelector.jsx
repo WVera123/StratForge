@@ -42,6 +42,10 @@ function TimeframeSelector({
             1 hour
           </option>
 
+          <option value="4h">
+            4 hours
+          </option>
+
           <option value="1d">
             1 day
           </option>

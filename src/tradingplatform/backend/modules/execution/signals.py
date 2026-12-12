@@ -17,6 +17,7 @@ TIMEFRAME_DELTAS = {
     "5m": timedelta(minutes=5),
     "15m": timedelta(minutes=15),
     "1h": timedelta(hours=1),
+    "4h": timedelta(hours=4),
     "1d": timedelta(days=1),
 }
 

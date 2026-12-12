@@ -20,6 +20,7 @@ TARGET_TIMEFRAMES = {
     "5m": "5 minutes",
     "15m": "15 minutes",
     "1h": "1 hour",
+    "4h": "4 hours",
     "1d": "1 day",
 }
 
@@ -136,7 +137,7 @@ def generate_timeframe(timeframe: str, bucket: str):
     print(f"Finished {timeframe}: {total} rows inserted/updated.")
 
 
-# Usage: python generate_timeframes.py [5m 15m 1h 1d]
+# Usage: python generate_timeframes.py [5m 15m 1h 4h 1d]
 # Without arguments every target timeframe is (re)built.
 def main():
 
