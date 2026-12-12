@@ -277,6 +277,26 @@ class PortfolioSummaryTests(unittest.TestCase):
         self.assertEqual(totals["stopped_sessions"], 1)
         self.assertEqual(len(summary["sessions"]), 3)
 
+    def test_usd_and_eur_sessions_are_totalled_separately(self):
+        from modules.execution import order_limits
+        order_limits.clear_cache()
+        rows = lambda: [  # noqa: E731
+            {"id": 1, "symbol": "BTC/USD", "base_asset": "BTC", "quote_asset": "USD"},
+            {"id": 4, "symbol": "BTC/EUR", "base_asset": "BTC", "quote_asset": "EUR"},
+        ]
+        sessions = [
+            {"id": 1, "status": "running", "instrument_id": 1, "initial_capital": 1000, "cash": 1000, "equity": 1000},
+            {"id": 2, "status": "running", "instrument_id": 4, "initial_capital": 500, "cash": 500, "equity": 510},
+        ]
+        totals = build_portfolio_summary(sessions, FakeRepository(), rows)["portfolio"]
+        order_limits.clear_cache()
+
+        self.assertIsNone(totals["currency"])
+        by_currency = {group["currency"]: group for group in totals["by_currency"]}
+        self.assertEqual(by_currency["USD"]["equity"], 1000)
+        self.assertEqual(by_currency["EUR"]["equity"], 510)
+        self.assertEqual(by_currency["EUR"]["active_sessions"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

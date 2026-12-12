@@ -46,7 +46,7 @@ with engine.connect() as connection:
         text("""
             SELECT id
             FROM instruments
-            WHERE symbol = 'ETH'
+            WHERE symbol = 'ETH/USD'
         """)
     )
 

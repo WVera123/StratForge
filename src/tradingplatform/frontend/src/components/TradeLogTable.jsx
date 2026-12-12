@@ -3,6 +3,7 @@ import React, { useState, useMemo } from "react";
 import usePagination from "../hooks/usePagination";
 import Pagination from "../helpers/Pagination";
 import InfoTip from "./InfoTip";
+import { currencySign } from "./sessions/sessionUtils";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -32,15 +33,16 @@ function isExitAction(action) {
 }
 
 // Signed amount, so a loss reads as "-$30.00" and a profit as "+$12.50".
-function formatPnl(value) {
+function formatPnl(value, currency = "USD") {
     const number = Number(value || 0);
+    const sign = currencySign(currency);
     const amount = Math.abs(number).toLocaleString(undefined, {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2,
     });
-    if (number > 0) return `+$${amount}`;
-    if (number < 0) return `-$${amount}`;
-    return `$${amount}`;
+    if (number > 0) return `+${sign}${amount}`;
+    if (number < 0) return `-${sign}${amount}`;
+    return `${sign}${amount}`;
 }
 
 function pnlTone(value) {
@@ -60,6 +62,7 @@ function TradeLogTable({
     selectedTrade,
     hint,
     hintTone,
+    currency = "USD",
 }) {
     const [filter, setFilter] = useState("all");
 
@@ -200,7 +203,7 @@ function TradeLogTable({
                     <span className="trade-log-net">
                         Net PnL{" "}
                         <strong className={`trade-pnl ${pnlTone(netPnl)}`}>
-                            {formatPnl(netPnl)}
+                            {formatPnl(netPnl, currency)}
                         </strong>
                     </span>
                     {hint && <span className={`sf-hint${hintTone ? ` sf-hint--${hintTone}` : ""}`}>{hint}</span>}
@@ -435,7 +438,7 @@ function TradeLogTable({
                                             </td>
 
                                             <td className={`trade-pnl ${pnlClass}`}>
-                                                {isExit ? formatPnl(t.pnl) : "-"}
+                                                {isExit ? formatPnl(t.pnl, currency) : "-"}
                                             </td>
 
                                             <td>

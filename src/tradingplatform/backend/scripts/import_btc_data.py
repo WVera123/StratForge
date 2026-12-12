@@ -14,7 +14,7 @@ from tradingplatform.backend.database import engine
 
 CSV_PATH = Path("docs/ETHUSD_1Q1.csv")
 
-INSTRUMENT_SYMBOL = "ETH"
+INSTRUMENT_SYMBOL = "ETH/USD"
 TIMEFRAME = "1m"
 
 CHUNK_SIZE = 5000

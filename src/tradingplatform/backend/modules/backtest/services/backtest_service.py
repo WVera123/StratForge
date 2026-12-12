@@ -17,7 +17,7 @@ from modules.execution.backtester import INSTRUMENT_A, INSTRUMENT_B
 from modules.execution.costs import cost_summary, maker_fee_percent, taker_fee_percent
 from modules.execution.models import CostModel
 from modules.execution.spread import resolve_spreads
-from modules.execution.order_limits import resolve_order_limits
+from modules.execution.order_limits import check_same_quote, quote_asset_for, resolve_order_limits
 from modules.execution.signals import TIMEFRAME_DELTAS, candles_to_frame, pair_frame, run_strategy, warmup_candles_for_lookback
 
 
@@ -337,10 +337,18 @@ class BacktestService:
             crypto=crypto, timeframe=timeframe, start_date=start_date, end_date=end_date,
         )
 
+    def _currencies_fn(self):
+        return getattr(self.market_data_repository, "get_currencies", None)
+
+    def _quote_currency(self, crypto1) -> str:
+        # Capital, prices and costs of a backtest are in the pair's quote currency.
+        return quote_asset_for(crypto1, self._currencies_fn())
+
     def _load_strategy_frame(self, principle, crypto1, crypto2, timeframe, calculation_start_date, end_date):
         if principle == StrategyPrinciple.PAIRS_TRADING:
             if crypto1 == crypto2:
                 raise ValueError("Pairs Trading requires two different cryptocurrencies.")
+            check_same_quote([crypto1, crypto2], self._currencies_fn())
 
             data_a = self._load_candles(crypto1, timeframe, calculation_start_date, end_date)
             data_b = self._load_candles(crypto2, timeframe, calculation_start_date, end_date)
@@ -719,7 +727,8 @@ class BacktestService:
             "parameters": self._get_enabled_parameters(request.principle, parameters),
             "metrics": {
                 **equity_metrics,
-                **signal_metrics
+                **signal_metrics,
+                "currency": self._quote_currency(request.crypto1),
             },
             "data": data,
             "equity_curve": equity_curve,
@@ -806,7 +815,8 @@ class BacktestService:
                 "cointegration_pvalue": float(cointegration_pvalue) if cointegration_pvalue is not None else None,
                 "latest_cointegration_pvalue": latest_cointegration_pvalue,
                 "cointegrated_percentage": cointegrated_percentage,
-                **equity_metrics
+                **equity_metrics,
+                "currency": self._quote_currency(request.crypto1),
             },
             "data": data,
             "equity_curve": equity_curve,

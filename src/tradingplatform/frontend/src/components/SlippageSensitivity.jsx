@@ -6,10 +6,10 @@ import { apiFetch } from "../helpers/auth";
 
 const DEFAULT_BPS = "0, 5, 10, 25, 50, 100";
 
-const money = (value) =>
+const money = (value, currency = "USD") =>
   value == null || !Number.isFinite(Number(value))
     ? "—"
-    : Number(value).toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+    : Number(value).toLocaleString(undefined, { style: "currency", currency, maximumFractionDigits: 2 });
 
 const pct = (value, digits = 2) =>
   value == null || !Number.isFinite(Number(value)) ? "—" : `${Number(value).toFixed(digits)}%`;
@@ -48,6 +48,7 @@ export default function SlippageSensitivity({
   positionSizing,
   positionAllocation,
   initialCapital,
+  currency = "USD",
 }) {
   const [bpsText, setBpsText] = useState(DEFAULT_BPS);
   const [loading, setLoading] = useState(false);
@@ -196,12 +197,12 @@ export default function SlippageSensitivity({
                       <td className="slip-sensitivity__bar-col">
                         <ReturnBar value={ret} maxAbs={maxAbs} />
                       </td>
-                      <td className={tone}>{money(row.total_return)}</td>
+                      <td className={tone}>{money(row.total_return, currency)}</td>
                       <td>{pct(row.max_drawdown_percentage)}</td>
                       <td>{num(row.sharpe_ratio)}</td>
                       <td>{row.number_of_trades ?? "—"}</td>
-                      <td>{money(row.total_fees)}</td>
-                      <td>{money(row.total_slippage_cost)}</td>
+                      <td>{money(row.total_fees, currency)}</td>
+                      <td>{money(row.total_slippage_cost, currency)}</td>
                     </tr>
                   );
                 })}

@@ -81,7 +81,9 @@ UNKNOWN_PAIR_LIMITS = OrderLimits(
 )
 
 _CACHE_SECONDS = 600
-_symbols_cache: tuple[float, dict[int, str]] | None = None
+_rows_cache: tuple[float, dict[int, dict]] | None = None
+
+DEFAULT_QUOTE_ASSET = "USD"
 
 
 def limits_for_symbol(symbol: str | None) -> OrderLimits:
@@ -89,27 +91,57 @@ def limits_for_symbol(symbol: str | None) -> OrderLimits:
     return KRAKEN_ORDER_LIMITS.get(normalized, UNKNOWN_PAIR_LIMITS)
 
 
-def _symbols(currencies_fn: Callable[[], list[dict]] | None) -> dict[int, str]:
-    global _symbols_cache
+def _pair_symbol(row: dict) -> str:
+    # "BTC/USD" from base_asset and quote_asset; the symbol column when they are missing.
+    base, quote = row.get("base_asset"), row.get("quote_asset")
+    return f"{base}/{quote}" if base and quote else str(row.get("symbol") or "")
+
+
+def _rows(currencies_fn: Callable[[], list[dict]] | None) -> dict[int, dict]:
+    global _rows_cache
     now = time.monotonic()
 
-    if _symbols_cache and now - _symbols_cache[0] < _CACHE_SECONDS:
-        return _symbols_cache[1]
+    if _rows_cache and now - _rows_cache[0] < _CACHE_SECONDS:
+        return _rows_cache[1]
 
-    symbols: dict[int, str] = {}
+    rows: dict[int, dict] = {}
     if currencies_fn is not None:
         try:
-            symbols = {int(row["id"]): str(row["symbol"]) for row in currencies_fn() or []}
+            rows = {int(row["id"]): dict(row) for row in currencies_fn() or []}
         except Exception:
-            logger.exception("Could not read the instrument symbols for the order limits")
+            logger.exception("Could not read the instruments for the order limits")
             return {}
 
-    _symbols_cache = (now, symbols)
-    return symbols
+    _rows_cache = (now, rows)
+    return rows
+
+
+def _symbols(currencies_fn: Callable[[], list[dict]] | None) -> dict[int, str]:
+    return {instrument_id: _pair_symbol(row) for instrument_id, row in _rows(currencies_fn).items()}
 
 
 def symbol_for(instrument_id: int, currencies_fn: Callable[[], list[dict]] | None) -> str | None:
     return _symbols(currencies_fn).get(int(instrument_id))
+
+
+def quote_asset_for(instrument_id: int | None, currencies_fn: Callable[[], list[dict]] | None) -> str:
+    # The currency an instrument is priced and traded in ("USD", "EUR").
+    if instrument_id is None:
+        return DEFAULT_QUOTE_ASSET
+    row = _rows(currencies_fn).get(int(instrument_id)) or {}
+    return str(row.get("quote_asset") or DEFAULT_QUOTE_ASSET).upper()
+
+
+def check_same_quote(instrument_ids: Iterable[int | None], currencies_fn: Callable[[], list[dict]] | None) -> str:
+    # Pairs Trading holds both legs in one cash balance, so both must be priced
+    # in the same currency. Returns that currency.
+    quotes = {quote_asset_for(i, currencies_fn) for i in instrument_ids if i is not None}
+    if len(quotes) > 1:
+        raise ValueError(
+            "Both cryptocurrencies must be priced in the same currency "
+            f"({' and '.join(sorted(quotes))} cannot be combined)."
+        )
+    return quotes.pop() if quotes else DEFAULT_QUOTE_ASSET
 
 
 def resolve_order_limits(
@@ -126,5 +158,5 @@ def resolve_order_limits(
 
 
 def clear_cache() -> None:
-    global _symbols_cache
-    _symbols_cache = None
+    global _rows_cache
+    _rows_cache = None

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import "./../css/strategy-workspace.css";
 import { apiFetch } from "../helpers/auth";
+import { currencySign, quoteCurrency } from "./sessions/sessionUtils";
 
 function formatPercent(value) {
     if (value == null || isNaN(value)) return "—";
@@ -12,20 +13,20 @@ function formatNumber(value) {
     return Number(value).toFixed(2);
 }
 
-function formatCurrency(value) {
+function formatCurrency(value, currency = "USD") {
     if (value == null || isNaN(value)) return "—";
     const prefix = Number(value) > 0 ? "+" : Number(value) < 0 ? "-" : "";
-    return `${prefix}$${Math.abs(Number(value)).toLocaleString("en-US", {
+    return `${prefix}${currencySign(currency)}${Math.abs(Number(value)).toLocaleString("en-US", {
         minimumFractionDigits: 2,
         maximumFractionDigits: 2
     })}`;
 }
 
 // Retrieves data strictly from the flat DB rows
-function getHelperMetrics(run) {
+function getHelperMetrics(run, currency) {
     if (!run) return null;
     return {
-        totalReturn: formatCurrency(run.total_pnl),
+        totalReturn: formatCurrency(run.total_pnl, currency),
         totalReturnNum: Number(run.total_pnl) || 0,
         maxDrawdown: formatPercent(run.max_drawdown),
         winRate: formatPercent(run.win_rate),
@@ -107,6 +108,11 @@ function getCurrencyLabel(currency) {
     }
 
     return currency.base_asset || currency.quote_asset || null;
+}
+
+// Currency of the strategy's backtests: the quote currency of its first pair.
+function strategyQuote(strategy, currencies) {
+    return quoteCurrency(strategy?.crypto1 ?? strategy?.crypto1_id, currencies);
 }
 
 function getStrategyCurrencyLabel(strategy, currencies) {
@@ -312,7 +318,7 @@ export default function BacktestHistory({
                                 const latest = strategyLatestRun(strategy);
                                 const expanded = String(expandedStrategyId) === String(strategy.id);
                                 const loading = Boolean(loadingByStrategy[strategy.id]);
-                                const latestMetrics = latest ? getHelperMetrics(latest) : null;
+                                const latestMetrics = latest ? getHelperMetrics(latest, strategyQuote(strategy, currencies)) : null;
                                 const lastCompletedIndex = runs.findIndex(run => String(run.id) === String(latest?.id));
 
                                 return (
@@ -419,7 +425,7 @@ export default function BacktestHistory({
                                         </thead>
                                         <tbody>
                                             {sortedRuns.map((run, index) => {
-                                                const historicalMetrics = getHelperMetrics(run) || {};
+                                                const historicalMetrics = getHelperMetrics(run, strategyQuote(strategy, currencies)) || {};
                                                 const split = getDataSplit(run);
                                                 return (
                                                     <tr key={run.id ?? `${strategy.id}-${index}`}>

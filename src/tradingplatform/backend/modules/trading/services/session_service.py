@@ -20,7 +20,7 @@ from modules.execution.costs import maker_fee_percent, taker_fee_percent
 from modules.execution.fill_model import MAX_QUOTE_AGE_SECONDS
 from modules.execution.models import Quote
 from modules.execution.spread import resolve_spreads
-from modules.execution.order_limits import resolve_order_limits
+from modules.execution.order_limits import check_same_quote, resolve_order_limits
 from modules.execution.signals import (
     TIMEFRAME_DELTAS,
     candles_to_frame,
@@ -493,6 +493,12 @@ class TradingSessionService:
             and not strategy_data.get("crypto2")
         ):
             raise ValueError("Pairs Trading requires two instruments.")
+
+        if principle_enum == StrategyPrinciple.PAIRS_TRADING:
+            check_same_quote(
+                [strategy_data.get("crypto1"), strategy_data.get("crypto2")],
+                getattr(self.market_data_repository, "get_currencies", None),
+            )
 
         if strategy_data["timeframe"] not in TIMEFRAME_DELTAS:
             raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d.")

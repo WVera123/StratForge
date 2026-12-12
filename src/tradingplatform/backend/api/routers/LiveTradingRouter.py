@@ -47,7 +47,7 @@ class RiskLimitsBody(BaseModel):
 
 class StartSessionBody(BaseModel):
     strategy_id: int
-    amount: float = Field(gt=0, description="Maximum amount for this session, in the quote currency (USD).")
+    amount: float = Field(gt=0, description="Maximum amount for this session, in the quote currency of the pair (USD or EUR).")
     confirm_real_money: bool = Field(description="Must be true: this session trades with real money.")
     acknowledge_few_paper_trades: bool = False
     # Required for every principle except rule-based: shorts go through Kraken

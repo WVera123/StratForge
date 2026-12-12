@@ -29,6 +29,7 @@ import { STRATEGY_TIPS } from "./components/strategyTips";
 import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
 import { apiFetch } from "./helpers/auth";
 import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
+import { currencySign, quoteCurrency } from "./components/sessions/sessionUtils";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 // Last day of market data a backtest may use. Keep equal to
@@ -140,6 +141,9 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const [showRenameChoice, setShowRenameChoice] = useState(false);
   const [principle, setPrinciple] = useState("");
   const [crypto1, setCrypto1] = useState("");
+  // Capital, prices and results are in the quote currency of the pair (USD or EUR).
+  const quote = quoteCurrency(crypto1, currencies);
+  const sign = currencySign(quote);
   const [crypto2, setCrypto2] = useState("");
   const [timeframe, setTimeframe] = useState("");
   const [datasetStartDate, setDatasetStartDate] = useState("2016-01-01");
@@ -1085,8 +1089,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
     const formatPrice = (trade) => {
       if (!trade) return "-";
-      if (isPairs) return `${symA}: $${trade.price?.toFixed(4)} \n ${symB}: $${trade.price_b?.toFixed(4)}`;
-      return `$${trade.price?.toFixed(4)}`;
+      if (isPairs) return `${symA}: ${sign}${trade.price?.toFixed(4)} \n ${symB}: ${sign}${trade.price_b?.toFixed(4)}`;
+      return `${sign}${trade.price?.toFixed(4)}`;
     };
 
     const formatDateTime = (ts) => {
@@ -1155,17 +1159,17 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
           <div className="trade-metric-group">
             <span className="trade-metric-label">Gross P&L</span>
             <span className={`trade-metric-value ${!isOpen ? (grossPnl >= 0 ? 'text-positive' : 'text-negative') : ''}`}>
-              {!isOpen ? `${grossPnl >= 0 ? '+' : ''}$${grossPnl.toFixed(2)}` : "-"}
+              {!isOpen ? `${grossPnl >= 0 ? '+' : ''}${sign}${grossPnl.toFixed(2)}` : "-"}
             </span>
           </div>
           <div className="trade-metric-group">
             <span className="trade-metric-label">Total Fees</span>
-            <span className="trade-metric-value text-gray">${fees.toFixed(2)}</span>
+            <span className="trade-metric-value text-gray">{sign}{fees.toFixed(2)}</span>
           </div>
           <div className="trade-metric-group">
             <span className="trade-metric-label">Net P&L</span>
             <span className={`trade-metric-value ${!isOpen ? (netPnl >= 0 ? 'text-positive' : 'text-negative') : ''}`}>
-              {!isOpen ? `${netPnl >= 0 ? '+' : ''}$${netPnl.toFixed(2)}` : "-"}
+              {!isOpen ? `${netPnl >= 0 ? '+' : ''}${sign}${netPnl.toFixed(2)}` : "-"}
             </span>
           </div>
           <div className="trade-metric-group">
@@ -1228,7 +1232,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       minimumFractionDigits: 2,
       maximumFractionDigits: 2
     });
-    return `${number < 0 ? "-" : ""}$${amount}`;
+    return `${number < 0 ? "-" : ""}${sign}${amount}`;
   };
 
   return (
@@ -2199,6 +2203,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                           selectedTrade={focusedTrade}
                           hint="Click a trade to show its signal in the price chart (step 02) ↑"
                           hintTone="pink"
+                          currency={quote}
                         />
 
                         {renderTradeDetails()}
@@ -2280,6 +2285,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
                     <SlippageSensitivity
                       BASE_URL={BASE_URL}
+                      currency={quote}
                       strategyId={selectedStrategyId}
                       startDate={computedDates?.trainStart}
                       endDate={computedDates?.testEnd}

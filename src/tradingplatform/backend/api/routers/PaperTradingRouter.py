@@ -43,7 +43,11 @@ def get_paper_trading_sessions(user_id: int = Depends(get_current_user_id)):
 def get_combined_portfolio(user_id: int = Depends(get_current_user_id)):
     try:
         sessions = paper_trading_service.list_sessions(user_id)
-        return build_portfolio_summary(sessions, paper_trading_service.repository)
+        return build_portfolio_summary(
+            sessions,
+            paper_trading_service.repository,
+            getattr(paper_trading_service.market_data_repository, "get_currencies", None),
+        )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
 

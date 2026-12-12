@@ -8,7 +8,7 @@ from typing import Any
 import pandas as pd
 
 from modules.execution.costs import cost_summary, margin_fees_of_trades, order_spread_cost
-from modules.execution.order_limits import NO_LIMITS, resolve_order_limits
+from modules.execution.order_limits import NO_LIMITS, quote_asset_for, resolve_order_limits
 from modules.execution.metrics import annualized_sharpe, periods_per_year
 from modules.execution.models import Fill
 from modules.execution.portfolio import Portfolio
@@ -312,6 +312,9 @@ class SessionAnalytics:
         curve = self.build_equity_curve(session, orders)
         closed = [t for t in trades if t.get("net_pnl") is not None]
         metrics = self.calculate_metrics(session, curve, orders, trades, self._margin_fees(session, closed))
+        metrics["currency"] = quote_asset_for(
+            session.get("instrument_id"), getattr(self.market_data_repository, "get_currencies", None),
+        )
         return {
             "performance": metrics,
             "equity_curve": curve,

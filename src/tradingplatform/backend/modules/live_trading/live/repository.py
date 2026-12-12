@@ -497,7 +497,7 @@ class LiveTradingRepository(TradingSessionRepository):
         """, {"session_id": session_id, "instrument_id": instrument_id, "quantity": quantity}, conn)
 
     def instrument_symbol(self, instrument_id: int) -> str | None:
-        # The Kraken pair ("BTC/USD"): instruments.symbol only holds the base asset.
+        # The Kraken pair ("BTC/USD", "BTC/EUR"), from the base and quote asset.
         row = self._run(
             "SELECT base_asset, quote_asset FROM instruments WHERE id = :id", {"id": instrument_id},
         ).fetchone()

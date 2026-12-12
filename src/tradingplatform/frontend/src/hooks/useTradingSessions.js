@@ -7,6 +7,7 @@ import {
   getStrategyName,
   instrumentName,
   marketName,
+  quoteCurrency,
 } from "../components/sessions/sessionUtils";
 import { apiFetch } from "../helpers/auth";
 
@@ -122,12 +123,8 @@ function calculateMetrics(session, trades = []) {
   };
 }
 
-// Totals over active sessions only. A stopped session keeps its frozen
-// result in History but no longer counts towards the portfolio.
-function aggregatePortfolio(sessions = [], activeStatuses = ACTIVE_STATUSES) {
-  const active = sessions.filter((s) => activeStatuses.includes(String(s.status)));
-
-  const aggregate = active.reduce(
+function sumSessions(sessions, currency) {
+  const totals = sessions.reduce(
     (acc, session) => {
       acc.initial_capital += Number(session.initial_capital ?? 0);
       acc.cash += Number(session.cash ?? 0);
@@ -136,22 +133,35 @@ function aggregatePortfolio(sessions = [], activeStatuses = ACTIVE_STATUSES) {
       acc.unrealized_pnl += Number(session.unrealized_pnl ?? session.unrealised_pnl ?? 0);
       return acc;
     },
-    {
-      initial_capital: 0,
-      cash: 0,
-      equity: 0,
-      realized_pnl: 0,
-      unrealized_pnl: 0,
-      currency: "USD",
-    }
+    { initial_capital: 0, cash: 0, equity: 0, realized_pnl: 0, unrealized_pnl: 0, currency }
   );
 
+  totals.active_sessions = sessions.length;
+  totals.total_return_percentage =
+    totals.initial_capital > 0 ? ((totals.equity - totals.initial_capital) / totals.initial_capital) * 100 : 0;
+  totals.available_balance = totals.cash;
+
+  return totals;
+}
+
+// Totals over active sessions only. A stopped session keeps its frozen
+// result in History but no longer counts towards the portfolio.
+// A session holds money in its pair's quote currency (USD or EUR); amounts in
+// different currencies are never added up, so there is one total per currency.
+function aggregatePortfolio(sessions = [], activeStatuses = ACTIVE_STATUSES, currencies = []) {
+  const active = sessions.filter((s) => activeStatuses.includes(String(s.status)));
+
+  const groups = new Map();
+  active.forEach((session) => {
+    const currency = quoteCurrency(session.instrument_id, currencies);
+    groups.set(currency, [...(groups.get(currency) ?? []), session]);
+  });
+
+  const byCurrency = [...groups.entries()].map(([currency, list]) => sumSessions(list, currency));
+  const aggregate = byCurrency.length === 1 ? { ...byCurrency[0] } : sumSessions([], byCurrency.length ? null : "USD");
+
   aggregate.active_sessions = active.length;
-  aggregate.total_return_percentage =
-    aggregate.initial_capital > 0
-      ? ((aggregate.equity - aggregate.initial_capital) / aggregate.initial_capital) * 100
-      : 0;
-  aggregate.available_balance = aggregate.cash;
+  aggregate.by_currency = byCurrency;
 
   return aggregate;
 }
@@ -291,7 +301,10 @@ export default function useTradingSessions({
     [activeStatuses]
   );
 
-  const portfolio = useMemo(() => aggregatePortfolio(sessions, activeStatuses), [sessions, activeStatuses]);
+  const portfolio = useMemo(
+    () => aggregatePortfolio(sessions, activeStatuses, currencies),
+    [sessions, activeStatuses, currencies]
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -464,6 +477,8 @@ export default function useTradingSessions({
   const rawUnrealised = session?.unrealized_pnl ?? session?.unrealised_pnl;
   const sessionUnrealised = rawUnrealised != null && Number.isFinite(Number(rawUnrealised)) ? Number(rawUnrealised) : null;
 
+  const sessionCurrency = details?.performance?.currency ?? quoteCurrency(session?.instrument_id, currencies);
+
   const performance = {
     metrics: {
       ...(details?.performance?.metrics ?? details?.performance ?? calculateMetrics(session, trades)),
@@ -471,11 +486,11 @@ export default function useTradingSessions({
       total_net_profit: totalReturnAbs,
       total_return_percentage: totalReturnAbs != null ? (totalReturnAbs / initialCapital) * 100 : null,
       ...(sessionUnrealised != null && { net_unrealized_pnl: sessionUnrealised }),
-      currency: details?.performance?.currency ?? "USD",
+      currency: sessionCurrency,
     },
     equity_curve: details?.equity_curve ?? [],
     trades,
-    currency: details?.performance?.currency ?? "USD",
+    currency: sessionCurrency,
     updated_at: details?.analytics_updated_at ?? null,
     benchmark,
   };

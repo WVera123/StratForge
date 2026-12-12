@@ -1,4 +1,5 @@
 
+import argparse
 import sys
 import time
 from datetime import datetime, timezone
@@ -24,7 +25,7 @@ TARGET_TIMEFRAMES = {
     "1d": "1 day",
 }
 
-def generate_timeframe(timeframe: str, bucket: str):
+def generate_timeframe(timeframe: str, bucket: str, instrument_id: int | None = None):
 
     print(f"Generating {timeframe} candles...")
 
@@ -109,9 +110,10 @@ def generate_timeframe(timeframe: str, bucket: str):
                    EXTRACT(YEAR FROM MAX(timestamp) AT TIME ZONE 'UTC')::int AS last_year
             FROM candles
             WHERE timeframe = '1m'
+              AND (CAST(:instrument_id AS integer) IS NULL OR instrument_id = :instrument_id)
             GROUP BY instrument_id
             ORDER BY instrument_id
-        """)).fetchall()
+        """), {"instrument_id": instrument_id}).fetchall()
 
     total = 0
 
@@ -137,19 +139,44 @@ def generate_timeframe(timeframe: str, bucket: str):
     print(f"Finished {timeframe}: {total} rows inserted/updated.")
 
 
-# Usage: python generate_timeframes.py [5m 15m 1h 4h 1d]
-# Without arguments every target timeframe is (re)built.
+def instrument_id_for(symbol: str) -> int:
+    base, _, quote = symbol.upper().partition("/")
+
+    with engine.connect() as connection:
+        instrument_id = connection.execute(text("""
+            SELECT id FROM instruments
+            WHERE symbol = :symbol OR (base_asset = :base AND quote_asset = :quote)
+            LIMIT 1
+        """), {"symbol": symbol.upper(), "base": base, "quote": quote}).scalar_one_or_none()
+
+    if instrument_id is None:
+        raise SystemExit(f"Instrument {symbol} not found.")
+
+    return int(instrument_id)
+
+
+# Usage: python generate_timeframes.py [5m 15m 1h 4h 1d] [--symbol BTC/EUR]
+# Without timeframes every target timeframe is (re)built; without --symbol
+# every instrument.
 def main():
 
-    requested = sys.argv[1:] or list(TARGET_TIMEFRAMES)
+    parser = argparse.ArgumentParser(description="Build higher timeframes from the 1m candles.")
+    parser.add_argument("timeframes", nargs="*", help=f"Choose from {list(TARGET_TIMEFRAMES)}.")
+    parser.add_argument("--symbol", help="Only this pair, e.g. BTC/EUR.")
+    args = parser.parse_args()
+
+    requested = args.timeframes or list(TARGET_TIMEFRAMES)
     unknown = [timeframe for timeframe in requested if timeframe not in TARGET_TIMEFRAMES]
 
     if unknown:
         raise SystemExit(f"Unknown timeframe(s): {unknown}. Choose from {list(TARGET_TIMEFRAMES)}.")
 
+    instrument_id = instrument_id_for(args.symbol) if args.symbol else None
+
     print("Starting candle timeframe generation...")
     print("Source timeframe: 1m")
     print(f"Target timeframes: {', '.join(requested)}")
+    print(f"Instruments: {args.symbol.upper() if args.symbol else 'all'}")
     print("Timezone: UTC")
     print()
 
@@ -157,7 +184,8 @@ def main():
 
         generate_timeframe(
             timeframe=timeframe,
-            bucket=TARGET_TIMEFRAMES[timeframe]
+            bucket=TARGET_TIMEFRAMES[timeframe],
+            instrument_id=instrument_id,
         )
 
     print()

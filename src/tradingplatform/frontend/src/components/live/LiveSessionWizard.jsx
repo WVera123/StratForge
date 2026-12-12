@@ -9,6 +9,7 @@ import {
   getId,
   getStrategyName,
   marketName,
+  quoteCurrency,
 } from "../sessions/sessionUtils";
 
 const STEPS = [
@@ -23,7 +24,7 @@ const LIMIT_FIELDS = [
   {
     key: "maxOrderAmount",
     label: "Maximum order amount",
-    unit: "USD",
+    unit: "quote",
     step: "0.01",
     tip: "The largest single order this session may send. A larger order is not sent to Kraken and the session pauses, because it points to a calculation error. The default is the session amount times your position allocation.",
   },
@@ -96,7 +97,7 @@ const CHECKLIST_TIPS = {
   paper_drawdown:
     "Drawdown is the largest drop from a peak in value. If Paper Trading drops much further than the backtest did, the strategy behaves differently on live data than in the test.",
   kraken_funds:
-    "The session buys with the USD that is free on your Kraken account (not held by open orders). StratForge cannot deposit money: deposit on Kraken itself. Without enough funds, orders are refused and the session pauses.",
+    "The session buys with the money in the pair's currency (USD for BTC/USD, EUR for BTC/EUR) that is free on your Kraken account (not held by open orders). StratForge cannot deposit money: deposit on Kraken itself. Without enough funds, orders are refused and the session pauses.",
 };
 
 const PAPER_TRADES = "paper_trades";
@@ -119,15 +120,15 @@ function Stepper({ step }) {
   );
 }
 
-const fmtValue = (item) => {
+const fmtValue = (item, currency) => {
   if (item.value == null) return "not available";
   if (item.key === "paper_days") return `${item.value} days`;
-  if (item.key === "paper_net_result") return fmtMoney(item.value);
+  if (item.key === "paper_net_result") return fmtMoney(item.value, currency);
   if (item.key === "paper_drawdown") {
     if (item.backtest == null) return fmtPercent(item.value);
     return `${fmtPercent(item.value)} (backtest ${fmtPercent(item.backtest)}, limit ${fmtPercent(item.limit)})`;
   }
-  if (item.key === "kraken_funds") return `${fmtMoney(item.value)} free, ${fmtMoney(item.amount)} needed`;
+  if (item.key === "kraken_funds") return `${fmtMoney(item.value, currency)} free, ${fmtMoney(item.amount, currency)} needed`;
   return String(item.value);
 };
 
@@ -165,6 +166,9 @@ export default function LiveSessionWizard({
   // Kraken spot margin (6.2.2, AT-12).
   const goesShort = Boolean(strategy) && strategy.principle !== "rule_based";
   const amountNumber = Number(amount);
+  // The session trades in the quote currency of the pair (USD or EUR).
+  const currency = quoteCurrency(strategy?.crypto1, currencies);
+  const money = (value) => fmtMoney(value, currency);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -197,7 +201,10 @@ export default function LiveSessionWizard({
 
   const failed = (preview?.checklist ?? []).filter((item) => !item.passed);
   const allConfirmed = failed.every((item) => confirmed[item.key]);
-  const lossMoney = (pct) => (Number.isFinite(Number(pct)) ? fmtMoney((amountNumber * Number(pct)) / 100) : "—");
+  const lossMoney = (pct) =>
+    pct !== "" && pct != null && Number.isFinite(Number(pct)) ? money((amountNumber * Number(pct)) / 100) : "—";
+  // An empty field falls back to the default limit, as the backend does.
+  const effectiveLimit = (key) => (limits[key] === "" || limits[key] == null ? preview?.limits?.[key] : limits[key]);
 
   const start = async () => {
     setStarting(true);
@@ -294,7 +301,7 @@ export default function LiveSessionWizard({
               )}
 
               <label className="lt-field">
-                <span>Amount for this session (USD)</span>
+                <span>Amount for this session ({currency})</span>
                 <input
                   type="number"
                   min="0"
@@ -376,7 +383,7 @@ export default function LiveSessionWizard({
                 {LIMIT_FIELDS.map((field) => (
                   <label key={field.key} className="lt-field">
                     <span>
-                      {field.label} ({field.unit}){" "}
+                      {field.label} ({field.unit === "quote" ? currency : field.unit}){" "}
                       <InfoTip floating label={`About ${field.label.toLowerCase()}`} text={field.tip} />
                     </span>
                     <input
@@ -407,7 +414,7 @@ export default function LiveSessionWizard({
                   </div>
                   <div>
                     <dt>Net result</dt>
-                    <dd>{fmtMoney(paper.net_result)}</dd>
+                    <dd>{money(paper.net_result)}</dd>
                   </div>
                   <div>
                     <dt>Trades</dt>
@@ -431,7 +438,7 @@ export default function LiveSessionWizard({
                 {preview.checklist.map((item) => (
                   <li key={item.key} className={item.passed ? "is-passed" : "is-failed"}>
                     <span>
-                      {item.passed ? "✓" : "!"} {item.label}: <b>{fmtValue(item)}</b>
+                      {item.passed ? "✓" : "!"} {item.label}: <b>{fmtValue(item, currency)}</b>
                       {CHECKLIST_TIPS[item.key] && (
                         <InfoTip floating label="About this check" text={CHECKLIST_TIPS[item.key]} />
                       )}
@@ -455,9 +462,9 @@ export default function LiveSessionWizard({
 
               <div className="ts-review">
                 <p>
-                  <b>{fmtMoney(amountNumber)}</b> of real money on your Kraken account. Maximum loss before the
-                  session pauses: {fmtMoney(preview.max_loss?.daily)} per day, {fmtMoney(preview.max_loss?.session)} in
-                  total.
+                  This session may invest up to <b>{money(amountNumber)}</b> of real money from your Kraken
+                  account. Maximum loss before the session pauses: {lossMoney(effectiveLimit("dailyLossPct"))} per
+                  day, {lossMoney(effectiveLimit("sessionLossPct"))} in total.
                 </p>
                 <p>
                   When something goes wrong (outdated data, refused orders, a difference with Kraken) the session

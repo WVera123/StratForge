@@ -60,6 +60,16 @@ export const instrumentName = (instrumentId, currencies = []) => {
   return currency?.symbol ?? `Unknown (${instrumentId})`;
 };
 
+// Currency an instrument is priced and traded in: "USD" for BTC/USD, "EUR" for BTC/EUR.
+export const quoteCurrency = (instrumentId, currencies = [], fallback = "USD") => {
+  const currency = currencies.find((c) => String(c.id) === String(instrumentId));
+  return String(currency?.quote_asset || fallback).toUpperCase();
+};
+
+// "$" for USD, "€" for EUR; the code itself for any other currency.
+export const currencySign = (code = "USD") =>
+  ({ USD: "$", EUR: "€" })[String(code).toUpperCase()] ?? `${String(code).toUpperCase()} `;
+
 // "BTCUSD" or "BTCUSD / ETHUSD" for a session or a saved strategy.
 export const marketName = (item, currencies = []) => {
   if (!item) return "—";

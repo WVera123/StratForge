@@ -59,6 +59,35 @@ class OrderLimitsTests(unittest.TestCase):
         self.assertEqual(limits[1].min_quantity, 0.00006)
         self.assertEqual(limits[2].min_cost, 0.45)
 
+    def test_base_and_quote_asset_decide_the_pair(self):
+        rows = [
+            {"id": 1, "symbol": "BTC", "base_asset": "BTC", "quote_asset": "USD"},
+            {"id": 4, "symbol": "BTC/EUR", "base_asset": "BTC", "quote_asset": "EUR"},
+        ]
+        limits = resolve_order_limits([1, 4], lambda: rows)
+        self.assertEqual(limits[1].min_cost, 0.5)
+        self.assertEqual(limits[1].min_quantity, 0.00006)
+        self.assertEqual(limits[4].min_cost, 0.45)
+
+    def test_quote_asset_of_an_instrument(self):
+        rows = lambda: [  # noqa: E731
+            {"id": 1, "symbol": "BTC/USD", "base_asset": "BTC", "quote_asset": "USD"},
+            {"id": 4, "symbol": "BTC/EUR", "base_asset": "BTC", "quote_asset": "EUR"},
+        ]
+        self.assertEqual(order_limits.quote_asset_for(4, rows), "EUR")
+        self.assertEqual(order_limits.quote_asset_for(1, rows), "USD")
+        self.assertEqual(order_limits.quote_asset_for(None, rows), "USD")
+
+    def test_pairs_trading_needs_one_quote_currency(self):
+        rows = lambda: [  # noqa: E731
+            {"id": 1, "symbol": "BTC/USD", "base_asset": "BTC", "quote_asset": "USD"},
+            {"id": 2, "symbol": "ETH/USD", "base_asset": "ETH", "quote_asset": "USD"},
+            {"id": 4, "symbol": "BTC/EUR", "base_asset": "BTC", "quote_asset": "EUR"},
+        ]
+        self.assertEqual(order_limits.check_same_quote([1, 2], rows), "USD")
+        with self.assertRaises(ValueError):
+            order_limits.check_same_quote([2, 4], rows)
+
 
 class PortfolioMinimumOrderTests(unittest.TestCase):
     def test_order_below_minimum_value_is_not_placed(self):
