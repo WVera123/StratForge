@@ -164,7 +164,7 @@ CREATE TABLE IF NOT EXISTS trading_sessions (
     pause_reason TEXT,
     risk_limits JSONB,
     risk_state JSONB,
-    timeframe VARCHAR(8) NOT NULL CHECK (timeframe IN ('1m','1h','1d')),
+    timeframe VARCHAR(8) NOT NULL CHECK (timeframe IN ('1m','5m','15m','1h','4h','1d')),
     instrument_id BIGINT NOT NULL REFERENCES instruments(id),
     instrument2_id BIGINT REFERENCES instruments(id),
     principle VARCHAR(64) NOT NULL,

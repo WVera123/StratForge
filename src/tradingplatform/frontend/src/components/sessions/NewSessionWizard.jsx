@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 
 import InfoTip from "../InfoTip";
+import { formatRuleSentences } from "../StrategyLogicSummary";
 import {
   TIPS,
   TIMEFRAME_WORDS,
@@ -100,6 +101,7 @@ export default function NewSessionWizard({
   );
 
   const config = Object.entries(getConfig(strategy)).filter(([, v]) => v !== undefined && v !== null);
+  const ruleSentences = formatRuleSentences(getConfig(strategy).tokens);
   const timeframe = strategy?.timeframe;
   const market = marketName(strategy, currencies);
   const firstEvaluation = timeframe ? nextCandleClose(timeframe) : null;
@@ -167,7 +169,9 @@ export default function NewSessionWizard({
                       </strong>
                       <span className="ts-caps ts-caps--indigo">Same code as backtest</span>
                     </div>
-                    {config.length > 0 ? (
+                    {ruleSentences.length > 0 ? (
+                      ruleSentences.map((sentence, index) => <p key={index}>{sentence}</p>)
+                    ) : config.length > 0 ? (
                       <p>
                         {config
                           .map(([key, value]) => `${key.replaceAll("_", " ")} ${typeof value === "object" ? JSON.stringify(value) : value}`)

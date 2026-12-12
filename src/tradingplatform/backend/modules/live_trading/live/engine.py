@@ -91,7 +91,7 @@ class LiveTradingService(TradingSessionService):
         if principle == StrategyPrinciple.PAIRS_TRADING and not data.get("crypto2"):
             raise LiveSessionRefused("A pairs trading strategy needs a second pair.", "unsupported")
         if data["timeframe"] not in TIMEFRAME_DELTAS:
-            raise LiveSessionRefused("Unsupported timeframe. Use 1m, 1h or 1d.", "unsupported")
+            raise LiveSessionRefused("Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d.", "unsupported")
         StrategyFactory.validate_parameters(principle, data.get("parameters") or {})
 
         active = self.repository.list_live_sessions(ACTIVE_STATUSES, user_id=user_id)

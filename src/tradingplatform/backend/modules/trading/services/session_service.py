@@ -242,7 +242,7 @@ class TradingSessionService:
 
         if timeframe not in TIMEFRAME_DELTAS:
             raise ValueError(
-                "Unsupported timeframe. Use 1m, 1h or 1d."
+                "Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d."
             )
 
         principle = StrategyPrinciple(session["principle"])
@@ -495,7 +495,7 @@ class TradingSessionService:
             raise ValueError("Pairs Trading requires two instruments.")
 
         if strategy_data["timeframe"] not in TIMEFRAME_DELTAS:
-            raise ValueError("Unsupported timeframe. Use 1m, 1h or 1d.")
+            raise ValueError("Unsupported timeframe. Use 1m, 5m, 15m, 1h, 4h or 1d.")
 
         # Validate parameters at session creation, not on the first live candle.
         StrategyFactory.validate_parameters(

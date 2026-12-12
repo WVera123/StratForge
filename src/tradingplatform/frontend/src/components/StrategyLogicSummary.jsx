@@ -13,35 +13,58 @@ const formatMonthYear = (dateStr) => {
     });
 };
 
+const formatRuleToken = (token) => {
+    if (!token || typeof token !== "object") {
+        return String(token ?? "");
+    }
+
+    let label = token.label || token.value || "";
+    if (token.type === "action" && token.value === "buy") label = "long";
+    if (token.type === "action" && token.value === "sell") label = "exit";
+
+    if (token.type === "operator" || token.type === "action") {
+        const value = token.paramValue;
+
+        if (value !== undefined && value !== null && value !== "") {
+            const suffix =
+                token.value === "above" || token.value === "below"
+                    ? ""
+                    : "%";
+
+            return `${label} ${value}${suffix}`;
+        }
+    }
+
+    return label;
+};
+
 const formatRuleTokens = (tokens) => {
     if (!Array.isArray(tokens) || tokens.length === 0) {
         return "No rules defined yet.";
     }
 
-    return tokens.map((token) => {
-        if (!token || typeof token !== "object") {
-            return String(token ?? "");
+    return tokens.map(formatRuleToken).join(" ");
+};
+
+// Splits the token list into one sentence per IF ... THEN ... rule.
+export const formatRuleSentences = (tokens) => {
+    if (!Array.isArray(tokens) || tokens.length === 0) return [];
+
+    const sentences = [];
+    let current = [];
+
+    tokens.forEach((token) => {
+        if (token?.type === "keyword" && token.value === "IF" && current.length > 0) {
+            sentences.push(current.join(" "));
+            current = [];
         }
+        const text = formatRuleToken(token);
+        if (text) current.push(text);
+    });
 
-        let label = token.label || token.value || "";
-        if (token.type === "action" && token.value === "buy") label = "long";
-        if (token.type === "action" && token.value === "sell") label = "exit";
+    if (current.length > 0) sentences.push(current.join(" "));
 
-        if (token.type === "operator" || token.type === "action") {
-            const value = token.paramValue;
-
-            if (value !== undefined && value !== null && value !== "") {
-                const suffix =
-                    token.value === "above" || token.value === "below"
-                        ? ""
-                        : "%";
-
-                return `${label} ${value}${suffix}`;
-            }
-        }
-
-        return label;
-    }).join(" ");
+    return sentences.map((sentence) => `${sentence}.`);
 };
 
 export function getChartLegends(principle, values = {}) {

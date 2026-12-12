@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ACTIVE_STATUSES,
@@ -276,6 +276,16 @@ export default function useTradingSessions({
 
   const api = useApi(BASE_URL);
 
+  // Last loaded details per session, so switching back shows them at once.
+  const detailsCache = useRef(new Map());
+  // Increases on every selection; a response for an older selection is ignored.
+  const selectionRequest = useRef(0);
+
+  const storeDetails = useCallback((data) => {
+    if (data?.session?.id != null) detailsCache.current.set(String(data.session.id), data);
+    setDetails(data);
+  }, []);
+
   const tabFor = useCallback(
     (session) => (session && !activeStatuses.includes(String(session.status)) ? "history" : "active"),
     [activeStatuses]
@@ -350,11 +360,13 @@ export default function useTradingSessions({
 
   const refresh = useCallback(
     async (preferredSessionId = selectedSessionId) => {
+      const request = ++selectionRequest.current;
       setLoading(true);
       setError("");
 
       try {
         const nextSessions = asArray(await api(endpoints.list));
+        if (request !== selectionRequest.current) return;
         setSessions(nextSessions);
 
         const target =
@@ -367,14 +379,15 @@ export default function useTradingSessions({
         setSelectedSessionId(target ? String(target.id) : "");
         setListTab(tabFor(target));
 
-        setDetails(target ? await api(endpoints.details(target.id)) : null);
+        const nextDetails = target ? await api(endpoints.details(target.id)) : null;
+        if (request === selectionRequest.current) storeDetails(nextDetails);
       } catch (e) {
-        setError(e.message || "Unable to load the sessions.");
+        if (request === selectionRequest.current) setError(e.message || "Unable to load the sessions.");
       } finally {
-        setLoading(false);
+        if (request === selectionRequest.current) setLoading(false);
       }
     },
-    [api, endpoints, selectedSessionId, tabFor]
+    [api, endpoints, selectedSessionId, tabFor, storeDetails]
   );
 
   // Initial load only, once the page may load sessions.
@@ -383,14 +396,24 @@ export default function useTradingSessions({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled]);
 
+  // Switches the right side at once: cached details, or else the session row
+  // from the list (with empty metrics) until the full details arrive.
   const selectSession = async (id) => {
-    setSelectedSessionId(String(id));
+    const key = String(id);
+    const request = ++selectionRequest.current;
+
+    setSelectedSessionId(key);
     setError("");
+    setLoading(false);
+
+    const row = sessions.find((s) => String(s.id) === key);
+    setDetails(detailsCache.current.get(key) ?? (row ? { session: row, performance: {} } : null));
 
     try {
-      setDetails(await api(endpoints.details(id)));
+      const data = await api(endpoints.details(id));
+      if (request === selectionRequest.current) storeDetails(data);
     } catch (e) {
-      setError(e.message || "Unable to load this session.");
+      if (request === selectionRequest.current) setError(e.message || "Unable to load this session.");
     }
   };
 
@@ -473,7 +496,31 @@ export default function useTradingSessions({
     let cancelled = false;
     let timeoutId = null;
 
+    // The details were just loaded by the selection, so the first run only
+    // fetches the chart; later runs also refresh the analytics and the
+    // portfolio, in parallel with the (slower) chart request.
+    let firstRun = true;
+
+    const refreshDetails = async () => {
+      try {
+        const [detailResponse, sessionResponse] = await Promise.all([
+          api(endpoints.details(session.id)),
+          api(endpoints.list),
+        ]);
+
+        if (!cancelled) {
+          storeDetails(detailResponse);
+          setSessions(asArray(sessionResponse));
+        }
+      } catch (detailError) {
+        console.warn("Could not refresh the session performance:", detailError);
+      }
+    };
+
     const fetchMarketData = async () => {
+      const detailsRequest = firstRun ? null : refreshDetails();
+      firstRun = false;
+
       try {
         setMarketDataLoading(true);
         setMarketDataError("");
@@ -484,25 +531,11 @@ export default function useTradingSessions({
         const chartData = Array.isArray(response?.data) ? response.data : [];
         setMarketCandles(chartData);
         setMarketDataError(chartData.length === 0 ? "No chart data is available for this session yet." : "");
-
-        // Refresh the session's analytics and the portfolio on the same cadence.
-        try {
-          const [detailResponse, sessionResponse] = await Promise.all([
-            api(endpoints.details(session.id)),
-            api(endpoints.list),
-          ]);
-
-          if (!cancelled) {
-            setDetails(detailResponse);
-            setSessions(asArray(sessionResponse));
-          }
-        } catch (detailError) {
-          console.warn("Could not refresh the session performance:", detailError);
-        }
       } catch (e) {
         console.error("Session chart data error:", e);
         if (!cancelled) setMarketDataError(e?.message || "Unable to load the chart data.");
       } finally {
+        await detailsRequest;
         if (!cancelled) {
           setMarketDataLoading(false);
           // Schedule the next request only after this request finishes.
@@ -524,7 +557,7 @@ export default function useTradingSessions({
       cancelled = true;
       if (timeoutId) clearTimeout(timeoutId);
     };
-  }, [api, endpoints, session?.id]);
+  }, [api, endpoints, session?.id, storeDetails]);
 
   return {
     api,
