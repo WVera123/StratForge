@@ -20,6 +20,7 @@ import WikiPage from "./WikiPage";
 import PaperTradePage from "./PaperTradePage";
 import LiveTradingPage from "./LiveTradingPage";
 import NotificationBell from "./components/live/NotificationBell";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { API_BASE_URL, apiFetch } from "./helpers/auth";
 import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
 
@@ -304,7 +305,9 @@ export default function App() {
 
         <div className="header-right">
 
-          <NotificationBell />
+          <ErrorBoundary fallback={null}>
+            <NotificationBell />
+          </ErrorBoundary>
 
           <button
             className="user-profile-button"

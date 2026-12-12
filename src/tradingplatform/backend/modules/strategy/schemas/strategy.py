@@ -215,11 +215,13 @@ class StrategyCreate(BaseModel):
     title: str
     crypto1: int
     crypto2: int | None = None
-    timeframe: str = Field(pattern=r"^(1m|1h|1d)$")
+    timeframe: str = Field(pattern=r"^(1m|5m|15m|1h|1d)$")
     principle: StrategyPrinciple
     start_date: date
     split: float
     parameters: dict[str, Any]
+    position_sizing: str = Field(default="fixed", pattern=r"^(fixed|compounding)$")
+    position_allocation: float = Field(default=1.0, ge=0.0, le=1.0)
 
 class Strategy(BaseModel):
     id: int
@@ -229,13 +231,15 @@ class Strategy(BaseModel):
     start_date: date
     split: float
     parameters: dict[str, Any]
+    position_sizing: str = "fixed"
+    position_allocation: float = 1.0
     created_at: datetime
     updated_at: datetime
 
 class StrategyPreviewRequest(BaseModel):
     crypto1: int
     crypto2: int | None = None
-    timeframe: str = Field(pattern=r"^(1m|1h|1d)$")
+    timeframe: str = Field(pattern=r"^(1m|5m|15m|1h|1d)$")
     start_date: date | None = None
     end_date: date | None = None
     principle: StrategyPrinciple

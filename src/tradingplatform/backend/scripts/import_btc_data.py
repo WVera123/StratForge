@@ -12,9 +12,9 @@ if str(SRC_ROOT) not in sys.path:
 
 from tradingplatform.backend.database import engine
 
-CSV_PATH = Path("docs/XBTUSD_1Q3.csv")
+CSV_PATH = Path("docs/ETHUSD_1Q1.csv")
 
-INSTRUMENT_SYMBOL = "BTC"
+INSTRUMENT_SYMBOL = "ETH"
 TIMEFRAME = "1m"
 
 CHUNK_SIZE = 5000

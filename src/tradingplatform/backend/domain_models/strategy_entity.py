@@ -18,6 +18,8 @@ class StrategyEntity:
     start_date: date
     split: float
     parameters: dict[str, Any]
+    position_sizing: str = "fixed"
+    position_allocation: float = 1.0
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -56,6 +58,10 @@ class StrategyEntity:
             start_date=cls._parse_date(data["start_date"]),
             split=float(data["split"]),
             parameters=parameters,
+            position_sizing=data.get("position_sizing") or "fixed",
+            position_allocation=float(
+                data["position_allocation"] if data.get("position_allocation") is not None else 1.0
+            ),
             created_at=cls._parse_datetime(data.get("created_at")),
             updated_at=cls._parse_datetime(data.get("updated_at")),
         )
@@ -72,6 +78,8 @@ class StrategyEntity:
             "start_date": self.start_date,
             "split": self.split,
             "parameters": self.parameters,
+            "position_sizing": self.position_sizing,
+            "position_allocation": self.position_allocation,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }

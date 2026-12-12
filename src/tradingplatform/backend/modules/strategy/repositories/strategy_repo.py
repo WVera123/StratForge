@@ -25,19 +25,23 @@ class StrategyRepository:
         except (ValueError, TypeError):
             return None
         
-    def create_strategy(self, user_id: int, title: str, crypto1: int, crypto2: int | None, timeframe: str, principle: str, start_date: date, split: float, parameters: dict):
+    def create_strategy(self, user_id: int, title: str, crypto1: int, crypto2: int | None, timeframe: str, principle: str, start_date: date, split: float, parameters: dict,
+                        position_sizing: str = "fixed", position_allocation: float = 1.0):
         query = text("""
             INSERT INTO strategies (
-                user_id, title, instrument_id, instrument2_id, timeframe, principle, start_date, split, parameters
+                user_id, title, instrument_id, instrument2_id, timeframe, principle, start_date, split, parameters,
+                position_sizing, position_allocation
             ) VALUES (
-                :user_id, :title, :crypto1, :crypto2, :timeframe, :principle, :start_date, :split, CAST(:parameters AS jsonb)
+                :user_id, :title, :crypto1, :crypto2, :timeframe, :principle, :start_date, :split, CAST(:parameters AS jsonb),
+                :position_sizing, :position_allocation
             ) RETURNING id
         """)
         with engine.begin() as connection:
             result = connection.execute(query, {
                 "user_id": user_id, "title": title, "crypto1": crypto1, "crypto2": crypto2,
                 "timeframe": timeframe, "principle": principle, "start_date": start_date,
-                "split": split, "parameters": json.dumps(parameters)
+                "split": split, "parameters": json.dumps(parameters),
+                "position_sizing": position_sizing, "position_allocation": position_allocation,
             })
             row = result.fetchone()
         if row is None:
@@ -53,19 +57,22 @@ class StrategyRepository:
             raise ValueError(f"Strategy with id {strategy_id} was not found.")
         return {"id": row.id}
         
-    def edit_strategy(self, strategy_id: int, user_id: int, title: str, crypto1: int, crypto2: int | None, timeframe: str, principle: str, start_date: date, split: float, parameters: dict):
+    def edit_strategy(self, strategy_id: int, user_id: int, title: str, crypto1: int, crypto2: int | None, timeframe: str, principle: str, start_date: date, split: float, parameters: dict,
+                        position_sizing: str = "fixed", position_allocation: float = 1.0):
         query = text("""
             UPDATE strategies SET
                 user_id = :user_id, title = :title, instrument_id = :crypto1, instrument2_id = :crypto2,
                 timeframe = :timeframe, principle = :principle, start_date = :start_date, split = :split,
-                parameters = CAST(:parameters AS jsonb), updated_at = NOW()
+                parameters = CAST(:parameters AS jsonb), position_sizing = :position_sizing,
+                position_allocation = :position_allocation, updated_at = NOW()
             WHERE id = :strategy_id RETURNING id
         """)
         with engine.begin() as connection:
             result = connection.execute(query, {
                 "strategy_id": strategy_id, "user_id": user_id, "title": title, "crypto1": crypto1,
                 "crypto2": crypto2, "timeframe": timeframe, "principle": principle,
-                "start_date": start_date, "split": split, "parameters": json.dumps(parameters)
+                "start_date": start_date, "split": split, "parameters": json.dumps(parameters),
+                "position_sizing": position_sizing, "position_allocation": position_allocation,
             })
             row = result.fetchone()
         if row is None:
@@ -77,7 +84,7 @@ class StrategyRepository:
         query = text(f"""
             SELECT s.id, s.user_id, s.principle, p.title AS principle_title, s.title, s.instrument_id AS crypto1,
                    s.instrument2_id AS crypto2, s.timeframe, s.start_date, s.split, s.parameters,
-                   s.created_at, s.updated_at
+                   s.position_sizing, s.position_allocation, s.created_at, s.updated_at
             FROM strategies s LEFT JOIN principles p ON p.key = s.principle
             {where}
             ORDER BY s.title ASC, s.id ASC
@@ -90,7 +97,7 @@ class StrategyRepository:
         query = text("""
             SELECT s.id, s.user_id, s.principle, p.title AS principle_title, s.title, s.instrument_id AS crypto1,
                    s.instrument2_id AS crypto2, s.timeframe, s.start_date, s.split, s.parameters,
-                   s.created_at, s.updated_at
+                   s.position_sizing, s.position_allocation, s.created_at, s.updated_at
             FROM strategies s LEFT JOIN principles p ON p.key = s.principle
             WHERE s.id = :strategy_id
         """)

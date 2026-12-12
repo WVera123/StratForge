@@ -12,12 +12,16 @@ export const STATUS_LABELS = {
 
 export const TIMEFRAME_SECONDS = {
   "1m": 60,
+  "5m": 300,
+  "15m": 900,
   "1h": 3600,
   "1d": 86400,
 };
 
 export const TIMEFRAME_WORDS = {
   "1m": "1-minute",
+  "5m": "5-minute",
+  "15m": "15-minute",
   "1h": "1-hour",
   "1d": "daily",
 };

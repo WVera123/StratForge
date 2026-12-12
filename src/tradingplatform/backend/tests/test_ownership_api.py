@@ -44,7 +44,7 @@ class InMemoryStrategies:
     def __init__(self):
         self.rows = {}
 
-    def create_strategy(self, user_id, title, crypto1, crypto2, timeframe, principle, start_date, split, parameters):
+    def create_strategy(self, user_id, title, crypto1, crypto2, timeframe, principle, start_date, split, parameters, **_):
         strategy_id = len(self.rows) + 1
         now = datetime.now(timezone.utc)
         self.rows[strategy_id] = StrategyEntity.from_dict({

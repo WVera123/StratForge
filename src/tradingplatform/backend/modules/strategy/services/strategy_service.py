@@ -5,6 +5,7 @@ import numpy as np
 from modules.strategy.repositories.strategy_repo import StrategyRepository
 
 from modules.strategy.schemas.strategy import StrategyPrinciple
+from modules.execution.signals import TIMEFRAME_DELTAS
 
 from strategies.strategy_factory import StrategyFactory
 
@@ -173,7 +174,9 @@ class StrategyService:
             principle=strategy.principle.value,
             start_date=strategy.start_date,
             split=strategy.split,
-            parameters=strategy.parameters
+            parameters=strategy.parameters,
+            position_sizing=strategy.position_sizing,
+            position_allocation=strategy.position_allocation,
         )
         return created.to_dict() if hasattr(created, "to_dict") else created
         
@@ -196,7 +199,9 @@ class StrategyService:
             principle=strategy.principle.value,
             start_date=strategy.start_date,
             split=strategy.split,
-            parameters=strategy.parameters
+            parameters=strategy.parameters,
+            position_sizing=strategy.position_sizing,
+            position_allocation=strategy.position_allocation,
         )
 
         return edited.to_dict() if hasattr(edited, "to_dict") else edited
@@ -215,14 +220,8 @@ class StrategyService:
 
         warmup_candles = max(lookback * 2, 50)
 
-        if timeframe == "1m":
-            return start_date - timedelta(minutes=warmup_candles)
-        if timeframe == "1h":
-            return start_date - timedelta(hours=warmup_candles)
-        if timeframe == "1d":
-            return start_date - timedelta(days=warmup_candles)
-
-        return start_date
+        delta = TIMEFRAME_DELTAS.get(timeframe)
+        return start_date - delta * warmup_candles if delta else start_date
 
     def _filter_requested_range(self, df, start_date, end_date):
         if df.empty:

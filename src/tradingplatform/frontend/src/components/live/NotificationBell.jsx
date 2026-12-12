@@ -19,7 +19,10 @@ export default function NotificationBell() {
   const load = useCallback(async () => {
     try {
       const response = await apiFetch(`${API_BASE_URL}/live-trading/notifications`);
-      if (response.ok) setItems(await response.json());
+      if (!response.ok) return;
+      const data = await response.json();
+      // Anything but a list would break the header render; keep the last list.
+      if (Array.isArray(data)) setItems(data);
     } catch {
       // Offline or not logged in: keep the last list.
     }

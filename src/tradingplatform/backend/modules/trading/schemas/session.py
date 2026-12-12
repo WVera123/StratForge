@@ -13,7 +13,7 @@ class TradingSession(BaseModel):
     user_id: int
     strategy_id: int
     status: Literal["running", "paused", "stopped"]
-    timeframe: Literal["1m", "1h", "1d"]
+    timeframe: Literal["1m", "5m", "15m", "1h", "1d"]
     instrument_id: int
     instrument2_id: int | None = None
     principle: str

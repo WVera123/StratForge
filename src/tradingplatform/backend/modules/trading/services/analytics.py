@@ -14,7 +14,7 @@ from modules.execution.models import Fill
 from modules.execution.portfolio import Portfolio
 
 
-TIMEFRAME_MINUTES = {"1m": 1, "1h": 60, "1d": 1440}
+TIMEFRAME_MINUTES = {"1m": 1, "5m": 5, "15m": 15, "1h": 60, "1d": 1440}
 
 
 def _number(value: Any, default: float = 0.0) -> float:

@@ -5,7 +5,7 @@ class BacktestRequest(BaseModel):
     strategy_id: int = Field(..., gt=0)
     crypto1: int = Field(..., gt=0)
     crypto2: int | None = Field(default=None, gt=0)
-    timeframe: str = Field(..., pattern=r"^(1m|1h|1d)$")
+    timeframe: str = Field(..., pattern=r"^(1m|5m|15m|1h|1d)$")
     train_start_date: date
     train_end_date: date
     test_start_date: date

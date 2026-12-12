@@ -1,5 +1,7 @@
 
 import sys
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from sqlalchemy import text
@@ -11,19 +13,23 @@ if str(SRC_ROOT) not in sys.path:
 
 from tradingplatform.backend.database import engine
 
+# Bucket size per target timeframe. date_bin starts every bucket at a
+# multiple of the size counted from 2000-01-01 00:00 UTC, so a 15m candle
+# starts at :00, :15, :30 or :45 and a 1d candle at 00:00 UTC, like Kraken.
 TARGET_TIMEFRAMES = {
-    "1h": "hour",
-    "1d": "day",
+    "5m": "5 minutes",
+    "15m": "15 minutes",
+    "1h": "1 hour",
+    "1d": "1 day",
 }
 
-def generate_timeframe(timeframe: str, trunc_unit: str):
+def generate_timeframe(timeframe: str, bucket: str):
 
     print(f"Generating {timeframe} candles...")
 
-    # UTC-based grouping.
     utc_timestamp = (
-        f"date_trunc('{trunc_unit}', "
-        "timestamp AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'"
+        f"date_bin(INTERVAL '{bucket}', timestamp, "
+        "TIMESTAMPTZ '2000-01-01 00:00:00+00')"
     )
 
     query = text(f"""
@@ -68,6 +74,9 @@ def generate_timeframe(timeframe: str, trunc_unit: str):
         FROM candles
 
         WHERE timeframe = '1m'
+          AND instrument_id = :instrument_id
+          AND timestamp >= :chunk_start
+          AND timestamp < :chunk_end
 
         GROUP BY
             instrument_id,
@@ -88,34 +97,66 @@ def generate_timeframe(timeframe: str, trunc_unit: str):
             volume = EXCLUDED.volume
     """)
 
-    with engine.begin() as connection:
+    # One asset and one year per transaction: a year boundary is also a
+    # bucket boundary for every target timeframe, so no candle is split.
+    # Each chunk is committed on its own, so an interrupted run keeps the
+    # finished chunks and can simply be started again.
+    with engine.connect() as connection:
+        years = connection.execute(text("""
+            SELECT instrument_id,
+                   EXTRACT(YEAR FROM MIN(timestamp) AT TIME ZONE 'UTC')::int AS first_year,
+                   EXTRACT(YEAR FROM MAX(timestamp) AT TIME ZONE 'UTC')::int AS last_year
+            FROM candles
+            WHERE timeframe = '1m'
+            GROUP BY instrument_id
+            ORDER BY instrument_id
+        """)).fetchall()
 
-        result = connection.execute(
-            query,
-            {
-                "timeframe": timeframe
-            }
-        )
+    total = 0
 
-    print(
-        f"Finished {timeframe}: "
-        f"{result.rowcount} rows inserted/updated."
-    )
+    for instrument_id, first_year, last_year in years:
+        for year in range(first_year, last_year + 1):
+            started = time.monotonic()
+
+            with engine.begin() as connection:
+                result = connection.execute(query, {
+                    "timeframe": timeframe,
+                    "instrument_id": instrument_id,
+                    "chunk_start": datetime(year, 1, 1, tzinfo=timezone.utc),
+                    "chunk_end": datetime(year + 1, 1, 1, tzinfo=timezone.utc),
+                })
+
+            total += result.rowcount
+            print(
+                f"  {timeframe} instrument {instrument_id} {year}: "
+                f"{result.rowcount} rows ({time.monotonic() - started:.1f}s)",
+                flush=True,
+            )
+
+    print(f"Finished {timeframe}: {total} rows inserted/updated.")
 
 
+# Usage: python generate_timeframes.py [5m 15m 1h 1d]
+# Without arguments every target timeframe is (re)built.
 def main():
+
+    requested = sys.argv[1:] or list(TARGET_TIMEFRAMES)
+    unknown = [timeframe for timeframe in requested if timeframe not in TARGET_TIMEFRAMES]
+
+    if unknown:
+        raise SystemExit(f"Unknown timeframe(s): {unknown}. Choose from {list(TARGET_TIMEFRAMES)}.")
 
     print("Starting candle timeframe generation...")
     print("Source timeframe: 1m")
-    print("Target timeframes: 1h, 1d")
+    print(f"Target timeframes: {', '.join(requested)}")
     print("Timezone: UTC")
     print()
 
-    for timeframe, trunc_unit in TARGET_TIMEFRAMES.items():
+    for timeframe in requested:
 
         generate_timeframe(
             timeframe=timeframe,
-            trunc_unit=trunc_unit
+            bucket=TARGET_TIMEFRAMES[timeframe]
         )
 
     print()

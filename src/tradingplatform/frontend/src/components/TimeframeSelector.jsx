@@ -30,6 +30,14 @@ function TimeframeSelector({
             1 minute
           </option>
 
+          <option value="5m">
+            5 minutes
+          </option>
+
+          <option value="15m">
+            15 minutes
+          </option>
+
           <option value="1h">
             1 hour
           </option>

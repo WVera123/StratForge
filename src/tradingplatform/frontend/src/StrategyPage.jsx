@@ -5,6 +5,7 @@ import CryptoSelector from "./components/CryptoSelector";
 import TimeframeSelector from "./components/TimeframeSelector";
 import TimeRangeSelector from "./components/TimeRangeSelector";
 import StrategyParameters from "./components/StrategyParameters";
+import { FEATURES } from "./components/FeatureLibraryModal";
 import StrategySummary from "./components/StrategySummary";
 import RuleBasedParameters from "./components/RuleBasedParameters";
 import MeanReversionChart from "./components/charts/MeanReversionChart";
@@ -23,6 +24,7 @@ import SlippageSensitivity from "./components/SlippageSensitivity";
 import TradeLogTable from "./components/TradeLogTable";
 import InfoTip from "./components/InfoTip";
 import MinimumOrderWarning from "./components/MinimumOrderWarning";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { STRATEGY_TIPS } from "./components/strategyTips";
 import { candleTimesFromData, snapToCandleTime } from "./components/charts/chartFocus";
 import { apiFetch } from "./helpers/auth";
@@ -34,7 +36,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const BACKTEST_DATA_END = "2026-09-30";
 // Days of candles loaded either side of a selected trade that is not in the
 // preview (the 1m preview only holds the last 7 days of its range).
-const TRADE_WINDOW_DAYS = { "1m": 1, "1h": 10, "1d": 150 };
+const TRADE_WINDOW_DAYS = { "1m": 1, "5m": 3, "15m": 7, "1h": 10, "1d": 150 };
 // Review & refine (step 04) is pink, so a trade selected there is too.
 const REVIEW_TONE = { tone: "pink", color: "#E85DAF" };
 
@@ -224,22 +226,39 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     }
   }, [builderMode, searchParams]);
 
+  // Pairs Trading needs data for both assets, so the usable range is the
+  // overlap of the two (e.g. SOL only has data from mid 2021).
   useEffect(() => {
     if (!crypto1 || !timeframe) {
       setDataRange({ start: null, end: null });
       return;
     }
-    apiFetch(`${BASE_URL}/market-data/${crypto1}/range?timeframe=${timeframe}`)
-      .then((response) => response.json())
-      .then((data) => {
-        if (data.start_date && data.end_date) {
-          setDataRange({ start: data.start_date, end: data.end_date });
-        } else {
+    const assets = principle === "pairs_trading" && crypto2 ? [crypto1, crypto2] : [crypto1];
+    let cancelled = false;
+
+    Promise.all(assets.map((asset) =>
+      apiFetch(`${BASE_URL}/market-data/${asset}/range?timeframe=${timeframe}`).then((response) => response.json())
+    ))
+      .then((ranges) => {
+        if (cancelled) return;
+        if (!ranges.every((range) => range.start_date && range.end_date)) {
           setDataRange({ start: null, end: null });
+          return;
         }
+        const start = Math.max(...ranges.map((range) => new Date(range.start_date).getTime()));
+        const end = Math.min(...ranges.map((range) => new Date(range.end_date).getTime()));
+        setDataRange(start < end
+          ? { start: new Date(start).toISOString(), end: new Date(end).toISOString() }
+          : { start: null, end: null });
       })
-      .catch(() => setDataRange({ start: null, end: null }));
-  }, [crypto1, timeframe]);
+      .catch(() => {
+        if (!cancelled) setDataRange({ start: null, end: null });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [crypto1, crypto2, principle, timeframe]);
 
   function handleEditStrategy() {
     setSelectedStrategyId("");
@@ -574,6 +593,12 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     setTimeframe(strategy.timeframe || "");
     setDatasetStartDate(strategy.start_date ? String(strategy.start_date).substring(0, 10) : "2016-01-01");
     setTrainSplit(strategy.split || 50);
+    setPositionSizing(strategy.position_sizing || settings.positionSizing || "fixed");
+    setPositionAllocation(
+      strategy.position_allocation != null
+        ? Math.round(Number(strategy.position_allocation) * 10000) / 100
+        : 100
+    );
 
     if (strategy.principle) {
       await loadPrincipleForExistingStrategy(strategy.principle, strategy.parameters || {});
@@ -735,7 +760,9 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         principle,
         start_date: datasetStartDate,
         split: trainSplit,
-        parameters: parameterValues
+        parameters: parameterValues,
+        position_sizing: positionSizing,
+        position_allocation: Number(positionAllocation) / 100
       };
 
       const url =
@@ -1883,14 +1910,13 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </div>
 
                 <div className="backtest-overview-item">
-                  <span>Selected features</span>
+                  <span>{principle === "rule_based" ? "Rule blocks" : "Selected features"}</span>
                   <strong>
-                    {Object.values(parameterValues).filter(
-                      value =>
-                        value !== false &&
-                        value !== null &&
-                        value !== undefined
-                    ).length}
+                    {principle === "rule_based"
+                      ? (parameterValues.tokens || []).length
+                      : Object.keys(FEATURES).filter(
+                          key => parameterValues[key] === true
+                        ).length}
                   </strong>
                 </div>
 
@@ -1954,23 +1980,44 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       : "Your saved strategy is ready for evaluation."}
                 </span>
 
-                <button
-                  className="button-amber"
-                  onClick={handleRunBacktest}
-                  disabled={loading || isSaving || !canPreview}
-                >
-                  {isBacktesting
-                    ? "Running backtest..."
-                    : isSaving
-                      ? "Saving strategy..."
-                      : loading
-                        ? "Updating preview..."
-                        : hasUnsavedChanges
-                        ? "Save strategy first"
-                        : !selectedStrategyId
+                <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
+                  {saveSuccess && (
+                    <span className="workspace-success">
+                      <span className="status-dot" />
+                      Strategy saved
+                    </span>
+                  )}
+
+                  {/* Save here too, so a change to sizing or allocation does
+                      not need a scroll back to step 01. */}
+                  {(hasUnsavedChanges || !selectedStrategyId) && (
+                    <button
+                      className="button-purple"
+                      onClick={handleSaveStrategy}
+                      disabled={loading || isSaving}
+                    >
+                      {isSaving ? "Saving..." : "Save Strategy"}
+                    </button>
+                  )}
+
+                  <button
+                    className="button-amber"
+                    onClick={handleRunBacktest}
+                    disabled={loading || isSaving || !canPreview}
+                  >
+                    {isBacktesting
+                      ? "Running backtest..."
+                      : isSaving
+                        ? "Saving strategy..."
+                        : loading
+                          ? "Updating preview..."
+                          : hasUnsavedChanges
                           ? "Save strategy first"
-                          : "Run Backtest"}
-                </button>
+                          : !selectedStrategyId
+                            ? "Save strategy first"
+                            : "Run Backtest"}
+                  </button>
+                </div>
               </div>
 
             </div>
@@ -2005,6 +2052,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 earlier runs can be opened before a strategy is selected. */}
             {selectedStrategyId || savedStrategies.length > 0 ? (
               <div className="workspace-card review-card" id="backtest-results-anchor">
+                <ErrorBoundary resetKey={combinedResult} title="The results could not be shown">
 
                 {skippedOrders > 0 && dismissedOrderWarning !== combinedResult && (
                   <MinimumOrderWarning
@@ -2264,6 +2312,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   />
                 )}
 
+                </ErrorBoundary>
               </div>
             ) : (
               <div className="workspace-card review-empty">

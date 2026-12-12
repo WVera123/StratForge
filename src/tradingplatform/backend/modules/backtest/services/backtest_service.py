@@ -18,7 +18,7 @@ from modules.execution.costs import cost_summary, maker_fee_percent, taker_fee_p
 from modules.execution.models import CostModel
 from modules.execution.spread import resolve_spreads
 from modules.execution.order_limits import resolve_order_limits
-from modules.execution.signals import candles_to_frame, pair_frame, run_strategy, warmup_candles_for_lookback
+from modules.execution.signals import TIMEFRAME_DELTAS, candles_to_frame, pair_frame, run_strategy, warmup_candles_for_lookback
 
 
 class BacktestService:
@@ -72,14 +72,8 @@ class BacktestService:
         # Same warmup rule as paper and live trading (modules.execution.signals.warmup_candles).
         candles = warmup_candles_for_lookback(lookback)
 
-        if timeframe == "1m":
-            return start_date - timedelta(minutes=candles)
-        if timeframe == "1h":
-            return start_date - timedelta(hours=candles)
-        if timeframe == "1d":
-            return start_date - timedelta(days=candles)
-
-        return start_date
+        delta = TIMEFRAME_DELTAS.get(timeframe)
+        return start_date - delta * candles if delta else start_date
 
     @staticmethod
     def _end_exclusive(end_date):
@@ -347,7 +341,11 @@ class BacktestService:
             data_b = self._load_candles(crypto2, timeframe, calculation_start_date, end_date)
 
             if len(data_a) == 0 or len(data_b) == 0:
-                raise ValueError("Market data is missing for one or both assets.")
+                missing = "first" if len(data_a) == 0 else "second"
+                raise ValueError(
+                    f"There is no {timeframe} market data for the {missing} asset in this period. "
+                    "Choose a later dataset start date; both assets need data for the whole period."
+                )
 
             frame = pair_frame(candles_to_frame(data_a), candles_to_frame(data_b))
             self._check_frame(principle, frame)

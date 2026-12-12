@@ -98,6 +98,8 @@ CREATE TABLE strategies (
 	start_date TIMESTAMPTZ NOT NULL,
 	split FLOAT NOT NULL,
     parameters JSONB NOT NULL,
+    position_sizing VARCHAR(20) NOT NULL DEFAULT 'fixed',
+    position_allocation FLOAT NOT NULL DEFAULT 1.0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
