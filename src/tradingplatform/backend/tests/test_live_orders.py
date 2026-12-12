@@ -28,6 +28,7 @@ from modules.live_trading.live.execution import LiveExecutionService  # noqa: E4
 from modules.live_trading.live.listener import ExecutionsListener, subscribe_message  # noqa: E402
 from modules.live_trading.live.orders import OrderManager  # noqa: E402
 from modules.live_trading.live.processing import ExecutionProcessor  # noqa: E402
+from modules.live_trading.live.repository import SHADOW_STATUS  # noqa: E402
 
 USER = 7
 BTC = 1
@@ -54,6 +55,8 @@ class InMemoryLiveRepository:
         self.notifications = []
         self.runs = []
         self.heartbeat = None
+        # Shadow sessions per live session id (AT-14), apart from the live ones.
+        self.shadows = {}
 
     @contextmanager
     def transaction(self):
@@ -88,7 +91,26 @@ class InMemoryLiveRepository:
         session = self.sessions[int(session_id)]
         session["status"] = status
         session["pause_reason"] = reason if status == "paused" else None
+        self.sync_shadow(int(session_id), status)
         return dict(session)
+
+    def create_shadow_session(self, live_session_id, conn=None):
+        live = self.sessions[int(live_session_id)]
+        shadow = {**live, "id": 1000 + int(live_session_id), "mode": "paper", "status": "running",
+                  "shadow_of_session_id": int(live_session_id),
+                  "settings": {**live["settings"], "shadowOfSessionId": int(live_session_id)}}
+        self.shadows[int(live_session_id)] = shadow
+        return dict(shadow)
+
+    def get_shadow_session(self, live_session_id, conn=None):
+        shadow = self.shadows.get(int(live_session_id))
+        return dict(shadow) if shadow else None
+
+    def sync_shadow(self, live_session_id, live_status, conn=None):
+        shadow = self.shadows.get(int(live_session_id))
+        target = SHADOW_STATUS.get(live_status)
+        if shadow and target and shadow["status"] != "stopped":
+            shadow["status"] = target
 
     def update_session_status(self, session_id, status, conn=None):
         return self.set_live_status(session_id, status)

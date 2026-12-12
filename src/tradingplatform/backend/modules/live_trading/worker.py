@@ -11,6 +11,7 @@ from modules.live_trading.kraken.client import KrakenRestClient
 from modules.live_trading.kraken.errors import KrakenError, KrakenTransportError
 from modules.live_trading.kraken.pairs import PairCatalog
 from modules.live_trading.kraken.pool import ClientPool, NoLinkedAccount
+from modules.live_trading.version import code_version
 
 logger = logging.getLogger(__name__)
 
@@ -128,10 +129,12 @@ async def run_worker() -> None:
     listener = ExecutionsListener(engine.repository, pool, processor,
                                   on_reconnect=lambda user_id: reconciler.request(user_id, "reconnect"))
     started_at = datetime.now(timezone.utc)
+    version = code_version()
 
     def beat() -> None:
-        # The API reports an outage when this stops (6.5.5, RISK-11).
-        engine.repository.beat(config.WORKER_NAME, started_at, config.live_trading_enabled())
+        # The API reports an outage when this stops (6.5.5, RISK-11), and
+        # compares the version with its own (RISK-27).
+        engine.repository.beat(config.WORKER_NAME, started_at, config.live_trading_enabled(), version)
 
     def pause(session_id: int, reason: str) -> None:
         with engine.repository.transaction() as tx:
@@ -153,7 +156,8 @@ async def run_worker() -> None:
             # Windows: Ctrl+C raises KeyboardInterrupt instead.
             pass
 
-    logger.info("Trading worker is running (live trading enabled: %s)", config.live_trading_enabled())
+    logger.info("Trading worker is running (live trading enabled: %s, version %s)",
+                config.live_trading_enabled(), version)
     await asyncio.to_thread(beat)
 
     # Reconciliation after a restart, before any order is sent: every session

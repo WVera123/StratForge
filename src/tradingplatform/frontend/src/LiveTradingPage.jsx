@@ -220,6 +220,19 @@ export default function LiveTradingPage({
         </div>
       )}
 
+      {worker && workerAlive && worker.version_match === false && (
+        <div className="lt-banner lt-banner--emergency" role="alert">
+          <div>
+            <strong>The API and the live trading worker run different versions.</strong>
+            <span>
+              No live session can be started or resumed until both run the same code. Deploy the same version to
+              the server and restart the API and the worker (API {worker.api_version || "unknown"}, worker{" "}
+              {worker.version || "unknown"}).
+            </span>
+          </div>
+        </div>
+      )}
+
       {worker && workerAlive && worker.live_trading_enabled === false && (
         <div className="lt-banner lt-banner--info">
           <div>
@@ -294,6 +307,7 @@ export default function LiveTradingPage({
                 orders={orders}
                 activity={details?.activity ?? []}
                 skippedOrders={details?.skipped_orders ?? []}
+                shadow={details?.shadow ?? null}
                 busy={busy}
                 onPause={() => sessionAction("pause")}
                 onResume={() => sessionAction("resume", session.id, withStepUp)}

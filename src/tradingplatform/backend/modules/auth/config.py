@@ -19,6 +19,9 @@ REFRESH_REUSE_GRACE_SECONDS = 30
 LOGIN_WINDOW_MINUTES = 15
 MAX_FAILED_LOGINS_PER_ACCOUNT = 5
 MAX_FAILED_LOGINS_PER_IP = 20
+# Registrations (successful or not) per IP address in the same window, see
+# Security Test finding 3 (6.3.7).
+MAX_REGISTRATIONS_PER_IP = 20
 
 # Password rules, see AUTH-02. 2FA is mandatory, so the password is never the
 # only factor: NIST SP 800-63B-4 and OWASP ASVS 5.0 (V6.2.1) then allow a

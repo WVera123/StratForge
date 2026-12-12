@@ -145,6 +145,13 @@ class RouterTests(unittest.TestCase):
         self.api.live_service = self.service
         self.api.paper_trading_service = Paper()
         self.api._run_job = lambda user_id, kind, params: {"taker_fee_pct": "0.4", "available_quote": "1000"}
+        self.worker = {"alive": True, "version": "abc", "api_version": "abc", "version_match": True}
+
+        class Notifications:
+            def worker_status(inner):
+                return self.worker
+
+        self.api.notification_service = Notifications()
 
     def tearDown(self):
         self.api.live_service, self.api.paper_trading_service, self.api._run_job = self._saved
@@ -233,6 +240,31 @@ class RouterTests(unittest.TestCase):
             self.api.credential_service = saved_credentials
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"]["code"], "worker_not_running")
+
+    def test_other_worker_version_refuses_preview_and_start(self):
+        # RISK-27: a deployment that reached only the API or only the worker.
+        self.worker.update(version="old", version_match=False)
+        preview = self.client.get("/live-trading/start-preview?strategy_id=3&amount=100", headers=self.headers())
+        start = self.client.post(
+            "/live-trading/sessions", headers=self.headers(),
+            json=self.body(paper_session_id=9, acknowledged_checklist=[checklist.PAPER_DAYS]),
+        )
+        for response in (preview, start):
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json()["detail"]["code"], "version_mismatch")
+            self.assertEqual(response.json()["detail"]["worker_version"], "old")
+        self.assertEqual(self.repo.events("started"), [])
+
+    def test_other_worker_version_refuses_resume(self):
+        session_id = self.client.post(
+            "/live-trading/sessions", headers=self.headers(),
+            json=self.body(paper_session_id=9, acknowledged_checklist=[checklist.PAPER_DAYS]),
+        ).json()["id"]
+        self.client.post(f"/live-trading/sessions/{session_id}/pause", headers=self.headers())
+        self.worker.update(version="old", version_match=False)
+        response = self.client.post(f"/live-trading/sessions/{session_id}/resume", headers=self.headers())
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["detail"]["code"], "version_mismatch")
 
     def test_limits_have_no_system_maximum(self):
         response = self.client.get("/live-trading/limits", headers=self.headers())

@@ -13,10 +13,13 @@ from modules.live_trading.live.execution import LiveExecutionService
 from modules.live_trading.live.processing import auto_pause
 from modules.live_trading.live.repository import LiveTradingRepository
 from modules.live_trading.live.risk import InvalidLimits, apply_overrides, default_limits
+from modules.live_trading.live.shadow import compare_sessions, slippage_advice
 
 logger = logging.getLogger(__name__)
 
 ACTIVE_STATUSES = ("running", "paused", "stopping", "emergency_stopped")
+# Enough for every order of a session in the shadow comparison (6.6.2).
+COMPARISON_ORDER_LIMIT = 10_000
 # Sessions the emergency stop applies to.
 STOPPABLE_STATUSES = ("running", "paused", "stopping")
 
@@ -39,9 +42,12 @@ class LiveTradingService(TradingSessionService):
     # The trading session engine with live sessions: the same candle handling,
     # strategy run, candle claim and order sizing (chapter 7), but orders go to
     # Kraken through the order manager instead of being simulated.
-    def __init__(self, repository=None, **kwargs):
+    def __init__(self, repository=None, shadow_service=None, **kwargs):
         repository = repository or LiveTradingRepository()
         super().__init__(repository=repository, **kwargs)
+        # The paper engine that stops the shadow session and builds its
+        # analytics (AT-14). Resolved on first use: the worker never needs it.
+        self._shadow_service = shadow_service
         self.execution_service = LiveExecutionService(
             self.repository,
             self.portfolio_service,
@@ -133,6 +139,10 @@ class LiveTradingService(TradingSessionService):
         session = self.repository.create_session(user_id=user_id, strategy=data, settings=settings)
         self.repository.set_risk_limits(int(session["id"]), limits)
         session["risk_limits"] = limits
+        # AT-14: the shadow session in Paper Trading starts with the live
+        # session and runs at the same candle closes (6.6.2).
+        shadow = self.repository.create_shadow_session(int(session["id"]))
+        session["shadow_session_id"] = int(shadow["id"])
         session["max_loss"] = self.max_loss(amount, limits)
         # The mandate for automatic execution (ATN-09), with the limits the
         # user saw (6.5.6).
@@ -148,6 +158,7 @@ class LiveTradingService(TradingSessionService):
                "session amount (1x); the user confirmed that margin is not regulated in the EEA and that the "
                "whole Kraken balance is collateral." if margin else "")
             + (f" Started from paper session {paper_session_id}." if paper_session_id else "")
+            + f" Shadow session #{shadow['id']} in Paper Trading follows this session."
             + (f" Checklist items not met, confirmed: {', '.join(confirmed_checklist)}." if confirmed_checklist else ""),
         )
         return session
@@ -264,7 +275,26 @@ class LiveTradingService(TradingSessionService):
             self.repository.add_activity(
                 session_id, "stopping", "Stop requested: the open position is sold, then the session stops.", conn=tx,
             )
-            return updated
+        self._stop_shadow(session_id, user_id)
+        return updated
+
+    @property
+    def shadow_service(self):
+        if self._shadow_service is None:
+            from modules.trading.services.session_service import paper_trading_service
+            self._shadow_service = paper_trading_service
+        return self._shadow_service
+
+    def _stop_shadow(self, session_id: int, user_id: int) -> None:
+        # The shadow closes its position at the latest candle, as a paper
+        # session does. If that fails, it stops with the live session.
+        shadow = self.repository.get_shadow_session(session_id)
+        if shadow is None or shadow["status"] == "stopped":
+            return
+        try:
+            self.shadow_service.stop_session(int(shadow["id"]), user_id)
+        except Exception:
+            logger.exception("Shadow session %s of live session %s could not be stopped", shadow["id"], session_id)
 
     # -------------------------------------------------------- emergency stop
     def emergency_stop(self, user_id: int, level: int) -> dict:
@@ -365,7 +395,32 @@ class LiveTradingService(TradingSessionService):
         details["unfinished_orders"] = self.repository.get_unfinished_orders(session_id)
         for order in details.get("orders") or []:
             order["price_deviation_pct"] = price_deviation_pct(order)
+        details["shadow"] = self.shadow_comparison(details)
         return details
+
+    def shadow_comparison(self, details: dict) -> dict | None:
+        # AT-14 (6.6.2): per order the price, fee and volume deviation, the
+        # implementation shortfall, the slippage and the latency, plus the
+        # equity difference over the whole session.
+        session = details["session"]
+        shadow = self.repository.get_shadow_session(int(session["id"]))
+        if shadow is None:
+            return None
+        shadow_analytics = self.shadow_service.analytics.build(shadow)
+        comparison = compare_sessions(
+            live_orders=self.repository.list_orders(int(session["id"]), limit=COMPARISON_ORDER_LIMIT),
+            shadow_orders=self.shadow_service.repository.list_orders(int(shadow["id"]), limit=COMPARISON_ORDER_LIMIT),
+            fills=details.get("fills") or [],
+            live_curve=details.get("equity_curve") or [],
+            shadow_curve=shadow_analytics["equity_curve"],
+            initial_capital=float(session.get("initial_capital") or 0),
+        )
+        comparison["session"] = {"id": int(shadow["id"]), "status": shadow["status"]}
+        comparison["shadow_performance"] = shadow_analytics["performance"]
+        comparison["slippage_advice"] = slippage_advice(
+            comparison["summary"], float((session.get("settings") or {}).get("slippage") or 0),
+        )
+        return comparison
 
 
 def price_deviation_pct(order: dict) -> float | None:

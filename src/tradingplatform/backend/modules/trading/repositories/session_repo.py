@@ -177,7 +177,10 @@ class TradingSessionRepository:
         user_id: int,
         status: str | None = None,
     ) -> list[dict]:
-        sql = "SELECT * FROM trading_sessions WHERE user_id = :user_id AND mode = :mode"
+        # A shadow session belongs to its live session (AT-14) and is not
+        # listed as a separate paper session.
+        sql = ("SELECT * FROM trading_sessions WHERE user_id = :user_id AND mode = :mode "
+               "AND shadow_of_session_id IS NULL")
         params = {"user_id": user_id, "mode": self.SESSION_MODE}
 
         if status:

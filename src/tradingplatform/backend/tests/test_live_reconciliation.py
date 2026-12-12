@@ -240,11 +240,24 @@ class NotificationServiceTests(unittest.TestCase):
     def setUp(self):
         self.repo = InMemoryLiveRepository()
         self.repo.add_session()
-        self.service = NotificationService(self.repo, clock=lambda: NOW)
+        self.service = NotificationService(self.repo, clock=lambda: NOW, api_version=lambda: "v1")
 
-    def beat(self, seconds_ago):
+    def beat(self, seconds_ago, version="v1"):
         self.repo.heartbeat = {"last_seen": NOW - timedelta(seconds=seconds_ago), "started_at": NOW - timedelta(hours=1),
-                               "live_trading_enabled": False, "db_now": NOW}
+                               "live_trading_enabled": False, "db_now": NOW, "version": version}
+
+    def test_version_is_compared_with_the_api(self):
+        self.beat(5)
+        self.assertTrue(self.service.worker_status()["version_match"])
+        self.beat(5, version="v0")
+        status = self.service.worker_status()
+        self.assertFalse(status["version_match"])
+        self.assertEqual((status["version"], status["api_version"]), ("v0", "v1"))
+
+    def test_worker_without_version_does_not_match(self):
+        # A worker from before RISK-27 writes no version.
+        self.beat(5, version=None)
+        self.assertFalse(self.service.worker_status()["version_match"])
 
     def test_worker_alive(self):
         self.beat(15)

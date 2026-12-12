@@ -137,6 +137,16 @@ class AuthRepository:
         with engine.connect() as connection:
             return int(connection.execute(query, {"since": since, **params}).scalar_one())
 
+    def count_events_by_ip(self, events: tuple[str, ...], since: datetime, ip_address: str) -> int:
+        query = text("""
+            SELECT COUNT(*) FROM auth_events
+            WHERE event = ANY(:events) AND created_at >= :since AND ip_address = CAST(:ip_address AS inet)
+        """)
+        with engine.connect() as connection:
+            return int(connection.execute(
+                query, {"events": list(events), "since": since, "ip_address": ip_address}
+            ).scalar_one())
+
     def revoke_other_families(self, user_id: int, keep_family_id: str | None, now: datetime) -> None:
         query = text("""
             UPDATE refresh_tokens SET revoked_at = :now

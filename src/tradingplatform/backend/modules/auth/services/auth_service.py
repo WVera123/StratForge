@@ -9,11 +9,13 @@ from modules.auth.config import (
     MAX_FAILED_LOGINS_PER_ACCOUNT,
     MAX_FAILED_LOGINS_PER_IP,
     MAX_FAILED_MFA_PER_ACCOUNT,
+    MAX_REGISTRATIONS_PER_IP,
     REFRESH_REUSE_GRACE_SECONDS,
     REFRESH_TOKEN_IDLE_MINUTES,
     REFRESH_TOKEN_MAX_HOURS,
 )
 from modules.auth.errors import (
+    AuthError,
     IncorrectSecretError,
     InvalidCredentialsError,
     InvalidTokenError,
@@ -92,11 +94,23 @@ class AuthService:
     def register(self, name: str, email: str, password: str, ip_address: str | None = None) -> AuthResult:
         email = normalize_email(email)
         name = name.strip()
-        password_service.validate_new_password(password, email=email, name=name)
-
-        user = self.repository.create_user(name, email, password_service.hash_password(password))
+        ip_address = _valid_ip(ip_address)
         now = self.clock()
-        self.repository.record_event("register", now, user_id=user["id"], email=email, ip_address=_valid_ip(ip_address))
+
+        if ip_address:
+            since = now - timedelta(minutes=LOGIN_WINDOW_MINUTES)
+            attempts = self.repository.count_events_by_ip(("register", "register_failed"), since, ip_address)
+            if attempts >= MAX_REGISTRATIONS_PER_IP:
+                raise TooManyAttemptsError(TOO_MANY_MESSAGE)
+
+        try:
+            password_service.validate_new_password(password, email=email, name=name)
+            user = self.repository.create_user(name, email, password_service.hash_password(password))
+        except AuthError:
+            self.repository.record_event("register_failed", now, email=email, ip_address=ip_address)
+            raise
+
+        self.repository.record_event("register", now, user_id=user["id"], email=email, ip_address=ip_address)
         return self._start_session(user, now)
 
     def login(self, email: str, password: str, ip_address: str | None = None) -> AuthResult | MfaChallenge:

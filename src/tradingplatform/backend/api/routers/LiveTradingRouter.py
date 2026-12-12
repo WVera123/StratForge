@@ -107,6 +107,19 @@ def _run_job(user_id: int, kind: str, params: dict) -> dict:
     return _wait_for_job(job_repository.create(user_id, kind, params), user_id)
 
 
+def _require_same_version() -> None:
+    # RISK-27: no live session starts or resumes while the API and the worker
+    # run different code (a deployment that reached only one of them).
+    worker = notification_service.worker_status()
+    if worker["alive"] and not worker["version_match"]:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={
+            "code": "version_mismatch",
+            "message": "The API and the live trading worker run different versions of StratForge. "
+                       "Deploy the same code to both and restart them, then try again.",
+            "api_version": worker["api_version"], "worker_version": worker["version"],
+        })
+
+
 @router.get("/account")
 def get_account(user_id: int = Depends(get_current_user_id)):
     return credential_service.status(user_id)
@@ -187,6 +200,7 @@ def start_preview(strategy_id: int, amount: float, paper_session_id: int | None 
     # The confirmation screen before going live (6.5.6, RISK-14).
     if amount <= 0:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, detail="The amount must be above 0.")
+    _require_same_version()
     strategy = _owned_strategy(strategy_id, user_id)
     paper, backtest_drawdown = _paper_context(user_id, strategy_id, paper_session_id)
     taker_fee, available = _kraken_account(user_id, strategy)
@@ -201,6 +215,7 @@ def start_preview(strategy_id: int, amount: float, paper_session_id: int | None 
 @router.post("/sessions")
 def start_session(body: StartSessionBody, user_id: int = Depends(require_recent_mfa)):
     # Step-up 2FA: starting a live session is an action with real money (AUTH-06).
+    _require_same_version()
     strategy = _owned_strategy(body.strategy_id, user_id)
     paper, backtest_drawdown = _paper_context(user_id, body.strategy_id, body.paper_session_id)
     taker_fee, available = _kraken_account(user_id, strategy)
@@ -267,6 +282,7 @@ def resume_session(session_id: int, user_id: int = Depends(require_recent_mfa)):
     session = _session_action(live_service.get_session, session_id, user_id)
     if session["status"] != "paused":
         raise HTTPException(status.HTTP_409_CONFLICT, detail="Only paused sessions can be resumed.")
+    _require_same_version()
 
     run = _run_job(user_id, JOB_RECONCILE, {"trigger": "resume"})
     if run["status"] == "failed":

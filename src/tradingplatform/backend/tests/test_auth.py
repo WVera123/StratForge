@@ -119,6 +119,9 @@ class FakeAuthRepository:
             and (e["email"] == email if email is not None else e["ip_address"] == ip_address)
         )
 
+    def count_events_by_ip(self, events, since, ip_address):
+        return sum(1 for e in self.events if e["event"] in events and e["created_at"] >= since and e["ip_address"] == ip_address)
+
     def count_failed_events(self, event, since, user_id):
         return sum(1 for e in self.events if e["event"] == event and e["user_id"] == user_id and e["created_at"] >= since)
 
@@ -297,6 +300,18 @@ class LoginTests(unittest.TestCase):
                 self.service.login(f"user{index}@example.com", GOOD_PASSWORD, "10.0.0.9")
         with self.assertRaises(TooManyAttemptsError):
             self.service.login("ann@example.com", GOOD_PASSWORD, "10.0.0.9")
+
+    def test_ip_is_limited_to_twenty_registrations_including_failed_ones(self):
+        with self.assertRaises(EmailTakenError):
+            self.service.register("Ann 2", "ann@example.com", GOOD_PASSWORD, "10.0.0.7")
+        for index in range(19):
+            self.service.register(f"User {index}", f"user{index}@example.com", GOOD_PASSWORD, "10.0.0.7")
+        with self.assertRaises(TooManyAttemptsError):
+            self.service.register("Late", "late@example.com", GOOD_PASSWORD, "10.0.0.7")
+
+        self.service.register("Other", "other@example.com", GOOD_PASSWORD, "10.0.0.8")
+        self.clock.advance(minutes=16)
+        self.service.register("Late", "late@example.com", GOOD_PASSWORD, "10.0.0.7")
 
 
 class RefreshTokenTests(unittest.TestCase):

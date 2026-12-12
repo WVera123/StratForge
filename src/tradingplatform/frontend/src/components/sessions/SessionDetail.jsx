@@ -8,6 +8,7 @@ import OpenOrders from "../OpenOrders";
 import SessionActivity from "../SessionActivity";
 import SessionHeader from "./SessionHeader";
 import MinimumOrderWarning from "../MinimumOrderWarning";
+import ShadowComparison from "../live/ShadowComparison";
 import { fmtDateTime, instrumentName } from "./sessionUtils";
 
 // Id of the newest skipped order the user has seen, per session, so closing
@@ -53,6 +54,7 @@ export default function SessionDetail({
   orders,
   activity,
   skippedOrders = [],
+  shadow = null,
   busy,
   onPause,
   onResume,
@@ -155,6 +157,8 @@ export default function SessionDetail({
       <div className="sf-card ts-module">
         <PerformanceOverview performance={performance} initialCapital={session.initial_capital} />
       </div>
+
+      {live && <ShadowComparison shadow={shadow} currencies={currencies} />}
 
       <section className="sf-card ts-module">
         <div className="session-section__heading">

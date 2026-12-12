@@ -16,6 +16,15 @@ ORDER_COLUMNS = {
 
 _UNFINISHED_SQL = "(" + ", ".join(f"'{s}'" for s in UNFINISHED) + ")"
 
+# Status of the shadow session for each status of its live session (6.6.2).
+# An emergency stop pauses the shadow: it keeps its position.
+SHADOW_STATUS = {
+    "running": "running",
+    "paused": "paused",
+    "emergency_stopped": "paused",
+    "stopped": "stopped",
+}
+
 
 def _rows(result) -> list[dict]:
     return [dict(row._mapping) for row in result]
@@ -181,7 +190,73 @@ class LiveTradingRepository(TradingSessionRepository):
             WHERE id = :session_id AND mode = 'live'
             RETURNING *
         """, {"session_id": session_id, "status": status, "reason": reason}, conn).fetchone()
+        if row is not None:
+            self.sync_shadow(session_id, status, conn)
         return dict(row._mapping) if row else None
+
+    def _update_session_status(self, session_id: int, status: str, conn) -> dict | None:
+        # Pause from the API goes through the base class (pause_session).
+        updated = super()._update_session_status(session_id, status, conn)
+        if updated is not None:
+            self.sync_shadow(session_id, status, conn)
+        return updated
+
+    # --------------------------------------------------------- shadow session
+    def create_shadow_session(self, live_session_id: int, conn=None) -> dict:
+        # AT-14 (6.6.2): a paper session with the same strategy, parameters,
+        # settings snapshot and capital as the live session. The paper engine
+        # runs it at the same candle close, so a difference comes only from
+        # the execution.
+        row = self._run("""
+            INSERT INTO trading_sessions (
+                user_id, strategy_id, status, timeframe, instrument_id, instrument2_id, principle,
+                parameters, settings, initial_capital, cash, equity, started_at, mode, shadow_of_session_id
+            )
+            SELECT user_id, strategy_id, 'running', timeframe, instrument_id, instrument2_id, principle,
+                   parameters, settings || jsonb_build_object('shadowOfSessionId', id),
+                   initial_capital, initial_capital, initial_capital, started_at, 'paper', id
+            FROM trading_sessions
+            WHERE id = :live_session_id AND mode = 'live'
+            RETURNING *
+        """, {"live_session_id": live_session_id}, conn).fetchone()
+        shadow = dict(row._mapping)
+        self._run("""
+            INSERT INTO trading_session_activity (session_id, event_type, description)
+            VALUES (:session_id, 'started', :description)
+        """, {"session_id": shadow["id"],
+              "description": f"Shadow session of live session #{live_session_id} started."}, conn)
+        return shadow
+
+    def get_shadow_session(self, live_session_id: int, conn=None) -> dict | None:
+        row = self._run("""
+            SELECT * FROM trading_sessions WHERE shadow_of_session_id = :live_session_id AND mode = 'paper'
+        """, {"live_session_id": live_session_id}, conn).fetchone()
+        return dict(row._mapping) if row else None
+
+    def sync_shadow(self, live_session_id: int, live_status: str, conn=None) -> None:
+        # The shadow pauses, resumes and stops with its live session (6.6.2).
+        # 'stopping' is left to the API, which closes the shadow's position
+        # with the paper engine; 'stopped' is the fallback when that failed.
+        target = SHADOW_STATUS.get(live_status)
+        if target is None:
+            return
+        rows = _rows(self._run("""
+            UPDATE trading_sessions
+            SET status = :target,
+                paused_at = CASE WHEN :target = 'paused' THEN NOW() ELSE paused_at END,
+                stopped_at = CASE WHEN :target = 'stopped' THEN NOW() ELSE stopped_at END,
+                updated_at = NOW()
+            WHERE shadow_of_session_id = :live_session_id AND mode = 'paper'
+              AND status <> 'stopped' AND status <> :target
+            RETURNING id, status
+        """, {"live_session_id": live_session_id, "target": target}, conn))
+        event = {"running": "resumed", "paused": "paused", "stopped": "stopped"}[target]
+        for row in rows:
+            self._run("""
+                INSERT INTO trading_session_activity (session_id, event_type, description)
+                VALUES (:session_id, :event, :description)
+            """, {"session_id": row["id"], "event": event,
+                  "description": f"Shadow session follows live session #{live_session_id}: {target}."}, conn)
 
     def list_live_sessions(self, statuses: tuple[str, ...], user_id: int | None = None) -> list[dict]:
         query = "SELECT * FROM trading_sessions WHERE mode = 'live' AND status = ANY(:statuses)"
@@ -268,7 +343,7 @@ class LiveTradingRepository(TradingSessionRepository):
                 FROM trading_orders o
                 JOIN trading_sessions s ON s.id = o.session_id
                 WHERE s.mode = 'paper' AND s.user_id = :user_id AND s.strategy_id = :strategy_id
-                  AND o.status = 'filled'
+                  AND s.shadow_of_session_id IS NULL AND o.status = 'filled'
             )
             SELECT
                 (SELECT COALESCE(MAX(n), 0) FROM (SELECT COUNT(*) AS n FROM orders
@@ -338,14 +413,14 @@ class LiveTradingRepository(TradingSessionRepository):
         return len(_rows(self._run(query + " RETURNING id", params)))
 
     # -------------------------------------------------------------- heartbeat
-    def beat(self, name: str, started_at: datetime, live_trading_enabled: bool) -> None:
+    def beat(self, name: str, started_at: datetime, live_trading_enabled: bool, version: str | None = None) -> None:
         self._run("""
-            INSERT INTO worker_heartbeat (name, last_seen, started_at, live_trading_enabled)
-            VALUES (:name, NOW(), :started_at, :enabled)
+            INSERT INTO worker_heartbeat (name, last_seen, started_at, live_trading_enabled, version)
+            VALUES (:name, NOW(), :started_at, :enabled, :version)
             ON CONFLICT (name) DO UPDATE SET
                 last_seen = NOW(), started_at = EXCLUDED.started_at,
-                live_trading_enabled = EXCLUDED.live_trading_enabled
-        """, {"name": name, "started_at": started_at, "enabled": live_trading_enabled})
+                live_trading_enabled = EXCLUDED.live_trading_enabled, version = EXCLUDED.version
+        """, {"name": name, "started_at": started_at, "enabled": live_trading_enabled, "version": version})
 
     def get_heartbeat(self, name: str) -> dict | None:
         row = self._run("SELECT *, NOW() AS db_now FROM worker_heartbeat WHERE name = :name", {"name": name}).fetchone()
@@ -433,6 +508,7 @@ class LiveTradingRepository(TradingSessionRepository):
         value = self._run("""
             SELECT id FROM trading_sessions
             WHERE mode = 'paper' AND user_id = :user_id AND strategy_id = :strategy_id
+              AND shadow_of_session_id IS NULL
             ORDER BY created_at DESC, id DESC
             LIMIT 1
         """, {"user_id": user_id, "strategy_id": strategy_id}).scalar()
@@ -455,6 +531,7 @@ class LiveTradingRepository(TradingSessionRepository):
             FROM trading_trades t
             JOIN trading_sessions s ON s.id = t.session_id
             WHERE s.mode = 'paper' AND s.user_id = :user_id AND s.strategy_id = :strategy_id
+              AND s.shadow_of_session_id IS NULL
         """, {"user_id": user_id, "strategy_id": strategy_id}).scalar() or 0)
 
 

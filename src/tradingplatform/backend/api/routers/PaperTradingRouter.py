@@ -21,6 +21,17 @@ def handle_error(error: Exception):
 
     raise HTTPException(status_code=500, detail="An unexpected error occurred.")
 
+
+def _not_shadow(session_id: int, user_id: int) -> None:
+    # A shadow session follows its live session (AT-14); it is controlled
+    # from Automated Trading, not from here.
+    session = paper_trading_service.get_session(session_id, user_id)
+    if session.get("shadow_of_session_id") is not None:
+        raise ValueError(
+            f"This is the shadow session of live session #{session['shadow_of_session_id']}. "
+            "It pauses, resumes and stops with the live session."
+        )
+
 @router.get("/sessions/get", response_model=list[TradingSession])
 def get_paper_trading_sessions(user_id: int = Depends(get_current_user_id)):
     try:
@@ -101,6 +112,7 @@ def start_paper_trading_session(strategy_id: int, user_id: int = Depends(get_cur
 @router.post("/sessions/{session_id}/pause")
 def pause_paper_trading_session(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
+        _not_shadow(session_id, user_id)
         return paper_trading_service.pause_session(session_id, user_id)
     except Exception as error:
         handle_error(error)
@@ -109,6 +121,7 @@ def pause_paper_trading_session(session_id: int, user_id: int = Depends(get_curr
 @router.post("/sessions/{session_id}/resume")
 def resume_paper_trading_session(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
+        _not_shadow(session_id, user_id)
         return paper_trading_service.resume_session(session_id, user_id)
     except Exception as error:
         handle_error(error)
@@ -117,6 +130,7 @@ def resume_paper_trading_session(session_id: int, user_id: int = Depends(get_cur
 @router.post("/sessions/{session_id}/rerun")
 def rerun_paper_trading_session(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
+        _not_shadow(session_id, user_id)
         return paper_trading_service.rerun_session(session_id, user_id)
     except Exception as error:
         handle_error(error)
@@ -125,6 +139,7 @@ def rerun_paper_trading_session(session_id: int, user_id: int = Depends(get_curr
 @router.post("/sessions/{session_id}/stop")
 def stop_paper_trading_session(session_id: int, user_id: int = Depends(get_current_user_id)):
     try:
+        _not_shadow(session_id, user_id)
         return paper_trading_service.stop_session(session_id, user_id)
     except Exception as error:
         handle_error(error)
