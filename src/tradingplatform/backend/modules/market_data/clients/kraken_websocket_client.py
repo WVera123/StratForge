@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 class KrakenWebSocketClient:
     WS_URL = "wss://ws.kraken.com/v2"
 
-    SYMBOLS = ["BTC/USD", "ETH/USD", "SOL/USD", "BTC/EUR"]
+    SYMBOLS = ["BTC/USD", "ETH/USD", "SOL/USD", "BTC/EUR", "ETH/EUR", "SOL/EUR"]
 
     OHLC_INTERVALS = [1, 5, 15, 60, 240, 1440]
 
