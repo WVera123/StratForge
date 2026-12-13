@@ -256,6 +256,34 @@ class RunAgainTests(unittest.TestCase):
             make_service(repo).rerun_session(7, user_id=2)
 
 
+class FakeSettingsRepository:
+    def get_settings(self, user_id):
+        return {"initial_capital": 10, "taker_fee": 0.4, "slippage": 0.05,
+                "position_sizing": "compounding", "position_allocation": 25}
+
+
+class SessionSettingsTests(unittest.TestCase):
+    def service(self):
+        return TradingSessionService(
+            repository=FakeRepository(), strategy_repository=FakeSettingsRepository(),
+            market_data_repository=object(),
+        )
+
+    def test_position_sizing_comes_from_the_strategy(self):
+        settings = self.service()._session_settings(
+            1, {"position_sizing": "fixed", "position_allocation": 1.0},
+        )
+        self.assertEqual(settings["positionAllocation"], 1.0)
+        self.assertEqual(settings["positionSizing"], "fixed")
+        self.assertEqual(settings["initialCapital"], 10.0)
+        self.assertEqual(settings["slippage"], 0.05)
+
+    def test_user_settings_are_the_fallback(self):
+        settings = self.service()._session_settings(1, {})
+        self.assertEqual(settings["positionAllocation"], 0.25)
+        self.assertEqual(settings["positionSizing"], "compounding")
+
+
 class PortfolioSummaryTests(unittest.TestCase):
     def test_stopped_sessions_do_not_count_towards_the_totals(self):
         sessions = [

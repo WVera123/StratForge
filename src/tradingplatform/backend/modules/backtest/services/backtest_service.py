@@ -961,6 +961,8 @@ class BacktestService:
             slippage_rate=slippage_rate,
             result_snapshot=result_snapshot
         )
+        # Paper and live sessions of this strategy trade with the sizing of its last backtest.
+        self.repository.set_position_settings(int(saved_strategy.id), position_sizing, position_allocation)
 
         return {
             "backtest_id": backtest_id,

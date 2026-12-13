@@ -118,7 +118,7 @@ class LiveTradingService(TradingSessionService):
                 paper_round_trips=round_trips,
             )
 
-        settings = self._normalize_settings(self.strategy_repository.get_settings(user_id=user_id))
+        settings = self._session_settings(user_id, data)
         settings.update({
             "initialCapital": amount,
             # The user's real fee tier from TradeVolume (RISK-18).
@@ -176,7 +176,7 @@ class LiveTradingService(TradingSessionService):
             raise LiveSessionRefused("Strategy was not found.", "not_found")
 
         data = self._strategy_dict(strategy)
-        settings = self._normalize_settings(self.strategy_repository.get_settings(user_id=user_id))
+        settings = self._session_settings(user_id, data)
         settings["initialCapital"] = float(amount)
         # The order size check runs here too, so the user sees it before the
         # confirmation and the 2FA step.

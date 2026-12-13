@@ -79,6 +79,19 @@ class StrategyRepository:
             raise ValueError(f"Strategy with id {strategy_id} was not found.")
         return self.get_strategy_by_id(strategy_id)
 
+    def set_position_settings(self, strategy_id: int, position_sizing: str, position_allocation: float):
+        # The sizing of the last backtest, used by paper and live sessions of this strategy.
+        query = text("""
+            UPDATE strategies SET position_sizing = :position_sizing, position_allocation = :position_allocation,
+                   updated_at = NOW()
+            WHERE id = :strategy_id
+        """)
+        with engine.begin() as connection:
+            connection.execute(query, {
+                "strategy_id": strategy_id, "position_sizing": position_sizing,
+                "position_allocation": position_allocation,
+            })
+
     def get_strategies(self, user_id: int | None = None):
         where = "WHERE s.user_id = :user_id" if user_id is not None else ""
         query = text(f"""

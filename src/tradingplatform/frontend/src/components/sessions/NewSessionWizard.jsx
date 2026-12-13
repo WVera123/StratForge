@@ -95,10 +95,13 @@ export default function NewSessionWizard({
     [strategies, strategyId]
   );
 
-  const assumptions = useMemo(
-    () => normalizeAssumptions(settings ?? {}, { allocationIsFraction: false }),
-    [settings]
-  );
+  // Sizing and allocation come from the strategy (as set in its backtest), the rest from Settings.
+  const assumptions = useMemo(() => {
+    const base = normalizeAssumptions(settings ?? {}, { allocationIsFraction: false });
+    if (strategy?.position_allocation != null) base.allocationPct = Number(strategy.position_allocation) * 100;
+    if (strategy?.position_sizing) base.positionSizing = String(strategy.position_sizing);
+    return base;
+  }, [settings, strategy]);
 
   const config = Object.entries(getConfig(strategy)).filter(([, v]) => v !== undefined && v !== null);
   const ruleSentences = formatRuleSentences(getConfig(strategy).tokens);
@@ -111,7 +114,7 @@ export default function NewSessionWizard({
     { label: "Taker fee", value: fmtPercent(assumptions.takerFee, 3), text: "Charged on every simulated fill, like on Kraken.", tip: TIPS.takerFee },
     { label: "Slippage", value: fmtPercent(assumptions.slippage, 3), text: "Extra price paid on top of the bid/ask.", tip: TIPS.slippage },
     { label: "Spread", value: assumptions.spreadMode === "fixed" ? "Fixed" : "Observed", text: describeSpread(assumptions), tip: TIPS.spread },
-    { label: "Sizing / allocation", value: describeSizing(assumptions).replace(" sizing", ""), text: "How much of the capital each trade uses.", tip: TIPS.sizing },
+    { label: "Sizing / allocation", value: describeSizing(assumptions).replace(" sizing", ""), text: "How much of the capital each trade uses, as set in the strategy's backtest.", tip: TIPS.sizing },
   ];
 
   const footer = {

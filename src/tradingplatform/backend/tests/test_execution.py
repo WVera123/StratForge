@@ -732,12 +732,16 @@ class SkippedOrderCountTests(unittest.TestCase):
 class FakeStrategyRepository:
     def __init__(self, strategy):
         self.strategy = strategy
+        self.position_settings = None
 
     def get_strategy_by_id(self, strategy_id):
         return self.strategy
 
     def get_settings(self, user_id):
         return {"taker_fee": 0.1, "slippage": 0.05}
+
+    def set_position_settings(self, strategy_id, position_sizing, position_allocation):
+        self.position_settings = (strategy_id, position_sizing, position_allocation)
 
 
 class FakeMarketData:
@@ -791,6 +795,8 @@ class RunBacktestLoadsOnceTests(unittest.TestCase):
         result = service.run_backtest(request, user_id=1)
         legs = 2 if crypto2 is not None else 1
         self.assertEqual(market_data.calls, legs)
+        # The sizing of the backtest is saved on the strategy for paper and live trading.
+        self.assertEqual(service.repository.position_settings, (1, "fixed", 1.0))
 
         # Reference: each period loaded and run on its own, as before.
         parameters = StrategyFactory.validate_parameters(principle, raw_parameters)

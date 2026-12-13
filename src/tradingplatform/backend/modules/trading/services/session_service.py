@@ -158,6 +158,17 @@ class TradingSessionService:
                     "allocation in the settings."
                 )
 
+    def _session_settings(self, user_id: int, strategy_data: dict) -> dict:
+        # Capital, fees and slippage come from the user's settings. Position
+        # sizing and allocation come from the strategy, as saved with its last
+        # backtest, so paper and live trading size orders like the backtest.
+        settings = self._normalize_settings(self.strategy_repository.get_settings(user_id=user_id))
+        if strategy_data.get("position_allocation") is not None:
+            settings["positionAllocation"] = float(strategy_data["position_allocation"])
+        if strategy_data.get("position_sizing"):
+            settings["positionSizing"] = str(strategy_data["position_sizing"])
+        return settings
+
     @staticmethod
     def _normalize_settings(raw: dict) -> dict:
         raw = raw or {}
@@ -509,8 +520,7 @@ class TradingSessionService:
             strategy_data.get("parameters") or {},
         )
 
-        raw_settings = self.strategy_repository.get_settings(user_id=user_id)
-        settings = self._normalize_settings(raw_settings)
+        settings = self._session_settings(user_id, strategy_data)
 
         if settings["initialCapital"] <= 0:
             raise ValueError("Initial capital must be greater than zero.")
