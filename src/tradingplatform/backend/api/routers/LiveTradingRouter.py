@@ -243,6 +243,8 @@ def start_session(body: StartSessionBody, user_id: int = Depends(require_recent_
         )
     except LiveSessionRefused as error:
         raise _refused(error) from error
+    except ValueError as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
 
 
 @router.get("/sessions")

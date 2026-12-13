@@ -133,7 +133,7 @@ class LiveTradingService(TradingSessionService):
             "margin": margin,
             "marginLeverage": config.MARGIN_LEVERAGE if margin else None,
         })
-        self._check_minimum_order(principle, data, settings)
+        self._check_live_minimum_order(principle, data, settings)
         limits = self._limits(user_id, strategy_id, amount, settings, risk_limits)
 
         session = self.repository.create_session(user_id=user_id, strategy=data, settings=settings)
@@ -177,6 +177,10 @@ class LiveTradingService(TradingSessionService):
 
         data = self._strategy_dict(strategy)
         settings = self._normalize_settings(self.strategy_repository.get_settings(user_id=user_id))
+        settings["initialCapital"] = float(amount)
+        # The order size check runs here too, so the user sees it before the
+        # confirmation and the 2FA step.
+        self._check_live_minimum_order(StrategyPrinciple(data["principle"]), data, settings)
         allocation = self.execution_service._allocation(settings)
         limits = default_limits(float(amount), allocation, self.repository.paper_order_rates(user_id, strategy_id))
         round_trips = self.repository.count_paper_round_trips(user_id, strategy_id)
@@ -196,6 +200,13 @@ class LiveTradingService(TradingSessionService):
             ),
             "emergency_stop_active": bool(self.repository.get_emergency(user_id)),
         }
+
+    def _check_live_minimum_order(self, principle, data: dict, settings: dict) -> None:
+        # An order below the Kraken minimum is a refusal the user can fix, not a server error.
+        try:
+            self._check_minimum_order(principle, data, settings)
+        except ValueError as error:
+            raise LiveSessionRefused(str(error), "below_minimum_order") from error
 
     def _margin_preview(self, data: dict) -> dict:
         # What a short costs and risks, shown before the user confirms (6.2.2).
