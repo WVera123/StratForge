@@ -15,8 +15,9 @@ if str(SRC_ROOT) not in sys.path:
 from tradingplatform.backend.database import engine
 
 # Imports Kraken's downloadable OHLCVT history (e.g. XBTEUR_1.csv) as 1m
-# candles. The files have no header: timestamp (Unix seconds), open, high,
-# low, close, volume, trades. The trades column is left out.
+# candles. Columns: timestamp (Unix seconds), open, high, low, close, volume
+# and optionally trades, which is left out. The full-history files have no
+# header; the quarterly files start with "Timestamp,Open,..." which is skipped.
 #
 # Usage, from backend/:
 #   python scripts/import_kraken_csv.py BTC/EUR docs/XBTEUR_1.csv
@@ -48,6 +49,12 @@ def instrument_id_for(symbol: str) -> int:
         raise SystemExit(f"Instrument {base}/{quote} not found. Run the migration that adds it first.")
 
     return int(instrument_id)
+
+
+def has_header(csv_path: Path) -> bool:
+    with csv_path.open(encoding="utf-8-sig") as file:
+        first = file.readline().split(",", 1)[0].strip()
+    return not first.isdigit()
 
 
 def prepare_chunk(chunk: pd.DataFrame, instrument_id: int) -> pd.DataFrame:
@@ -103,8 +110,10 @@ def main():
         if not csv_path.is_file():
             raise SystemExit(f"File not found: {csv_path}")
 
-        print(f"Reading {csv_path}")
-        for chunk in pd.read_csv(csv_path, header=None, names=COLUMNS, chunksize=CHUNK_ROWS):
+        skip = 1 if has_header(csv_path) else 0
+        print(f"Reading {csv_path}" + (" (skipping its header)" if skip else ""))
+        for chunk in pd.read_csv(csv_path, header=None, names=COLUMNS[:6], skiprows=skip,
+                                 usecols=range(6), chunksize=CHUNK_ROWS):
             started = time.monotonic()
             chunk = prepare_chunk(chunk, instrument_id)
             if chunk.empty:

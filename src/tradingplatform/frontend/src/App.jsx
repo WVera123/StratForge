@@ -222,6 +222,10 @@ export default function App() {
     navigate("/paper-trading");
   }
 
+  function handleOpenAutomatedTrading() {
+    navigate("/live-trading");
+  }
+
   function handleCloseWorkspace() {
     setBuilderMode(null);
     navigate("/");
@@ -361,6 +365,7 @@ export default function App() {
                 onRunBacktest={handleBacktestSpecificStrategy}
                 onOpenWiki={handleOpenWiki}
                 onOpenPaperTrading={handleOpenPaperTrading}
+                onOpenAutomatedTrading={handleOpenAutomatedTrading}
               />
             }
           />

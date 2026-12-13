@@ -161,7 +161,7 @@ export default function LoginPage() {
         <h1 className="auth-title">{isRegister ? "Create your account" : "Log in"}</h1>
         <p className="auth-subtitle">
           {isRegister
-            ? "Your strategies, backtests and paper-trading sessions are linked to this account."
+            ? "Your strategies, backtests, paper-trading and automated-trading sessions are linked to this account."
             : "Welcome back. Log in to open your strategies and sessions."}
         </p>
 

@@ -1004,6 +1004,7 @@
   border-radius: var(--sf-radius-lg);
   background: var(--sf-surface);
   box-shadow: var(--sf-shadow-card);
+  border-left: 4px solid #159B70;
 }
 
 .home-paper-eyebrow {
@@ -1124,4 +1125,35 @@
   .home-paper-facts {
     grid-template-columns: 1fr;
   }
+}
+
+/* Automated trading on the homepage: red, as on the Automated Trading page */
+
+.home-live {
+  border-left: 4px solid #B42323;
+}
+
+.home-live-eyebrow {
+  color: #B42323;
+}
+
+.home-live-eyebrow i {
+  background: #B42323;
+}
+
+.home-paper-note--next {
+  margin: 0 0 16px;
+}
+
+.home-button-live {
+  min-width: 174px;
+  border-color: #B42323;
+  background: #B42323;
+  color: #fff;
+}
+
+.home-button-live:hover {
+  border-color: #951C1C;
+  background: #951C1C;
+  color: #fff;
 }

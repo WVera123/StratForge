@@ -190,6 +190,7 @@
 .ts-link:disabled { opacity:.5; cursor:not-allowed; }
 .ts-link--pink { color:var(--ts-pink); }
 .ts-link--teal { color:var(--ts-teal); }
+.ts-link--inline { font-size:inherit; }
 .ts-button--pink { color:#fff; background:var(--ts-pink); }
 .ts-button--pink:hover:not(:disabled) { background:#DC4C95; }
 .ts-button--pink-outline { color:#C8468A; background:#fff; border-color:#F5C2DF; }

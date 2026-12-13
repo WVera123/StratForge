@@ -42,6 +42,14 @@ const PAPER_STEPS = [
   { number: "04", tone: "pink", title: "Manage the session", text: "Pause to stop trading for a while, stop to end it and keep the result, or run it again." }
 ];
 
+// The automated-trading flow, as on the Automated Trading page.
+const LIVE_STEPS = [
+  { number: "01", tone: "indigo", title: "Link Kraken", text: "Add an API key without withdrawal rights. Your money stays on Kraken." },
+  { number: "02", tone: "teal", title: "Go live", text: "From a paper session or straight from a saved strategy." },
+  { number: "03", tone: "amber", title: "Confirm", text: "Check costs, limits and your paper results, then start with your 2FA code." },
+  { number: "04", tone: "pink", title: "Monitor", text: "Sessions pause on problems; the emergency stop halts everything at once." }
+];
+
 function getStrategyTitle(strategy) {
   return strategy.title || strategy.name || `Strategy ${strategy.id}`;
 }
@@ -260,7 +268,8 @@ function HomePage({
   onEditStrategy,
   onRunBacktest,
   onOpenWiki,
-  onOpenPaperTrading
+  onOpenPaperTrading,
+  onOpenAutomatedTrading
 }) {
   const [expandedStep, setExpandedStep] = useState(null);
   const [loadedCurrencies, setLoadedCurrencies] = useState([]);
@@ -335,6 +344,12 @@ function HomePage({
       title: "Paper trade",
       detail:
         "Start a paper-trading session with a saved strategy. It trades on live Kraken prices with virtual money, so you see how it behaves on new data before risking anything."
+    },
+    {
+      number: "06",
+      title: "Trade automatically",
+      detail:
+        "Link your Kraken account and let the strategy place real orders for you, protected by loss limits, a checklist based on your paper results and an emergency stop."
     }
   ];
 
@@ -353,8 +368,9 @@ function HomePage({
           <p className="home-hero-description">
             StratForge is your workspace to build cryptocurrency trading
             strategies, test them on historical data, refine the logic behind
-            every decision, and then paper trade them on live market data
-            with virtual money.
+            every decision, paper trade them on live market data with virtual
+            money, and finally let them trade automatically on your own Kraken
+            account.
           </p>
 
           <div className="home-hero-actions">
@@ -372,7 +388,7 @@ function HomePage({
 
           <p className="home-hero-note">
             Backtests use historical data; paper trading uses live prices with
-            virtual money. No real orders are ever placed.
+            virtual money; automated trading uses real money.
           </p>
         </div>
 
@@ -538,6 +554,10 @@ function HomePage({
             <li><strong>Backtest</strong> Historical data, results in seconds.</li>
             <li><strong>Paper trading</strong> Live data, results build up over time.</li>
           </ul>
+          <p className="home-paper-note home-paper-note--next">
+            Happy with the results? Use <strong>Go live</strong> on a paper session
+            to continue with Automated Trading.
+          </p>
           <button
             type="button"
             className="home-button home-button-primary"
@@ -554,6 +574,50 @@ function HomePage({
 
         <ol className="home-paper-steps">
           {PAPER_STEPS.map((step) => (
+            <li key={step.number} className={`home-paper-step ${step.tone}`}>
+              <span className="home-paper-step-number">{step.number}</span>
+              <span>
+                <strong>{step.title}</strong>
+                <span>{step.text}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {/* AUTOMATED TRADING */}
+      <section className="home-paper home-live" aria-labelledby="home-live-title">
+        <div className="home-paper-copy">
+          <span className="home-paper-eyebrow home-live-eyebrow">
+            <i aria-hidden="true" /> Real orders · your own Kraken account
+          </span>
+          <h2 id="home-live-title">Automated trading: the step after paper trading</h2>
+          <p>
+            When a strategy holds up in paper trading, StratForge can run it
+            for you with real money. It places the orders on your own Kraken
+            account with an API key that cannot withdraw funds. Every order is
+            checked against your loss and order limits first, and the session
+            pauses by itself when something looks wrong.
+          </p>
+          <ul className="home-paper-facts">
+            <li><strong>Paper trading</strong> Virtual money, no risk.</li>
+            <li><strong>Automated trading</strong> Real money, same strategy code.</li>
+          </ul>
+          <button
+            type="button"
+            className="home-button home-button-live"
+            onClick={onOpenAutomatedTrading}
+          >
+            Open automated trading <ArrowRightIcon />
+          </button>
+          <p className="home-paper-note">
+            Only trade with money you can afford to lose. Past results do not
+            guarantee future profits.
+          </p>
+        </div>
+
+        <ol className="home-paper-steps">
+          {LIVE_STEPS.map((step) => (
             <li key={step.number} className={`home-paper-step ${step.tone}`}>
               <span className="home-paper-step-number">{step.number}</span>
               <span>

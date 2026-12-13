@@ -95,6 +95,11 @@ export default function PaperTradePage({
           <h1>Paper trading</h1>
           <p className="session-page__subtitle">
             Test saved strategies on live Kraken market data with virtual money. No real orders are sent.
+            When a session convinces you, use <strong>Go live</strong> to run the strategy with real money in{" "}
+            <button type="button" className="ts-link ts-link--inline" onClick={() => navigate("/live-trading")}>
+              Automated Trading
+            </button>
+            .
           </p>
         </div>
 
