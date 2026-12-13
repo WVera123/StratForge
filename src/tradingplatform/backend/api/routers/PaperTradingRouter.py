@@ -35,7 +35,7 @@ def _not_shadow(session_id: int, user_id: int) -> None:
 @router.get("/sessions/get", response_model=list[TradingSession])
 def get_paper_trading_sessions(user_id: int = Depends(get_current_user_id)):
     try:
-        return paper_trading_service.list_sessions(user_id)
+        return paper_trading_service.list_sessions(user_id, include_shadows=True)
     except Exception as error:
         handle_error(error)
         

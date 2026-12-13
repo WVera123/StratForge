@@ -289,7 +289,7 @@ class InMemoryLiveRepository:
     def get_latest_market_candle(self, instrument_id, timeframe):
         return {"close": 50000.0, "timestamp": NOW}
 
-    def list_sessions(self, user_id, status=None):
+    def list_sessions(self, user_id, status=None, include_shadows=False):
         return [s for s in self.sessions.values() if s["user_id"] == user_id]
 
 

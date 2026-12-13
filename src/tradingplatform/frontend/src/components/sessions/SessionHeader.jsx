@@ -194,6 +194,7 @@ export default function SessionHeader({
   const status = String(session.status);
   const started = session.started_at ?? session.created_at;
   const canStop = status === "running" || status === "paused";
+  const shadowOf = session.shadow_of_session_id;
 
   return (
     <section className="sf-card ts-header">
@@ -202,6 +203,7 @@ export default function SessionHeader({
           <div className="ts-header__title">
             <h2>{name}</h2>
             {live && <span className="ts-live-badge">Live · real money</span>}
+            {shadowOf != null && <span className="ts-shadow-badge">Shadow of live #{shadowOf}</span>}
             <span className={`ts-status ts-status--${statusTone(status)}`}>
               {status === "stopped" ? "Stopped · final result" : STATUS_LABELS[status] ?? status}
             </span>
@@ -212,40 +214,50 @@ export default function SessionHeader({
           </p>
         </div>
 
-        <div className="ts-header__actions">
-          {status === "running" && (
-            <button type="button" className="sf-button ts-button--pink-outline" onClick={onPause} disabled={busy}>
-              Pause
-            </button>
-          )}
-          {status === "paused" && (
-            <button type="button" className="sf-button ts-button--pink" onClick={onResume} disabled={busy}>
-              Resume
-            </button>
-          )}
-          {canStop && (
-            <button type="button" className="sf-button ts-button--pink-outline" onClick={onStop} disabled={busy}>
-              Stop
-            </button>
-          )}
-          {status === "stopped" && !live && (
-            <button type="button" className="sf-button ts-button--pink" onClick={onRunAgain} disabled={busy}>
-              Run again ↻
-            </button>
-          )}
-          {!live && onGoLive && (
-            <button
-              type="button"
-              className="sf-button ts-button--live"
-              onClick={onGoLive}
-              disabled={busy}
-              title="Start a live session with real money and the same strategy"
-            >
-              Go live →
-            </button>
-          )}
-        </div>
+        {shadowOf == null && (
+          <div className="ts-header__actions">
+            {status === "running" && (
+              <button type="button" className="sf-button ts-button--pink-outline" onClick={onPause} disabled={busy}>
+                Pause
+              </button>
+            )}
+            {status === "paused" && (
+              <button type="button" className="sf-button ts-button--pink" onClick={onResume} disabled={busy}>
+                Resume
+              </button>
+            )}
+            {canStop && (
+              <button type="button" className="sf-button ts-button--pink-outline" onClick={onStop} disabled={busy}>
+                Stop
+              </button>
+            )}
+            {status === "stopped" && !live && (
+              <button type="button" className="sf-button ts-button--pink" onClick={onRunAgain} disabled={busy}>
+                Run again ↻
+              </button>
+            )}
+            {!live && onGoLive && (
+              <button
+                type="button"
+                className="sf-button ts-button--live"
+                onClick={onGoLive}
+                disabled={busy}
+                title="Start a live session with real money and the same strategy"
+              >
+                Go live →
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {shadowOf != null && (
+        <div className="sf-alert ts-shadow-note">
+          This shadow session runs the strategy of live session #{shadowOf} with virtual money, at the same candle
+          closes, so the live fills can be compared with the simulation. It pauses, resumes and stops with the live
+          session; control it from Automated Trading.
+        </div>
+      )}
 
       {live ? <LiveStatusExplainer session={session} /> : <StatusExplainer session={session} />}
 

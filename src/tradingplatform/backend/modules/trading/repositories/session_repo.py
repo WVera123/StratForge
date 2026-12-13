@@ -176,11 +176,13 @@ class TradingSessionRepository:
         self,
         user_id: int,
         status: str | None = None,
+        include_shadows: bool = False,
     ) -> list[dict]:
-        # A shadow session belongs to its live session (AT-14) and is not
-        # listed as a separate paper session.
-        sql = ("SELECT * FROM trading_sessions WHERE user_id = :user_id AND mode = :mode "
-               "AND shadow_of_session_id IS NULL")
+        # A shadow session belongs to its live session (AT-14). It is listed
+        # in Paper Trading as read-only, but never counted in the portfolio.
+        sql = "SELECT * FROM trading_sessions WHERE user_id = :user_id AND mode = :mode"
+        if not include_shadows:
+            sql += " AND shadow_of_session_id IS NULL"
         params = {"user_id": user_id, "mode": self.SESSION_MODE}
 
         if status:

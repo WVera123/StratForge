@@ -29,6 +29,7 @@ class TradingSession(BaseModel):
     stopped_at: datetime | None = None
     last_processed_at: datetime | None = None
     parent_session_id: int | None = None
+    shadow_of_session_id: int | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
 

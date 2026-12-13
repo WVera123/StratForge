@@ -596,8 +596,9 @@ class TradingSessionService:
         self,
         user_id: int,
         status: str | None = None,
+        include_shadows: bool = False,
     ) -> list[dict]:
-        return self.repository.list_sessions(user_id, status)
+        return self.repository.list_sessions(user_id, status, include_shadows=include_shadows)
 
     def get_session_details(
         self,

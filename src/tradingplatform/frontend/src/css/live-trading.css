@@ -172,3 +172,15 @@
   .lt-link { grid-template-columns: 1fr; }
   .lt-banner { flex-direction: column; align-items: flex-start; }
 }
+
+/* Shadow comparison: the values are sentences, so they wrap instead of
+   running out of the card. */
+.lt-shadow-metrics .metric-row > span {
+  flex-shrink: 0;
+}
+
+.lt-shadow-metrics .metric-row strong {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

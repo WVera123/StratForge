@@ -91,6 +91,7 @@ export default function SessionList({
             const selected = String(session.id) === String(selectedSessionId);
             const ret = sessionReturn(session);
             const status = String(session.status);
+            const shadowOf = session.shadow_of_session_id;
 
             return (
               <li key={session.id}>
@@ -103,6 +104,7 @@ export default function SessionList({
                   <span className="ts-list__row">
                     <strong>
                       {live && <span className="ts-live-badge">Live</span>}
+                      {shadowOf != null && <span className="ts-shadow-badge">Shadow</span>}
                       {nameOf(session)} <small>#{session.id}</small>
                     </strong>
                     <b className={ret < 0 ? "ts-negative" : ""}>{fmtSignedPct(ret)}</b>
@@ -122,10 +124,13 @@ export default function SessionList({
                     {session.parent_session_id && (
                       <small className="ts-list__parent">Rerun of #{session.parent_session_id}</small>
                     )}
+                    {shadowOf != null && (
+                      <small className="ts-list__parent">Follows live #{shadowOf}</small>
+                    )}
                   </span>
                 </button>
 
-                {status === "stopped" && !live && (
+                {status === "stopped" && !live && shadowOf == null && (
                   <button
                     type="button"
                     className="ts-link ts-link--pink ts-list__rerun"

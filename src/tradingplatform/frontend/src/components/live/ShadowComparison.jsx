@@ -75,7 +75,7 @@ export default function ShadowComparison({ shadow, currencies = [], currency = "
         </div>
       )}
 
-      <div className="metrics-list metrics-list-2col">
+      <div className="metrics-list metrics-list-2col lt-shadow-metrics">
         <div className="metric-row">
           <span>
             Equity difference <InfoTip text={TIPS.equity} floating />

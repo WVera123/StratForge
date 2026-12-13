@@ -101,7 +101,7 @@ class RecordingPaperSessions:
     def __init__(self):
         self.calls = []
 
-    def list_sessions(self, user_id, status=None):
+    def list_sessions(self, user_id, status=None, include_shadows=False):
         self.calls.append(user_id)
         return []
 

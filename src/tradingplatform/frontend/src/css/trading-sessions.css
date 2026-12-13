@@ -340,3 +340,24 @@
 .ts-list__new { width:100%; margin-top:10px; padding:14px 16px; border:1.5px dashed var(--ts-indigo); border-radius:12px; background:var(--ts-soft); color:var(--ts-indigo); font:600 13px "Manrope",sans-serif; cursor:pointer; transition:.15s ease; }
 .ts-list__new:hover { background:#F0F0FF; }
 .ts-list__new:focus-visible { outline:2px solid var(--ts-indigo); outline-offset:2px; }
+
+/* Shadow session of a live session (AT-14): read-only in Paper Trading. */
+.ts-shadow-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 8px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: #EEF0FB;
+  color: #3F48A8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.ts-shadow-note {
+  margin: 12px 0;
+  font-size: 13px;
+}
