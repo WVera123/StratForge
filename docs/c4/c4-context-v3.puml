@@ -1,0 +1,34 @@
+@startuml context diagram StratForge v3
+!include <C4/C4_Context>
+
+LAYOUT_WITH_LEGEND()
+
+title StratForge - System Context (na realisatie Automated Trading)
+
+Person(user, "Gebruiker", "Configureert crypto tradingstrategieën, voert previews en backtests uit, test strategieën met Paper Trading en laat ze automatisch uitvoeren met echte orders op het eigen Kraken-account.")
+
+System(stratforge, "StratForge", "Webplatform voor het configureren, backtesten en met Paper Trading testen van cryptocurrency-tradingstrategieën, en voor Automated Trading: dezelfde strategie met echte market orders via Kraken.")
+
+System_Ext(kraken_ws, "Kraken publieke WebSocket API", "Realtime candles en best bid/ask van BTC, ETH en SOL in USD en EUR (WebSocket API v2). Geen account nodig.")
+
+System_Ext(kraken, "Kraken private API", "REST API en geauthenticeerde WebSocket API van de cryptocurrency exchange Kraken: orders, uitvoeringen, saldo en posities op het account van de gebruiker.")
+
+System_Ext(authenticator, "Authenticator-app", "TOTP-app op de telefoon van de gebruiker, zoals Google of Microsoft Authenticator.")
+
+Rel(user, stratforge, "Gebruikt", "Browser / HTTPS")
+Rel(user, kraken, "Maakt een API-sleutel aan zonder opnamerechten, kan zelf handelen en de sleutel intrekken", "Website Kraken")
+Rel(user, authenticator, "Leest de 2FA-code af")
+Rel(stratforge, kraken_ws, "Ontvangt realtime marktdata", "WebSocket / WSS")
+Rel(stratforge, kraken, "Plaatst, volgt en annuleert orders met de sleutel van de gebruiker", "REST en WebSocket / HTTPS, WSS")
+
+note bottom of kraken
+  Echte orders alleen op het
+  eigen account van de
+  ontwikkelaar (praktijktest,
+  fase 6). Aanbieden aan andere
+  gebruikers vraagt een vergunning
+  en toestemming van Kraken
+  (fase 7).
+end note
+
+@enduml

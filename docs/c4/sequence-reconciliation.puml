@@ -1,0 +1,93 @@
+@startuml sequence-reconciliation
+
+title Automated Trading - Reconciliatie met Kraken
+
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+
+actor "Gebruiker" as user
+box "StratForge" #F4F6FB
+  participant "Frontend" as fe
+  participant "Backend API" as api
+  database "PostgreSQL" as db
+end box
+participant "systemd" as sysd
+box "Trading Worker (server)" #F4F6FB
+  participant "Worker-\nhoofdproces" as main
+  participant "Job Runner" as jobs
+  participant "Execution\nListener" as listener
+  participant "Reconciliation\nService" as rec
+end box
+participant "Kraken\nWebSocket API" as kws
+participant "Kraken\nREST API" as krest
+
+== Aanleiding ==
+
+sysd -> main : start (stratforge-worker.service)
+alt Opstarten van de worker
+  main -> rec : reconcile(gebruiker, "startup")\nvoor iedere gebruiker met live activiteit
+else WebSocket executions opnieuw verbonden
+  main -> listener : start
+  listener -> kws : opnieuw verbinden en abonneren op executions
+  listener -> rec : request(gebruiker, "reconnect")
+else Een eigen order is afgerond
+  main -> rec : iedere 5 seconden: run_once
+  rec -> db : gebruikers met afgeronde orders sinds de vorige run
+  db --> rec : trigger "order"
+else Iedere 5 minuten
+  main -> rec : iedere 5 seconden: run_once
+  rec -> rec : 5 minuten sinds de vorige periodieke run?\ntrigger "periodic"
+else Hervatten van een sessie
+  user -> fe : Hervatten + 2FA-code
+  fe -> api : POST /live-trading/sessions/{id}/resume
+  api -> db : opdracht in exchange_jobs (trigger "resume")
+  main -> jobs : iedere seconde: run_once
+  jobs -> db : opdracht oppakken
+  jobs -> rec : reconcile(gebruiker, "resume")
+end
+
+== Vier controles (6.4.4) ==
+
+rec -> db : reconciliation_runs: run starten
+rec -> db : 1. eigen orders die nog niet zijn afgerond
+rec -> krest : QueryOrders op txid, of OpenOrders /\nClosedOrders op cl_ord_id
+krest --> rec : status bij Kraken
+rec -> db : status en uitvoeringen van Kraken overnemen
+rec -> krest : 2. ClosedOrders sinds de vorige run (paginering)
+krest --> rec : vol_exec, cost, fee per order
+rec -> db : vergelijken met de opgeslagen fills;\nontbrekende uitvoeringen boeken
+rec -> rec : 4. orders zonder bekende cl_ord_id tellen als\nexterne activiteit; een onbekende UUID is een fout (RISK-26)
+rec -> krest : 3. BalanceEx en, voor shorts, OpenPositions
+krest --> rec : saldo per munt, open margin posities
+rec -> rec : saldo minimaal gelijk aan de posities\nvan alle live sessies?
+
+== Uitkomst ==
+
+alt Geen verschillen
+  rec -> db : run "ok"
+else Verschil dat een eigen order verklaart
+  rec -> db : stand van Kraken overgenomen,\nactiviteitenlog; sessie loopt door
+else Onverklaard verschil, of ieder verschil na "startup"
+  rec -> db : stand van Kraken overgenomen,\nsessie pauzeren (RISK-12)
+  rec -> db : melding die actie vraagt
+else Onbekende order met een UUID als cl_ord_id
+  rec -> db : alle live sessies van de gebruiker pauzeren
+end
+rec -> db : reconciliation_runs: status, verschillen, externe orders
+
+opt Aanleiding was "resume"
+  jobs -> db : opdracht afgerond, resultaat opslaan
+  api -> db : resultaat lezen (wacht op de opdracht)
+  db --> api : verschillen per sessie
+  alt Geen verschillen voor de sessie
+    api -> db : sessie en schaduwsessie hervatten
+    api --> fe : hervat
+  else Verschil
+    api --> fe : 409: sessie blijft gepauzeerd
+  end
+  fe --> user : resultaat
+end
+
+@enduml

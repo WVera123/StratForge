@@ -18,3 +18,4 @@ CLAUDE.md
 # Key pair that encrypts linked Kraken keys (Automated Trading PoC)
 secrets/
 *.pem
+/promo

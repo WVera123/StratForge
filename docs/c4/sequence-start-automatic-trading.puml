@@ -10,17 +10,22 @@ skinparam BoxPadding 8
 actor "Gebruiker" as user
 participant "Kraken\n(website)" as krakenweb
 box "StratForge" #F4F6FB
-  participant "Frontend\n(Automated Trading-pagina)" as fe #FFF4D6
+  participant "Frontend\n(Automated Trading-pagina)" as fe
   participant "Backend API" as api
   database "PostgreSQL" as db
-  participant "Market Data Worker" as worker
+  participant "Trading Worker" as worker
 end box
+participant "systemd" as sysd
 participant "Kraken API" as kraken
+
+== 0. Worker draait ==
+
+sysd -> worker : start (stratforge-worker.service)
 
 == 1. Uitleg en API-sleutel aanmaken ==
 
 user -> fe : Automated Trading-pagina openen
-fe -> api : GET gekoppeld account
+fe -> api : GET /live-trading/account
 api -> db : exchange_credentials ophalen
 db --> api : geen sleutel
 api --> fe : niet gekoppeld
@@ -33,18 +38,18 @@ krakenweb --> user : API-sleutel + private key
 user -> fe : sleutel invullen
 fe -> user : 2FA-code vragen (step-up, AUTH-06)
 user -> fe : 2FA-code
-fe -> api : POST sleutel koppelen
+fe -> api : POST /live-trading/account
 activate api
-api -> kraken : Balance
-kraken --> api : saldo (sleutel werkt)
-api -> kraken : WithdrawInfo
-alt WithdrawInfo lukt (sleutel heeft opnamerechten)
-  kraken --> api : resultaat
+api -> kraken : Balance, OpenOrders, ClosedOrders,\nAddOrder (validate), CancelOrder, GetWebSocketsToken
+kraken --> api : rechten aanwezig
+api -> kraken : WithdrawInfo met een niet-bestaande opnamesleutel
+alt Antwoord anders dan Permission denied (opnamerecht aanwezig)
+  kraken --> api : resultaat of andere fout
   api --> fe : sleutel geweigerd
   fe --> user : "Maak een sleutel zonder opnamerechten"
-else WithdrawInfo geweigerd
-  kraken --> api : EGeneral:Permission denied
-  api -> api : versleutelen met publieke sleutel\n(alleen de worker kan ontsleutelen)
+else EGeneral:Permission denied
+  kraken --> api : geen opnamerecht
+  api -> api : versleutelen met de publieke sleutel\n(alleen de worker kan ontsleutelen)
   api -> db : exchange_credentials opslaan
   api --> fe : gekoppeld (laatste 4 tekens)
   fe --> user : account gekoppeld
@@ -55,35 +60,37 @@ deactivate api
 
 alt Ga live vanuit een Paper Trading-sessie
   user -> fe : Ga live bij een Paper Trading-sessie
-  fe -> api : resultaten en checklist ophalen
 else Direct vanuit een strategie
-  user -> fe : nieuwe sessie: strategie + handelspaar kiezen
-  fe -> api : resultaten Paper Trading van deze strategie ophalen
+  user -> fe : wizard: strategie kiezen
 end
-api -> db : afgeronde trades, duur, resultaat, drawdown
-api --> fe : checklist (6.5.1)
-user -> fe : bedrag en risicolimieten instellen\n(binnen de bovengrenzen, 6.5.2)
-fe -> api : voorbereiding live sessie
+user -> fe : bedrag en risicolimieten instellen\n(standaardwaarden, geen bovengrenzen, 6.5.2)
+fe -> api : GET /live-trading/start-preview
 activate api
-api -> db : al een live sessie op dit handelspaar? (AT-15)
-api -> worker : fee-tarief opvragen
-worker -> kraken : TradeVolume
-kraken --> worker : taker fee
-worker --> api : taker fee
-api --> fe : fee, round-trip kosten, maximaal verlies
+api -> api : zelfde versie als de worker? (RISK-27)
+api -> db : opdracht in exchange_jobs: fee-tarief en saldo
+worker -> db : opdracht oppakken
+worker -> kraken : TradeVolume, BalanceEx
+kraken --> worker : taker fee, saldo
+worker -> db : resultaat opslaan
+db --> api : taker fee, beschikbaar saldo
+api -> db : Paper Trading-resultaten, drawdown backtest,\nal een live sessie op dit paar? (AT-15)
+api --> fe : kosten, maximaal verlies, standaardlimieten, checklist
 deactivate api
 fe --> user : bevestigingsscherm: bedrag, limieten, kosten,\nPaper-resultaten met beperkingen, gedrag bij storingen
-opt Minder dan 30 afgeronde trades of checklist niet gehaald
-  fe --> user : waarschuwing: resultaten zeggen weinig
+opt Criterium uit de checklist niet gehaald
+  fe --> user : waarschuwing per criterium, apart te bevestigen
+end
+opt Strategie met short posities
+  fe --> user : aparte bevestiging van spot margin (AT-12)
 end
 user -> fe : "Ik begrijp dat dit echt geld is" + 2FA-code
-fe -> api : POST live sessie starten
+fe -> api : POST /live-trading/sessions
 activate api
-api -> db : sessie (mode = live), instellingen-snapshot,\nrisicolimieten en mandaat (ATN-09) opslaan
-api -> db : schaduwsessie (Paper Trading) opslaan
+api -> api : versie, checklist en bevestigingen controleren
+api -> db : sessie (mode = live), instellingen-snapshot met het\nwerkelijke fee-tarief, risicolimieten en mandaat (ATN-09)
+api -> db : schaduwsessie (paper, shadow_of_session_id)
 api --> fe : sessie actief
 deactivate api
-worker -> db : nieuwe live sessie oppakken
 
 == 4. Sessie draait ==
 
@@ -92,58 +99,59 @@ ref over worker, kraken
   (sequence-signal-order)
 end ref
 loop Zolang de pagina open is
-  fe -> api : status, orders en equity ophalen
-  api -> db : sessie, orders, fills
+  fe -> api : sessie, orders, equity, meldingen ophalen
+  api -> db : sessie, orders, fills, notifications
   api --> fe : actuele stand
 end
 
 == 5. Pauzeren en hervatten ==
 
 user -> fe : Pauzeren
-fe -> api : POST pauzeren
-api -> db : status = paused
+fe -> api : POST pause
+api -> db : live sessie en schaduwsessie: status = paused
 note right of worker : verstuurt geen nieuwe orders;\nposities blijven staan
 user -> fe : Hervatten + 2FA-code
-fe -> api : POST hervatten
-api -> db : status = resume_requested
-worker -> kraken : reconciliatie (saldo, orders)
-alt Geen verschillen
-  worker -> db : status = active
+fe -> api : POST resume
+activate api
+api -> api : zelfde versie als de worker? (RISK-27)
+api -> db : opdracht in exchange_jobs: reconciliatie
+worker -> db : opdracht oppakken
+worker -> kraken : orderstatus, uitvoeringen, saldo, posities
+kraken --> worker : stand bij Kraken
+worker -> db : resultaat (reconciliation_runs)
+db --> api : verschillen per sessie
+alt Geen verschillen voor deze sessie
+  api -> db : live sessie en schaduwsessie: status = running
+  api --> fe : hervat
 else Verschil
-  worker -> db : blijft gepauzeerd + reden
-  api --> fe : melding met reden
+  api --> fe : stand van Kraken overgenomen,\nsessie blijft gepauzeerd
 end
+deactivate api
 
 == 6. Stoppen ==
 
 user -> fe : Stoppen
-fe -> api : POST stoppen
+fe -> api : POST stop
 api -> db : status = stopping
-worker -> worker : spreadcontrole
-worker -> kraken : market order: eigen positie verkopen
+api -> db : schaduwsessie stoppen (positie op de laatste candle)
+worker -> worker : Risk Manager (o.a. spreadcontrole)
+worker -> kraken : market order: eigen positie verkopen\n(short: terugkopen met reduce_only)
 kraken --> worker : uitvoering
 worker -> db : fill opslaan, status = stopped
-api --> fe : sessie gestopt
 
 == 7. Prestaties bekijken ==
 
 user -> fe : sessiedetails openen
-fe -> api : GET prestaties
-api -> db : orders en fills
-api -> api : SessionAnalytics: equity curve,\nmetrics, kosten, vergelijking schaduwsessie
-api --> fe : grafieken en metrics
+fe -> api : GET sessie
+api -> db : orders en fills van de live sessie en de schaduwsessie
+api -> api : SessionAnalytics: equity curve, metrics, kosten;\nvergelijking per order met de schaduwsessie
+api --> fe : grafieken, metrics en schaduwvergelijking
 
-== 8. Noodstop (op ieder moment) ==
+== 8. Noodstop ==
 
-opt Noodstop
-  user -> fe : Noodstop (niveau 1 of 2) + bevestiging, geen 2FA
-  fe -> api : POST noodstop
-  api -> db : vlag gebruiker + alle live sessies\nemergency_stopped (één transactie)
-  worker -> db : vlag gelezen
-  worker -> kraken : eigen open orders annuleren (cl_ord_id)
-  opt Niveau 2
-    worker -> kraken : eigen posities verkopen
-  end
-end
+ref over user, kraken
+  Noodstop en uitval van de worker
+  (sequence-emergency-stop)
+end ref
 
 @enduml

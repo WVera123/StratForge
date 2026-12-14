@@ -7,85 +7,125 @@ skinparam responseMessageBelowArrow true
 skinparam ParticipantPadding 12
 skinparam BoxPadding 8
 
-box "Market Data Worker (server)" #F4F6FB
+participant "systemd" as sysd
+box "Trading Worker (server)" #F4F6FB
+  participant "Worker-\nhoofdproces" as main
   participant "Market Data\nService" as mds
-  participant "Paper Trading\nEngine" as engine
+  participant "Trading Engine\n(paper en live)" as engine
   participant "Execution Core\n(signals, Portfolio)" as core
+  participant "Order Manager" as om #FFF4D6
   participant "Risk Manager" as risk #FFF4D6
-  participant "KrakenVenue /\nKraken Trading Client" as venue #FFF4D6
+  participant "Kraken Trading\nClient" as client #FFF4D6
   participant "Execution\nListener" as listener #FFF4D6
 end box
 database "PostgreSQL" as db
-participant "Kraken API" as kraken
+participant "Kraken\nWebSocket API" as kws
+participant "Kraken\nREST API" as krest
 
-== Bestaand: signaal bepalen ==
+== Opstarten ==
 
+sysd -> main : start (stratforge-worker.service)
+main -> mds : start
+mds -> kws : abonneren op ohlc en ticker
+main -> listener : start
+listener -> krest : GetWebSocketsToken
+krest --> listener : token
+listener -> kws : abonneren op executions (met token)
+
+== Signaal bepalen (gedeeld met Paper Trading) ==
+
+kws -> mds : ohlc-update: nieuwe candle begint
 mds -> engine : 1. Candle gesloten (on_candle_completed)
 activate engine
-engine -> db : 2. Claim candle voor sessie\n(trading_candle_executions)
-alt Candle al geclaimd
-  db --> engine : geen claim
-  engine --> mds : stoppen, geen nieuwe order
-else Candle nieuw
-  db --> engine : claim-ID = signal ID
-end
-
-engine -> core : 3. Strategie uitvoeren en signaal\nomzetten naar doelpositie
-core --> engine : doelpositie (long / short / geen)
-engine -> core : 4. Ordergrootte berekenen\n(Portfolio + instellingen sessie)
-core --> engine : gewenste order (zijde, hoeveelheid)
-
-== Nieuw: controleren en versturen ==
-
-engine -> risk : 5. Order controleren
-activate risk
-risk -> risk : actuele bid/ask aanwezig?\nbinnen limieten? voldoende saldo?\nboven minimale ordergrootte?
-alt Controle afgekeurd
-  risk -> db : order "rejected" + activiteitenlog
-  risk --> engine : afgekeurd
-  engine -> db : sessie automatisch pauzeren\n(bij herhaalde fouten)
-else Controle goedgekeurd
-  risk --> engine : goedgekeurd
-  deactivate risk
-
-  engine -> db : 6a. Order opslaan met status "pending"\n(client order ID = signal ID)
-  engine -> venue : 6b. Order versturen
-  activate venue
-  venue -> kraken : market order (client order ID)
-  alt Bevestiging ontvangen
-    kraken --> venue : geaccepteerd (exchange order ID)
-    venue -> db : status "open" + exchange order ID
-  else Verbinding valt weg
-    venue -> kraken : order opvragen via client order ID
-    kraken --> venue : wel of niet geplaatst
-    venue -> db : status bijwerken,\norder niet opnieuw versturen
+loop Iedere actieve sessie: live sessie en haar schaduwsessie
+  engine -> db : 2. Candle claimen voor de sessie\n(trading_candle_executions)
+  alt Candle al geclaimd
+    db --> engine : geen claim, geen order
+  else Candle nieuw
+    db --> engine : claim-ID = signal ID
+    engine -> core : 3. Strategie uitvoeren,\nsignaal omzetten naar doelpositie
+    core --> engine : doelpositie (long / short / geen)
+    engine -> core : 4. Ordergrootte berekenen\n(Portfolio, positieallocatie, instellingen)
+    core --> engine : gewenste order (zijde, hoeveelheid)
+    alt Schaduwsessie (paper)
+      engine -> db : SimulatedVenue: direct gevuld op bid/ask\nplus slippage, portfolio bijwerken
+    else Live sessie
+      engine -> db : 5. In dezelfde transactie als de claim: order opslaan\nmet status "pending", eigen UUID als client_order_id,\nverwachte prijs en referentieprijs (close van de candle)
+    end
   end
-  venue --> engine : order verstuurd
-  deactivate venue
 end
 deactivate engine
 
-== Nieuw: uitvoering verwerken ==
+== Controleren en versturen ==
 
-kraken -> listener : 7. Uitvoering(en) (executions)
+main -> om : iedere seconde: run_once
+activate om
+om -> db : orders met status "pending" en zonder sent_at
+om -> risk : 6. Order controleren (11 controles)
+activate risk
+risk -> db : noodstopvlag, onafgeronde orders,\norders per uur/24 uur, verlieslimieten
+risk -> krest : SystemStatus, BalanceEx of TradeBalance\n(vrije marge bij een short)
+krest --> risk : status trading engine, saldo
+alt Een controle faalt
+  risk --> om : geweigerd met reden
+  om -> db : status "rejected", order_rejected_risk in het\nactiviteitenlog; bij controle 5-8 en 11 de sessie pauzeren
+else Alle controles slagen
+  risk --> om : goedgekeurd
+  deactivate risk
+  om -> db : 7a. sent_at en deadline (nu + 30 s) vastleggen, commit
+  om -> client : 7b. AddOrder
+  activate client
+  client -> krest : market order met cl_ord_id = UUID, deadline,\noflags=fciq (bij een short: leverage 2 of reduce_only)
+  alt Antwoord met txid
+    krest --> client : txid
+    client --> om : geplaatst
+    om -> db : status "open", exchange_order_id
+  else Duidelijke weigering (bijv. EOrder:Insufficient funds)
+    krest --> client : foutcode
+    client --> om : geweigerd
+    om -> db : status "rejected"; bij een sleutelfout alle\nlive sessies van de gebruiker pauzeren
+  else Time-out of onduidelijke fout
+    client --> om : uitkomst onbekend
+    om -> db : status "unknown", niet opnieuw versturen
+  end
+  deactivate client
+end
+deactivate om
+
+== Uitvoering verwerken ==
+
+kws -> listener : 8. Uitvoering(en) via de feed executions
 activate listener
 loop Voor iedere (gedeeltelijke) uitvoering
-  listener -> db : fill opslaan (prijs, hoeveelheid, fee)
+  listener -> db : fill opslaan op exec_id (prijs, hoeveelheid, fee)
   listener -> db : order, positie, trades en saldo bijwerken
 end
 alt Volledig uitgevoerd
   listener -> db : status "filled"
-else Geweigerd of geannuleerd
-  listener -> db : status "rejected" / "cancelled"\n+ activiteitenlog
+else Geannuleerd of verlopen
+  listener -> db : status "canceled" / "expired"\n(uitgevoerd deel blijft geboekt)
 end
 deactivate listener
 
-== Bestaand: resultaten tonen ==
+opt Order "unknown" of geen nieuws (volgende run_once)
+  main -> om : run_once
+  om -> krest : na de deadline opzoeken op cl_ord_id\n(OpenOrders / ClosedOrders)
+  krest --> om : order of niets
+  alt Gevonden
+    om -> db : status en uitvoeringen van Kraken overnemen
+  else Niet gevonden
+    om -> db : status "not_placed"; de volgende candle beslist opnieuw
+  end
+end
+
+== Resultaten tonen ==
 
 note over db
-  8. Equity curve, metrics en grafieken worden zoals
-  bij Paper Trading berekend op basis van de opgeslagen
-  orders (SessionAnalytics, via de backend API).
+  9. Equity curve, metrics en grafieken worden zoals bij
+  Paper Trading berekend uit de opgeslagen orders
+  (SessionAnalytics, via de backend API). De vergelijking
+  met de schaduwsessie koppelt per candle de live order
+  aan de order van de schaduwsessie.
 end note
 
 @enduml

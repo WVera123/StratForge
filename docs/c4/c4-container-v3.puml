@@ -1,0 +1,50 @@
+@startuml container diagram StratForge v3
+!include <C4/C4_Container>
+
+LAYOUT_WITH_LEGEND()
+
+title StratForge - Container Diagram (na realisatie Automated Trading)
+
+Person(user, "Gebruiker", "Configureert, previewt en backtest strategieën, start Paper Trading-sessies en live sessies, en bekijkt resultaten en meldingen.")
+
+System_Ext(kraken_public, "Kraken publieke WebSocket API", "Realtime OHLC-candles (1m, 5m, 15m, 1h, 4h, 1d) en best bid/ask via wss://ws.kraken.com/v2.")
+System_Ext(kraken_private, "Kraken private API", "REST API (api.kraken.com): AddOrder, CancelOrder, QueryOrders, BalanceEx, TradeBalance, OpenPositions, TradeVolume, AssetPairs. Geauthenticeerde WebSocket API (ws-auth.kraken.com/v2): feed executions.")
+
+System_Boundary(stratforge, "Software System: StratForge") {
+
+    Container(frontend, "Frontend", "React 19, JavaScript, Vite", "Strategiebeheer, previews, backtests met kostenweergave, Paper Trading, de pagina Automated Trading (sleutel koppelen, wizard, noodstop, schaduwvergelijking), meldingen, wiki en instellingen. Access token alleen in het geheugen.")
+
+    Container(api, "Backend API", "Python, FastAPI, Pydantic", "REST API met de modules Auth, Strategy, Backtest, Market Data, Trading (Paper Trading), Live Trading, Settings en Principle. Start, pauzeert en stopt sessies, zet de noodstopvlag en controleert de heartbeat van de worker. Verstuurt zelf geen orders; heeft alleen de publieke sleutel om Kraken-sleutels te versleutelen.")
+
+    Container(worker, "Trading Worker", "Python, asyncio, WebSocket clients, systemd (run_live_trading.py)", "Eén proces op de server voor marktdata, Paper Trading en live trading. Voert bij iedere candle close de strategieën uit. Live: Risk Manager, Order Manager, Execution Listener, Reconciliation Service, opdrachten van de API (exchange_jobs) en de heartbeat met de versie van de code. Alleen dit proces heeft de private sleutel om Kraken-sleutels te ontsleutelen.")
+
+    ContainerDb(db, "PostgreSQL Database", "PostgreSQL", "Marktdata, quotes en spreadstatistieken; gebruikers, refresh tokens en auth_events; strategieën, instellingen en backtests; trading_sessions (paper, live en schaduw), orders, fills, posities en activiteitenlog; versleutelde Kraken-sleutels, exchange_jobs, exchange_api_log, reconciliation_runs, notifications, noodstopvlag en worker_heartbeat.")
+}
+
+Rel(user, frontend, "Gebruikt", "Browser / HTTPS")
+Rel(frontend, api, "Roept API-functies aan", "JSON / REST, Bearer JWT, refresh-cookie")
+
+Rel(api, db, "Leest en schrijft data, zet opdrachten en de noodstopvlag", "SQL / SQLAlchemy")
+Rel(api, kraken_private, "Controleert de rechten van een nieuwe sleutel bij het koppelen", "REST / HTTPS")
+
+Rel(worker, kraken_public, "Ontvangt live candles en bid/ask", "WebSocket")
+Rel(worker, kraken_private, "Plaatst en annuleert orders, ontvangt uitvoeringen, vergelijkt saldo en posities", "REST / HTTPS, WebSocket")
+Rel(worker, db, "Schrijft marktdata, claimt candles, slaat orders op vóór het versturen, boekt uitvoeringen, schrijft heartbeat", "SQL / SQLAlchemy")
+
+note right of api
+  Draait op de laptop van de
+  ontwikkelaar; database via
+  een SSH-tunnel. Andere versie
+  dan de worker: geen live
+  sessie starten of hervatten
+  (RISK-27).
+end note
+
+note left of db
+  Row locks en een unieke
+  candle claim per sessie.
+  Een order wordt opgeslagen
+  vóór het versturen (ATN-11).
+end note
+
+@enduml

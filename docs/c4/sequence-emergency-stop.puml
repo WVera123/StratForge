@@ -1,0 +1,84 @@
+@startuml sequence-emergency-stop
+
+title Automated Trading - Noodstop en uitval van de worker
+
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+
+actor "Gebruiker" as user
+box "StratForge" #F4F6FB
+  participant "Frontend" as fe
+  participant "Backend API\n(Notification Service)" as api
+  database "PostgreSQL" as db
+  participant "Trading Worker\n(Order Manager)" as worker
+end box
+participant "systemd" as sysd
+participant "Kraken API" as kraken
+participant "Kraken\n(website)" as krakenweb
+
+== Worker draait ==
+
+sysd -> worker : start (stratforge-worker.service)
+
+== Noodstop (niveau 1 of 2) ==
+
+user -> fe : Noodstop + bevestiging (geen 2FA)
+fe -> api : POST /live-trading/emergency-stop (level)
+activate api
+api -> db : in één transactie: noodstopvlag van de gebruiker,\nalle live sessies emergency_stopped, activiteitenlog
+api -> db : melding "Emergency stop level x activated"
+api --> fe : noodstop actief, gestopte sessies
+deactivate api
+note right of db
+  Werkt ook als de worker niet draait:
+  de vlag staat in de database (RISK-10).
+end note
+
+loop Iedere seconde, per sessie met emergency_stopped
+  worker -> db : vlag en onafgeronde orders lezen
+  worker -> db : opgeslagen, nog niet verstuurde orders: "not_placed"
+  worker -> kraken : CancelOrder op cl_ord_id van eigen open orders\n(nooit CancelAll)
+  opt Niveau 2 en geen onafgeronde orders meer
+    worker -> worker : Risk Manager: controle 1 laat de exit van\nniveau 2 door; spreadcontrole blijft gelden
+    worker -> kraken : market order: eigen positie verkopen,\nshort terugkopen met reduce_only
+    kraken --> worker : uitvoering (via executions)
+    worker -> db : fill en positie bijwerken
+  end
+end
+
+== Opheffen ==
+
+user -> fe : Noodstop opheffen + 2FA-code
+fe -> api : DELETE /live-trading/emergency-stop
+api -> db : vlag verwijderen, sessies op paused
+api --> fe : noodstop opgeheven
+fe --> user : sessies gepauzeerd
+note right of api : hervatten per sessie, na een reconciliatie\nzonder verschillen (RISK-08)
+
+== Uitval van de worker ==
+
+loop Iedere 10 seconden
+  worker -> db : heartbeat met de versie van de code
+end
+worker -[#red]x worker : worker valt uit
+loop Iedere 10 seconden
+  api -> db : laatste heartbeat lezen
+  alt Heartbeat ouder dan 60 seconden
+    api -> db : melding worker_down voor iedere gebruiker\nmet een actieve live sessie (één per storing)
+  end
+end
+fe -> api : meldingen en workerstatus ophalen
+api --> fe : worker draait niet
+fe --> user : melding met wat zelf op Kraken kan:\norders annuleren, verkopen, sleutel intrekken
+opt Gebruiker grijpt in
+  user -> krakenweb : orders annuleren, positie sluiten\nof API-sleutel intrekken
+end
+sysd -> worker : herstart
+worker -> db : eerst de noodstopvlag lezen
+worker -> kraken : reconciliatie bij het opstarten
+kraken --> worker : orders, saldo en posities
+worker -> db : een sessie met een verschil pauzeren
+
+@enduml

@@ -1,0 +1,75 @@
+@startuml sequence-paper-trading-candle
+
+title Paper Trading - Verwerking van een candle close
+
+skinparam sequenceMessageAlign left
+skinparam responseMessageBelowArrow true
+skinparam ParticipantPadding 12
+skinparam BoxPadding 8
+
+participant "Kraken publieke\nWebSocket API" as kraken
+participant "systemd" as sysd
+box "Trading Worker (server)" #F4F6FB
+  participant "Worker-\nhoofdproces" as main
+  participant "Kraken WebSocket\nClient" as ws
+  participant "Market Data\nService" as mds
+  participant "Trading Engine\n(TradingSessionService)" as engine
+  participant "Execution Core\n(signals, Portfolio,\nfill model, CostModel)" as core
+end box
+database "PostgreSQL" as db
+
+== Opstarten ==
+
+sysd -> main : start (stratforge-worker.service)
+main -> mds : start
+mds -> ws : verbinden
+ws -> kraken : abonneren op ohlc en ticker
+
+== Marktdata ontvangen ==
+
+kraken -> ws : ohlc (1m, 5m, 15m, 1h, 4h, 1d) en ticker
+ws -> mds : candle-update, bid/ask
+mds -> db : candle (upsert) en quote opslaan,\nspreadstatistiek per minuut
+alt Nieuwe candle begint
+  mds -> engine : on_candle_completed(vorige, huidige)
+  activate engine
+end
+
+== Candle verwerken ==
+
+engine -> engine : geen gat tussen de candles,\ngeen candle uit een snapshot na reconnect?
+engine -> db : sessies die lopen of gepauzeerd zijn
+loop Iedere sessie op dit instrument en timeframe
+  alt Sessie loopt
+    engine -> db : candle claimen (trading_candle_executions)
+    alt Candle al geclaimd
+      db --> engine : geen claim, sessie overslaan
+    else Candle nieuw
+      db --> engine : signal ID
+      engine -> db : candles inclusief warm-up laden
+      engine -> core : strategie uitvoeren, signaal\nomzetten naar doelpositie
+      core --> engine : doelpositie
+      engine -> db : sessie vergrendelen (FOR UPDATE)
+      engine -> core : rebalance: ordergrootte (positieallocatie,\nfixed of compounding), minimale ordergrootte Kraken
+      core -> core : SimulatedVenue: vullen op bid/ask plus slippage,\nfee volgens CostModel (ook margin kosten bij een short)
+      core --> engine : fills en trades
+      engine -> db : orders, trades, posities en cash opslaan\nmet het signal ID; overgeslagen orders in het\nactiviteitenlog (order_skipped)
+    end
+  else Sessie gepauzeerd
+    engine -> db : open posities herwaarderen op de close
+  end
+end
+opt Timeframe 1m
+  engine -> db : open posities van sessies op langere\ntimeframes herwaarderen op de laatste prijs
+end
+deactivate engine
+
+== Resultaten bekijken (via de Backend API) ==
+
+note over db
+  De Backend API berekent uit de opgeslagen orders de equity curve,
+  drawdown, metrics en kosten (SessionAnalytics) en de gecombineerde
+  portfolio over alle sessies.
+end note
+
+@enduml
