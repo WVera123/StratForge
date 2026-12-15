@@ -12,6 +12,7 @@ import {
 } from "lightweight-charts";
 import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
 import ChartFocusBar from "./ChartFocusBar";
+import "../../css/charts.css";
 
 
 function resizeChart(

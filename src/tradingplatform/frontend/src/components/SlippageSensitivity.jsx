@@ -102,7 +102,7 @@ export default function SlippageSensitivity({
   const shortDate = (value) => (value ? new Date(value).toLocaleDateString() : "—");
 
   return (
-    <section className="slip-sensitivity">
+    <section className="sf-card slip-sensitivity">
       <header className="slip-sensitivity__header">
         <div>
           <h3>Slippage sensitivity</h3>
@@ -120,7 +120,7 @@ export default function SlippageSensitivity({
             <span>Slippage levels (bps)</span>
             <input value={bpsText} onChange={(event) => setBpsText(event.target.value)} />
           </label>
-          <button type="button" onClick={run} disabled={!canRun}>
+          <button type="button" onClick={run} disabled={!canRun} className="sf-button sf-button--primary">
             {loading ? "Running…" : data ? "Re-run" : "Run analysis"}
           </button>
         </div>
@@ -151,7 +151,7 @@ export default function SlippageSensitivity({
           </div>
 
           {depletedRows.length > 0 && (
-            <div className="slip-sensitivity__note" role="note">
+            <div className="sf-alert sf-alert--warning" role="note">
               <strong>
                 Account used up in {depletedRows.length === rows.length ? "every run" : `${depletedRows.length} of ${rows.length} runs`}
               </strong>
@@ -182,13 +182,13 @@ export default function SlippageSensitivity({
               <tbody>
                 {rows.map((row) => {
                   const ret = Number(row.total_return_percentage);
-                  const tone = ret > 0 ? "text-positive" : ret < 0 ? "text-negative" : "";
+                  const tone = ret > 0 ? "sf-value--positive" : ret < 0 ? "sf-value--negative" : "";
                   return (
                     <tr key={row.slippage_bps} className={row.is_current_setting ? "slip-sensitivity__current" : ""}>
                       <td className="sf-table__primary">
                         {num(row.slippage_bps, 1)} bps
                         <small> ({pct(row.slippage_percentage, 3)})</small>
-                        {row.is_current_setting && <span className="slip-sensitivity__tag">current</span>}
+                        {row.is_current_setting && <span className="sf-pill slip-sensitivity__tag">current</span>}
                       </td>
                       <td className={tone}>
                         {pct(ret)}

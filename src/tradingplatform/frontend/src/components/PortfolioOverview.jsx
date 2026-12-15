@@ -11,7 +11,7 @@ const money = (value, currency = "USD") => {
 function Metric({ label, value, note, tone, tip }) {
   return (
     <article className="sf-metric-card">
-      <span className="sf-metric-card__label">{label}{tip && <> <InfoTip text={tip} /></>}</span>
+      <span>{label}{tip && <> <InfoTip text={tip} /></>}</span>
       <strong className={tone ? `sf-value--${tone}` : ""}>{value}</strong>
       {note && <small>{note}</small>}
     </article>

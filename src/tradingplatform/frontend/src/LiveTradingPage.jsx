@@ -25,10 +25,10 @@ const LIVE_ENDPOINTS = {
 };
 
 const STEPS = [
-  { n: "01", tone: "indigo", title: "Link Kraken", text: "A key without withdrawal rights" },
-  { n: "02", tone: "teal", title: "Go live", text: "From Paper Trading or a strategy" },
-  { n: "03", tone: "amber", title: "Confirm", text: "Costs, limits and checklist, with 2FA" },
-  { n: "04", tone: "pink", title: "Monitor", text: "Pauses on problems; emergency stop anytime" },
+  { n: "01", title: "Link Kraken", text: "A key without withdrawal rights" },
+  { n: "02", title: "Go live", text: "From Paper Trading or a strategy" },
+  { n: "03", title: "Confirm", text: "Costs, limits and checklist, with 2FA" },
+  { n: "04", title: "Monitor", text: "Pauses on problems; emergency stop anytime" },
 ];
 
 // Automated Trading (research document 8.5 and 8.7): the same strategies and
@@ -155,7 +155,7 @@ export default function LiveTradingPage({
       <header className="session-page__header">
         <div className="session-page__heading">
           <h1>
-            Automated Trading <span className="ts-live-badge">Real money</span>
+            Automated Trading <span className="sf-pill sf-pill--warning">Real money</span>
           </h1>
           <p className="session-page__subtitle">
             Run your strategies with real orders on your own Kraken account. Same strategy code as your backtests
@@ -180,7 +180,7 @@ export default function LiveTradingPage({
               onClick={() => setWizardOpen(true)}
               disabled={emergencyActive}
             >
-              New live session +
+              New live session
             </button>
           )}
         </div>
@@ -196,7 +196,7 @@ export default function LiveTradingPage({
       )}
 
       {worker && !workerAlive && hasActive && (
-        <div className="lt-banner lt-banner--emergency" role="alert">
+        <div className="sf-alert sf-alert--warning lt-banner" role="alert">
           <div>
             <strong>The live trading worker is not running.</strong>
             <span>
@@ -209,7 +209,7 @@ export default function LiveTradingPage({
       )}
 
       {worker && !workerAlive && !hasActive && linked && (
-        <div className="lt-banner lt-banner--info">
+        <div className="sf-alert lt-banner">
           <div>
             <strong>The live trading worker is not running.</strong>
             <span>
@@ -221,7 +221,7 @@ export default function LiveTradingPage({
       )}
 
       {worker && workerAlive && worker.version_match === false && (
-        <div className="lt-banner lt-banner--emergency" role="alert">
+        <div className="sf-alert sf-alert--warning lt-banner" role="alert">
           <div>
             <strong>The API and the live trading worker run different versions.</strong>
             <span>
@@ -234,7 +234,7 @@ export default function LiveTradingPage({
       )}
 
       {worker && workerAlive && worker.live_trading_enabled === false && (
-        <div className="lt-banner lt-banner--info">
+        <div className="sf-alert lt-banner">
           <div>
             <strong>Real orders are switched off on this server.</strong>
             <span>
@@ -255,8 +255,8 @@ export default function LiveTradingPage({
         <>
           <ol className="ts-steps" aria-label="How Automated Trading works">
             {STEPS.map((step) => (
-              <li key={step.n} className={`sf-card ts-steps__item ts-tone--${step.tone}`}>
-                <span className="ts-badge">{step.n}</span>
+              <li key={step.n} className={"sf-card ts-steps__item"}>
+                <span className="sf-step-number">{step.n}</span>
                 <span>
                   <strong>{step.title}</strong>
                   <small>{step.text}</small>
@@ -377,7 +377,7 @@ export default function LiveTradingPage({
               {session.status === "running" && (
                 <button
                   type="button"
-                  className="sf-button ts-button--pink-outline"
+                  className="sf-button sf-button--secondary"
                   onClick={async () => {
                     setConfirmStop(false);
                     await sessionAction("pause");
@@ -389,7 +389,7 @@ export default function LiveTradingPage({
 
               <button
                 type="button"
-                className="sf-button ts-button--pink"
+                className="sf-button sf-button--danger"
                 onClick={async () => {
                   setConfirmStop(false);
                   await sessionAction("stop");

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import "../css/account.css";
+import "../css/settings.css";
 import { account } from "../helpers/auth";
 import { useAuth } from "../hooks/useAuth";
 
@@ -9,14 +9,14 @@ const MIN_PASSWORD_LENGTH = 8;
 function StatusMessage({ error, success }) {
   if (error) {
     return (
-      <p className="account-message account-message-error" role="alert">
+      <p className="sf-alert sf-alert--error" role="alert">
         {error}
       </p>
     );
   }
 
   if (success) {
-    return <p className="account-message account-message-success">{success}</p>;
+    return <p className="sf-alert sf-alert--success">{success}</p>;
   }
 
   return null;
@@ -79,13 +79,13 @@ function RecoveryCodes({ codes, onDone }) {
         ))}
       </ol>
       <div className="account-actions">
-        <button type="button" className="button button-outline" onClick={copy}>
+        <button type="button" className="sf-button sf-button--secondary" onClick={copy}>
           {copied ? "Copied" : "Copy"}
         </button>
-        <button type="button" className="button button-outline" onClick={download}>
+        <button type="button" className="sf-button sf-button--secondary" onClick={download}>
           Download .txt
         </button>
-        <button type="button" className="button" onClick={onDone}>
+        <button type="button" className="sf-button sf-button--primary" onClick={onDone}>
           I have saved them
         </button>
       </div>
@@ -129,7 +129,7 @@ function PasswordCard({ twoFactorEnabled }) {
   }
 
   return (
-    <section className="settings-card">
+    <section className="sf-card settings-card">
       <div className="settings-card-header">
         <h2>Change password</h2>
       </div>
@@ -180,7 +180,7 @@ function PasswordCard({ twoFactorEnabled }) {
         </div>
         <StatusMessage error={error} success={success} />
         <div className="account-actions">
-          <button type="submit" className="button" disabled={busy}>
+          <button type="submit" className="sf-button sf-button--primary" disabled={busy}>
             {busy ? "Saving…" : "Change password"}
           </button>
         </div>
@@ -254,10 +254,10 @@ export function TwoFactorCard({ user, onChanged }) {
   const enabled = user?.two_factor_enabled;
 
   return (
-    <section className="settings-card">
+    <section className="sf-card settings-card">
       <div className="settings-card-header account-card-header">
         <h2>Two-step verification</h2>
-        <span className={`account-badge ${enabled ? "account-badge-on" : ""}`}>{enabled ? "On" : "Off"}</span>
+        <span className={`sf-pill ${enabled ? "sf-pill--info" : ""}`}>{enabled ? "On" : "Off"}</span>
       </div>
 
       {mode === "codes" && <RecoveryCodes codes={recoveryCodes} onDone={finishCodes} />}
@@ -270,7 +270,7 @@ export function TwoFactorCard({ user, onChanged }) {
           </p>
           <StatusMessage error={error} success={success} />
           <div className="account-actions">
-            <button type="button" className="button" onClick={startSetup} disabled={busy}>
+            <button type="button" className="sf-button sf-button--primary" onClick={startSetup} disabled={busy}>
               {busy ? "Preparing…" : "Set up two-step verification"}
             </button>
           </div>
@@ -290,7 +290,7 @@ export function TwoFactorCard({ user, onChanged }) {
               src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(setup.qr_svg)}`}
             />
             <div className="account-secret">
-              <span>Setup key</span>
+              <span className="sf-label">Setup key</span>
               <code>{setup.secret.match(/.{1,4}/g).join(" ")}</code>
             </div>
           </div>
@@ -314,10 +314,10 @@ export function TwoFactorCard({ user, onChanged }) {
           </div>
           <StatusMessage error={error} />
           <div className="account-actions">
-            <button type="submit" className="button" disabled={busy}>
+            <button type="submit" className="sf-button sf-button--primary" disabled={busy}>
               {busy ? "Checking…" : "Turn on"}
             </button>
-            <button type="button" className="button button-outline" onClick={() => reset("idle")}>
+            <button type="button" className="sf-button sf-button--secondary" onClick={() => reset("idle")}>
               Cancel
             </button>
           </div>
@@ -337,7 +337,7 @@ export function TwoFactorCard({ user, onChanged }) {
           </p>
           <StatusMessage error={error} success={success} />
           <div className="account-actions">
-            <button type="button" className="button button-outline" onClick={() => reset("regenerate")}>
+            <button type="button" className="sf-button sf-button--secondary" onClick={() => reset("regenerate")}>
               New recovery codes
             </button>
           </div>
@@ -350,10 +350,10 @@ export function TwoFactorCard({ user, onChanged }) {
           <CodeInput id="regenerateCode" value={code} onChange={setCode} />
           <StatusMessage error={error} />
           <div className="account-actions">
-            <button type="submit" className="button" disabled={busy}>
+            <button type="submit" className="sf-button sf-button--primary" disabled={busy}>
               {busy ? "Creating…" : "Create new codes"}
             </button>
-            <button type="button" className="button button-outline" onClick={() => reset("idle")}>
+            <button type="button" className="sf-button sf-button--secondary" onClick={() => reset("idle")}>
               Cancel
             </button>
           </div>
@@ -375,7 +375,7 @@ export default function AccountSettings() {
 
   return (
     <>
-      <section className="settings-card">
+      <section className="sf-card settings-card">
         <div className="settings-card-header">
           <h2>Account</h2>
         </div>
@@ -387,7 +387,7 @@ export default function AccountSettings() {
             <strong>{user?.name}</strong>
             <span>{user?.email}</span>
           </div>
-          <button type="button" className="button button-outline account-logout" onClick={logout}>
+          <button type="button" className="sf-button sf-button--secondary account-logout" onClick={logout}>
             Log out
           </button>
         </div>

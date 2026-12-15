@@ -210,7 +210,7 @@ export default function RuleBasedParameters({
 
             <div className="rule-palette-box">
 
-                <span className="rule-palette-title">
+                <span className="sf-label rule-palette-title">
                     Click words to build your custom statement:
                 </span>
 
@@ -222,7 +222,7 @@ export default function RuleBasedParameters({
                             <button
                                 key={`${chip.type}-${chip.value}-${index}`}
                                 type="button"
-                                className="rule-chip-btn"
+                                className="sf-button sf-button--secondary sf-button--small"
                                 onClick={() =>
                                     handleAddToken(chip)
                                 }

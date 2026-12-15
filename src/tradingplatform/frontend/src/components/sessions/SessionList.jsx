@@ -66,7 +66,7 @@ export default function SessionList({
 
       {sessions.length === 0 ? (
         <div className="ts-list__empty">
-          <span className="ts-caps">Getting started</span>
+          <span className="sf-label">Getting started</span>
           <strong>No sessions yet.</strong>
           <span>
             {live
@@ -103,11 +103,10 @@ export default function SessionList({
                 >
                   <span className="ts-list__row">
                     <strong>
-                      {live && <span className="ts-live-badge">Live</span>}
-                      {shadowOf != null && <span className="ts-shadow-badge">Shadow</span>}
+                      {shadowOf != null && <span className="sf-pill sf-pill--info">Shadow</span>}
                       {nameOf(session)} <small>#{session.id}</small>
                     </strong>
-                    <b className={ret < 0 ? "ts-negative" : ""}>{fmtSignedPct(ret)}</b>
+                    <b className={ret < 0 ? "sf-value--negative" : ""}>{fmtSignedPct(ret)}</b>
                   </span>
 
                   <span className="ts-list__meta">
@@ -118,7 +117,7 @@ export default function SessionList({
                   </span>
 
                   <span className="ts-list__row">
-                    <span className={`ts-status ts-status--${statusTone(status)}`}>
+                    <span className={`sf-pill sf-status--${statusTone(status)}`}>
                       {status === "stopped" ? "Stopped · final" : STATUS_LABELS[status] ?? status}
                     </span>
                     {session.parent_session_id && (
@@ -133,7 +132,7 @@ export default function SessionList({
                 {status === "stopped" && !live && shadowOf == null && (
                   <button
                     type="button"
-                    className="ts-link ts-link--pink ts-list__rerun"
+                    className="sf-link sf-link--plain ts-list__rerun"
                     onClick={() => onRunAgain(session.id)}
                     disabled={busy}
                   >

@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 
 import InfoTip from "../InfoTip";
-import "../../css/live-trading.css";
 import {
   TIPS,
   TIMEFRAME_WORDS,
@@ -162,7 +161,7 @@ export function AssumptionChips({ settings, onOpenSettings, note }) {
 
   return (
     <div className="ts-assumptions">
-      <span className="ts-caps ts-caps--teal">Execution assumptions · read-only</span>
+      <span className="sf-label">Execution assumptions · read-only</span>
       <div className="ts-chips">
         {chips.map((chip) => (
           <span className="ts-chip" key={chip.label}>
@@ -202,9 +201,9 @@ export default function SessionHeader({
         <div>
           <div className="ts-header__title">
             <h2>{name}</h2>
-            {live && <span className="ts-live-badge">Live · real money</span>}
-            {shadowOf != null && <span className="ts-shadow-badge">Shadow of live #{shadowOf}</span>}
-            <span className={`ts-status ts-status--${statusTone(status)}`}>
+            {live && <span className="sf-pill sf-pill--warning">Live · real money</span>}
+            {shadowOf != null && <span className="sf-pill sf-pill--info">Shadow of live #{shadowOf}</span>}
+            <span className={`sf-pill sf-status--${statusTone(status)}`}>
               {status === "stopped" ? "Stopped · final result" : STATUS_LABELS[status] ?? status}
             </span>
           </div>
@@ -217,34 +216,34 @@ export default function SessionHeader({
         {shadowOf == null && (
           <div className="ts-header__actions">
             {status === "running" && (
-              <button type="button" className="sf-button ts-button--pink-outline" onClick={onPause} disabled={busy}>
+              <button type="button" className="sf-button sf-button--secondary" onClick={onPause} disabled={busy}>
                 Pause
               </button>
             )}
             {status === "paused" && (
-              <button type="button" className="sf-button ts-button--pink" onClick={onResume} disabled={busy}>
+              <button type="button" className="sf-button sf-button--secondary" onClick={onResume} disabled={busy}>
                 Resume
               </button>
             )}
             {canStop && (
-              <button type="button" className="sf-button ts-button--pink-outline" onClick={onStop} disabled={busy}>
+              <button type="button" className="sf-button sf-button--danger-outline" onClick={onStop} disabled={busy}>
                 Stop
               </button>
             )}
             {status === "stopped" && !live && (
-              <button type="button" className="sf-button ts-button--pink" onClick={onRunAgain} disabled={busy}>
+              <button type="button" className="sf-button sf-button--secondary" onClick={onRunAgain} disabled={busy}>
                 Run again ↻
               </button>
             )}
             {!live && onGoLive && (
               <button
                 type="button"
-                className="sf-button ts-button--live"
+                className="sf-button sf-button--soft"
                 onClick={onGoLive}
                 disabled={busy}
                 title="Start a live session with real money and the same strategy"
               >
-                Go live →
+                Go live
               </button>
             )}
           </div>

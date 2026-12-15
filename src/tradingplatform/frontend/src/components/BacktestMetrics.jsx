@@ -3,6 +3,7 @@ import React from "react";
 import { calculateBacktestMetrics } from "../helpers/metricsHelper";
 import CostBreakdown from "./CostBreakdown";
 import InfoTip from "./InfoTip";
+import "../css/backtest-metrics.css";
 
 function BacktestMetrics({
     metrics,
@@ -31,7 +32,7 @@ function BacktestMetrics({
 
     return (
         <div className="metrics-comparison">
-            <div className="backtest-metrics-card">
+            <div className="sf-card backtest-metrics-card">
                 <div className="exit-reasons-header">
                     <h4>Performance Breakdown</h4>
                 </div>
@@ -49,7 +50,7 @@ function BacktestMetrics({
                 </div>
             </div>
 
-            <div className="backtest-metrics-card">
+            <div className="sf-card backtest-metrics-card">
                 <div className="exit-reasons-header">
                     <h4>Exit Reasons Breakdown</h4>
                 </div>

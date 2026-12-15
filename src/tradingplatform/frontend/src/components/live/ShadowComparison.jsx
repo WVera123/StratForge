@@ -67,7 +67,7 @@ export default function ShadowComparison({ shadow, currencies = [], currency = "
       </div>
 
       {shadow.slippage_advice && (
-        <div className="lt-banner lt-banner--info" role="status">
+        <div className="sf-alert lt-banner" role="status">
           <div>
             <strong>Slippage is higher than your setting</strong>
             <span>{shadow.slippage_advice.message}</span>

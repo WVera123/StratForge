@@ -176,7 +176,7 @@ export default function OpenOrders({
                   {order.side ?? order.action ?? "—"}
                   {/* A short goes through Kraken spot margin (6.2.2). */}
                   {live && order.leverage ? (
-                    <span className="lt-margin-tag" title={`Spot margin, leverage ${order.leverage}`}>
+                    <span className="sf-pill" title={`Spot margin, leverage ${order.leverage}`}>
                       {order.reduce_only ? "close short" : "short"}
                     </span>
                   ) : null}
@@ -209,7 +209,7 @@ export default function OpenOrders({
                 )}
 
                 <td title={order.status_reason ?? undefined}>
-                  <span className="sf-status sf-status--neutral">
+                  <span className="sf-pill">
                     {String(order.status ?? "Pending").replaceAll("_", " ")}
                   </span>
                 </td>

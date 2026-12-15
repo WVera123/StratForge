@@ -80,7 +80,7 @@ export default function StrategyParameters({
 
         <button
           type="button"
-          className="button-purple feature-library-open-button"
+          className="sf-button sf-button--primary feature-library-open-button"
           onClick={() => setIsLibraryOpen(true)}>Open feature library
         </button>
       </div>
@@ -88,7 +88,7 @@ export default function StrategyParameters({
         <div className="feature-library-selection-summary">
           <span className="feature-library-summary-dot" />
           {selectedCount} {selectedCount === 1 ? "feature" : "features"} selected
-          <button
+          <button className="sf-link"
             type="button"
             onClick={() => setIsLibraryOpen(true)}
           >

@@ -32,7 +32,7 @@ export default class ErrorBoundary extends Component {
     if (fallback !== undefined) return fallback;
 
     return (
-      <div className="error-message" role="alert">
+      <div className="sf-alert sf-alert--error" role="alert">
         <strong>{title}</strong>
         <p>{error.message || String(error)}</p>
         <button type="button" onClick={() => window.location.reload()}>

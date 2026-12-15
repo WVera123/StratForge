@@ -1176,46 +1176,46 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     };
 
     return (
-      <div className="trade-details-card">
+      <div className="sf-card trade-details-card">
         <div className="trade-details-header">
           <h3>Trade Breakdown</h3>
-          <span className={`trade-status-pill ${statusClass}`}>{statusText}</span>
+          <span className={`sf-pill ${statusClass}`}>{statusText}</span>
         </div>
         <div className="trade-details-grid">
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Direction</span>
+            <span className="sf-label trade-metric-label">Direction</span>
             <span className="trade-metric-value" style={{ textTransform: 'capitalize' }}>{entry?.action || "Unknown"}</span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Entry Date</span>
+            <span className="sf-label trade-metric-label">Entry Date</span>
             <span className="trade-metric-value">{entryDate}</span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Exit Date</span>
+            <span className="sf-label trade-metric-label">Exit Date</span>
             <span className="trade-metric-value">{!isOpen ? exitDate : "Pending"}</span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Holding Time</span>
+            <span className="sf-label trade-metric-label">Holding Time</span>
             <span className="trade-metric-value">{holdingTime}</span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Gross P&L</span>
+            <span className="sf-label trade-metric-label">Gross P&L</span>
             <span className={`trade-metric-value ${!isOpen ? (grossPnl >= 0 ? 'text-positive' : 'text-negative') : ''}`}>
               {!isOpen ? `${grossPnl >= 0 ? '+' : ''}${sign}${grossPnl.toFixed(2)}` : "-"}
             </span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Total Fees</span>
-            <span className="trade-metric-value text-gray">{sign}{fees.toFixed(2)}</span>
+            <span className="sf-label trade-metric-label">Total Fees</span>
+            <span className="trade-metric-value sf-text-muted">{sign}{fees.toFixed(2)}</span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Net P&L</span>
+            <span className="sf-label trade-metric-label">Net P&L</span>
             <span className={`trade-metric-value ${!isOpen ? (netPnl >= 0 ? 'text-positive' : 'text-negative') : ''}`}>
               {!isOpen ? `${netPnl >= 0 ? '+' : ''}${sign}${netPnl.toFixed(2)}` : "-"}
             </span>
           </div>
           <div className="trade-metric-group">
-            <span className="trade-metric-label">Execution</span>
+            <span className="sf-label trade-metric-label">Execution</span>
             <span className="trade-metric-value">Market</span>
           </div>
         </div>
@@ -1307,46 +1307,44 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
       {showRenameChoice && (
         <div
-          className="error-modal-overlay"
+          className="sf-modal-backdrop"
           onClick={isSaving ? undefined : () => setShowRenameChoice(false)}
         >
           <div
-            className="error-modal"
+            className="sf-modal"
             role="dialog"
             aria-modal="true"
             aria-labelledby="rename-choice-title"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="error-modal-content">
-              <h2 id="rename-choice-title">Rename or save a copy?</h2>
-              <p>
-                You changed the title from "{savedTitle}" to "{strategyName.trim()}".
-                Rename this strategy, or save the changes as a new copy and keep "{savedTitle}" as it was?
-              </p>
-            </div>
+            <h2 id="rename-choice-title">Rename or save a copy?</h2>
+            <p>
+              You changed the title from "{savedTitle}" to "{strategyName.trim()}".
+              Rename this strategy, or save the changes as a new copy and keep "{savedTitle}" as it was?
+            </p>
 
-            <div className="error-modal-actions">
+            <div className="sf-modal__actions">
               <button
                 type="button"
-                className="error-modal-close"
-                onClick={() => saveAndPreview("update")}
-                disabled={isSaving}
-              >
-                Rename strategy
-              </button>
-              <button
-                type="button"
-                className="error-modal-close"
+                className="sf-button sf-button--secondary"
                 onClick={() => saveAndPreview("copy")}
                 disabled={isSaving}
               >
                 Save as copy
               </button>
+              <button
+                type="button"
+                className="sf-button sf-button--primary"
+                onClick={() => saveAndPreview("update")}
+                disabled={isSaving}
+              >
+                Rename strategy
+              </button>
             </div>
 
             <button
               type="button"
-              className="error-modal-dismiss"
+              className="sf-modal__dismiss"
               onClick={() => setShowRenameChoice(false)}
               disabled={isSaving}
               aria-label="Close modal"
@@ -1359,16 +1357,12 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
       {builderMode === "edit" && !selectedStrategyId && (
         <section className="strategy-selection">
-          <div className="strategy-selection-card">
+          <div className="sf-card strategy-selection-card">
             <h2>Edit Existing Strategy</h2>
             <p>Select a saved strategy to load its configuration.</p>
 
             {error && errorContext === "selection" && (
-              <div className="workspace-context-error" role="alert" style={{
-                marginBottom: "12px", padding: "12px 16px", borderRadius: "10px",
-                background: "#FFF4F2", border: "1px solid #F3C5BE",
-                color: "#9F3025", fontSize: "14px", lineHeight: 1.5
-              }}>{error}</div>
+              <div className="sf-alert sf-alert--error" role="alert">{error}</div>
             )}
 
             <div className="form-group">
@@ -1398,7 +1392,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               <p>No saved strategies were found.</p>
             )}
 
-            <button className="button-purple" onClick={onClose}>
+            <button className="sf-button sf-button--secondary" onClick={onClose}>
               Back
             </button>
           </div>
@@ -1423,17 +1417,17 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
           <nav className="workflow-stepper">
             {[
-              { id: "step-configure", number: "01", title: "Create & configure", text: "Choose your principle, asset and indicators.", color: "purple" },
-              { id: "step-preview", number: "02", title: "Preview signals", text: "Inspect price overlays and entry signals.", color: "teal" },
-              { id: "step-backtest", number: "03", title: "Run backtest", text: "Test performance on historical data.", color: "amber" },
-              { id: "step-review", number: "04", title: "Review & refine", text: "Review risk, adjust parameters and rerun.", color: "pink" }
+              { id: "step-configure", number: "01", title: "Create & configure", text: "Choose your principle, asset and indicators.", color: "sf-step--build" },
+              { id: "step-preview", number: "02", title: "Preview signals", text: "Inspect price overlays and entry signals.", color: "sf-step--preview" },
+              { id: "step-backtest", number: "03", title: "Run backtest", text: "Test performance on historical data.", color: "sf-step--backtest" },
+              { id: "step-review", number: "04", title: "Review & refine", text: "Review risk, adjust parameters and rerun.", color: "sf-step--review" }
             ].map((step) => (
               <button
                 key={step.id}
                 className={`workflow-step ${step.color}`}
                 onClick={() => navigateToStep(step.id)}
               >
-                <span className="workflow-step-icon">{step.number}</span>
+                <span className="sf-step-number">{step.number}</span>
                 <span className="workflow-step-copy">
                   <strong>{step.title}</strong>
                   <small>{step.text}</small>
@@ -1444,10 +1438,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
           <section
             id="step-configure"
-            className="workspace-section configuration-section"
+            className="workspace-section configuration-section sf-step--build"
           >
             <div className="workspace-section-heading">
-              <div className="workspace-section-number purple">01</div>
+              <div className="sf-step-number sf-step--build">01</div>
               <div>
                 <h2>Create & configure</h2>
                 <p>
@@ -1455,18 +1449,14 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   strategy or edit the configuration below.
                 </p>
               </div>
-              <span className="section-status">
+              <span className="sf-pill sf-pill--step sf-step--build section-status">
                 {hasUnsavedChanges ? "Unsaved changes" : "Configuration ready"}
               </span>
             </div>
             {error && errorContext === "configuration" && (
-              <div className="workspace-context-error" role="alert" style={{
-                marginTop: "16px", padding: "12px 16px", borderRadius: "10px",
-                background: "#FFF4F2", border: "1px solid #F3C5BE",
-                color: "#9F3025", fontSize: "14px", lineHeight: 1.5
-              }}>{error}</div>
+              <div className="sf-alert sf-alert--error" role="alert">{error}</div>
             )}
-            <div className="workspace-card">
+            <div className="sf-card workspace-card">
 
               <div className="configuration-card-heading">
                 <div>
@@ -1477,21 +1467,19 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </div>
                 <div className="workspace-header-actions">
                   {saveSuccess && (
-                    <span className="workspace-success">
-                      <span className="status-dot" />
-                      Strategy saved
+                    <span className="sf-pill sf-pill--saved">Strategy saved
                     </span>
                   )}
 
                   <button
-                    className="button-purple"
+                    className="sf-button sf-button--primary"
                     onClick={() => handleSaveStrategy("configuration")}
                     disabled={loading || isSaving}
                   >
                     {isSaving ? "Saving..." : "Save Strategy"}
                   </button>
                   <button
-                    className="button-purple"
+                    className="sf-button sf-button--secondary"
                     onClick={handleEditStrategy}
                     disabled={loadingStrategies}
                   >
@@ -1499,7 +1487,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   </button>
                   <button
                     type="button"
-                    className="button-danger"
+                    className="sf-button sf-button--danger-outline"
                     onClick={handleRequestDeleteStrategy}
                     disabled={loading || isSaving || isDeleting || isCheckingDelete || !selectedStrategyId}
                   >
@@ -1513,7 +1501,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 {/* BASIC INFO */}
 
                 <div className="configuration-column">
-                  <h4 className="configuration-column-title">Basic info</h4>
+                  <h4 className="sf-label configuration-column-title">Basic info</h4>
 
                   <div className="form-group">
                     <label htmlFor="title">Strategy Title</label>
@@ -1539,7 +1527,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 {/* ENVIRONMENT */}
 
                 <div className="configuration-column">
-                  <h4 className="configuration-column-title">Environment</h4>
+                  <h4 className="sf-label configuration-column-title">Environment</h4>
 
                   {principle ? (
                     <>
@@ -1597,7 +1585,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 {/* FEATURES & PARAMETERS */}
 
                 <div className="configuration-column">
-                  <h4 className="configuration-column-title">
+                  <h4 className="sf-label configuration-column-title">
                     Features & parameters
                   </h4>
 
@@ -1635,7 +1623,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 <span>Next: preview your signals before running a historical test.</span>
 
                 <button
-                  className="button button-purple"
+                  className="sf-button sf-button--primary"
                   onClick={handlePreviewStrategy}
                   disabled={loading || isSaving}
                 >
@@ -1647,10 +1635,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
           <section
             id="step-preview"
-            className="workspace-section"
+            className="workspace-section sf-step--preview"
           >
             <div className="workspace-section-heading">
-              <div className="workspace-section-number teal">02</div>
+              <div className="sf-step-number sf-step--preview">02</div>
               <div>
                 <h2>Preview signals</h2>
                 <p>
@@ -1660,13 +1648,13 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               </div>
 
               {previewResult && (
-                <span className="section-status status-success">
+                <span className="sf-pill sf-pill--step sf-step--preview section-status">
                   Preview updated
                 </span>
               )}
             </div>
 
-            <div className="workspace-card preview-logic-card">
+            <div className="sf-card workspace-card preview-logic-card">
               {previewResult ? (
                 <>
                   <StrategyLogicSummary
@@ -1691,15 +1679,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               )}
             </div>
             {error && errorContext === "preview" && (
-              <div className="workspace-context-error" role="alert" style={{
-                marginTop: "12px", padding: "12px 16px", borderRadius: "10px",
-                background: "#FFF4F2", border: "1px solid #F3C5BE",
-                color: "#9F3025", fontSize: "14px", lineHeight: 1.5
-              }}>{error}</div>
+              <div className="sf-alert sf-alert--error" role="alert">{error}</div>
             )}
             <div className="preview-chart-layout">
               {/* CHART */}
-              <div className="workspace-card preview-chart-card" id="preview-chart-card">
+              <div className="sf-card workspace-card preview-chart-card" id="preview-chart-card">
                 <div className="workspace-card-heading">
                   <div>
                     <h3>
@@ -1714,15 +1698,15 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </div>
 
                 {loadingTradeWindow && (
-                  <div className="sf-focusbar sf-focusbar--pink" role="status">
+                  <div className="sf-focusbar" role="status">
                     <span>Loading the candles around trade <b>{tradeFocus.title}</b>…</span>
                   </div>
                 )}
 
                 {tradeFocus && !focusInPreview && tradeWindowReady && tradeWindow.error && (
-                  <div className="sf-focusbar sf-focusbar--pink" role="alert">
+                  <div className="sf-focusbar" role="alert">
                     <span>Could not show trade <b>{tradeFocus.title}</b> in the price chart: {tradeWindow.error}</span>
-                    <button type="button" className="sf-focusbar__clear" onClick={() => setFocusedTrade(null)}>
+                    <button type="button" className="sf-link sf-link--plain" onClick={() => setFocusedTrade(null)}>
                       Clear
                     </button>
                   </div>
@@ -1764,7 +1748,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               {/* RIGHT SIDEBAR */}
               <aside className="preview-sidebar">
                 <div className="preview-sidebar-heading">
-                  <span>STRATEGY OVERVIEW</span>
+                  <span className="sf-label">Strategy overview</span>
                 </div>
 
                 <StrategySummary
@@ -1783,10 +1767,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
           <section
             id="step-backtest"
-            className="workspace-section"
+            className="workspace-section sf-step--backtest"
           >
             <div className="workspace-section-heading">
-              <div className="workspace-section-number amber">03</div>
+              <div className="sf-step-number sf-step--backtest">03</div>
               <div>
                 <h2>Run backtest</h2>
                 <p>
@@ -1796,20 +1780,20 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               </div>
 
               {combinedResult && (
-                <span className="section-status status-success-amber">
+                <span className="sf-pill sf-pill--step sf-step--backtest section-status">
                   Backtest completed
                 </span>
               )}
             </div>
 
-            <div className="workspace-card">
+            <div className="sf-card workspace-card">
 
               <div className="backtest-panel-heading">
                 <div>
                   <h3>Backtest configuration</h3>
                   <p>Adjust how positions are sized during the simulation.</p>
                 </div>
-                <span className="backtest-editable-tag">Editable</span>
+                <span className="sf-pill sf-pill--step sf-step--backtest backtest-editable-tag">Editable</span>
               </div>
 
               <div className="backtest-configurable-grid">
@@ -1865,7 +1849,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   <h3>Trade assumptions</h3>
                   <p>These values are inherited from your global settings.</p>
                 </div>
-                <span className="backtest-source-tag">Global settings</span>
+                <span className="sf-pill sf-pill--step sf-step--backtest backtest-source-tag">Global settings</span>
               </div>
 
               <div className="backtest-information-grid">
@@ -1908,7 +1892,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
               <div className="backtest-settings-note">
                 <span>To change fees, slippage or starting capital, visit global settings.</span>
-                <button
+                <button className="sf-link"
                   type="button"
                   onClick={() => navigate("/settings")}
                 >
@@ -1923,7 +1907,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   <h3>Strategy and data overview</h3>
                   <p>Configuration inherited from the previous steps.</p>
                 </div>
-                <span className="backtest-source-tag">From configuration</span>
+                <span className="sf-pill sf-pill--step sf-step--backtest backtest-source-tag">From configuration</span>
               </div>
 
               <div className="backtest-overview-grid">
@@ -2011,11 +1995,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               </div>
 
               {error && errorContext === "backtest" && (
-                <div className="workspace-context-error" role="alert" style={{
-                  marginTop: "16px", padding: "12px 16px", borderRadius: "10px",
-                  background: "#FFF4F2", border: "1px solid #F3C5BE",
-                  color: "#9F3025", fontSize: "14px", lineHeight: 1.5
-                }}>{error}</div>
+                <div className="sf-alert sf-alert--error" role="alert">{error}</div>
               )}
 
               <div className="workspace-card-footer">
@@ -2029,9 +2009,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
                 <div style={{ display: "flex", gap: "10px", alignItems: "center", flexWrap: "wrap" }}>
                   {saveSuccess && (
-                    <span className="workspace-success">
-                      <span className="status-dot" />
-                      Strategy saved
+                    <span className="sf-pill sf-pill--saved">Strategy saved
                     </span>
                   )}
 
@@ -2039,7 +2017,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       not need a scroll back to step 01. */}
                   {(hasUnsavedChanges || !selectedStrategyId) && (
                     <button
-                      className="button-purple"
+                      className="sf-button sf-button--secondary"
                       onClick={() => handleSaveStrategy("backtest")}
                       disabled={loading || isSaving}
                     >
@@ -2048,7 +2026,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   )}
 
                   <button
-                    className="button-amber"
+                    className="sf-button sf-button--primary"
                     onClick={handleRunBacktest}
                     disabled={loading || isSaving || !canPreview}
                   >
@@ -2072,10 +2050,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
           <section
             id="step-review"
-            className="workspace-section review-section"
+            className="workspace-section review-section sf-step--review"
           >
             <div className="workspace-section-heading">
-              <div className="workspace-section-number pink">04</div>
+              <div className="sf-step-number sf-step--review">04</div>
               <div>
                 <h2>Review & refine</h2>
                 <p>
@@ -2085,11 +2063,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
               </div>
 
               {isBacktesting ? (
-                <span className="section-status status-success-pink">
+                <span className="sf-pill sf-pill--step sf-step--review section-status">
                   Backtest running...
                 </span>
               ) : combinedResult ? (
-                <span className="section-status status-success-pink">
+                <span className="sf-pill sf-pill--step sf-step--review section-status">
                   Results ready
                 </span>
               ) : null}
@@ -2098,7 +2076,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
             {/* With saved strategies the review tabs are always available, so
                 earlier runs can be opened before a strategy is selected. */}
             {selectedStrategyId || savedStrategies.length > 0 ? (
-              <div className="workspace-card review-card" id="backtest-results-anchor">
+              <div className="sf-card workspace-card review-card" id="backtest-results-anchor">
                 <ErrorBoundary resetKey={combinedResult} title="The results could not be shown">
 
                 {skippedOrders > 0 && dismissedOrderWarning !== combinedResult && (
@@ -2124,7 +2102,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   </MinimumOrderWarning>
                 )}
 
-                <div className="review-tabs">
+                <div className="sf-tabs">
                   <button
                     className={activeView === "overview" ? "active" : ""}
                     onClick={() => setActiveView("overview")}
@@ -2152,15 +2130,15 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                     <>
                       {/* PERFORMANCE SUMMARY */}
 
-                      <div className="review-metrics-grid">
+                      <div className="sf-metric-grid sf-metric-grid--four">
 
-                        <div className="review-metric">
+                        <div className="sf-metric-card">
                           <span>Total net profit <InfoTip label="About total net profit" text={STRATEGY_TIPS.netProfit} /></span>
                           <strong
                             className={
                               Number(combinedResult.metrics?.total_return || 0) >= 0
-                                ? "text-positive"
-                                : "text-negative"
+                                ? "sf-value--positive"
+                                : "sf-value--negative"
                             }
                           >
                             {Number(combinedResult.metrics?.total_return || 0) >= 0
@@ -2175,9 +2153,9 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                           </small>
                         </div>
 
-                        <div className="review-metric">
+                        <div className="sf-metric-card">
                           <span>Max drawdown <InfoTip label="About max drawdown" text={STRATEGY_TIPS.maxDrawdown} /></span>
-                          <strong className="text-negative">
+                          <strong className="sf-value--negative">
                             -{Number(
                               combinedResult.metrics?.max_drawdown_percentage || 0
                             ).toFixed(2)}%
@@ -2185,7 +2163,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                           <small>Maximum capital decline</small>
                         </div>
 
-                        <div className="review-metric">
+                        <div className="sf-metric-card">
                           <span>Profit factor <InfoTip label="About profit factor" text={STRATEGY_TIPS.profitFactor} /></span>
                           <strong>
                             {combinedResult.metrics?.profit_factor != null
@@ -2195,7 +2173,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                           <small>Gross profit / gross loss</small>
                         </div>
 
-                        <div className="review-metric">
+                        <div className="sf-metric-card">
                           <span>Sharpe ratio <InfoTip label="About the Sharpe ratio" text={STRATEGY_TIPS.sharpe} /></span>
                           <strong>
                             {Number(
@@ -2262,7 +2240,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       {selectedStrategyId ? (
                         <button
                           type="button"
-                          className="button button-outline"
+                          className="sf-button sf-button--secondary"
                           onClick={() => navigateToStep("step-backtest")}
                         >
                           Go to backtest
@@ -2270,7 +2248,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                       ) : (
                         <button
                           type="button"
-                          className="button button-outline"
+                          className="sf-button sf-button--secondary"
                           onClick={() => setActiveView("history")}
                         >
                           Open backtest run history
@@ -2283,7 +2261,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 {activeView === "metrics" && combinedResult && (
                   <div className="review-metrics-detail">
 
-                    <div className="metrics-tabs">
+                    <div className="sf-tabs">
                       <button
                         className={dataTab === "combined" ? "active" : ""}
                         onClick={() => setDataTab("combined")}
@@ -2365,7 +2343,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </ErrorBoundary>
               </div>
             ) : (
-              <div className="workspace-card review-empty">
+              <div className="sf-card workspace-card review-empty">
                 <div>
                   <h3>Your results will appear here.</h3>
                   <p>
@@ -2376,7 +2354,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 </div>
 
                 <button
-                  className="button button-outline"
+                  className="sf-button sf-button--secondary"
                   onClick={() => navigateToStep("step-backtest")}
                 >
                   Go to backtest ↑
@@ -2395,24 +2373,20 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 preview the signals and rerun the backtest.
               </p>
               {error && errorContext === "review" && (
-                <div className="workspace-context-error" role="alert" style={{
-                  marginTop: "12px", padding: "12px 16px", borderRadius: "10px",
-                  background: "#FFF4F2", border: "1px solid #F3C5BE",
-                  color: "#9F3025", fontSize: "14px", lineHeight: 1.5
-                }}>{error}</div>
+                <div className="sf-alert sf-alert--error" role="alert">{error}</div>
               )}
             </div>
 
             <div className="review-iteration-actions">
               <button
-                className="button button-outline"
+                className="sf-button sf-button--secondary"
                 onClick={() => navigateToStep("step-configure")}
               >
                 Refine parameters
               </button>
 
               <button
-                className="button-pink"
+                className="sf-button sf-button--primary"
                 onClick={() => handleSaveStrategy("review")}
                 disabled={isSaving || loading || !canPreview}
               >

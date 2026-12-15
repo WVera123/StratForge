@@ -132,7 +132,7 @@ export default function OpenPositions({
                 </td>
 
                 <td
-                  className={"sf--value"}
+                  className={Number(pnl) > 0 ? "sf-value--positive" : Number(pnl) < 0 ? "sf-value--negative" : undefined}
                 >
                   {money(pnl, position.currency ?? "USD")}
                 </td>

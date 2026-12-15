@@ -182,7 +182,7 @@ function RunSettingsDetail({ run, principle }) {
                             {features.map(feature => (
                                 <div key={feature.key} className="run-settings-feature">
                                     <strong>{feature.title}</strong>
-                                    {feature.category === "exit" && <span className="run-settings-tag">Exit</span>}
+                                    {feature.category === "exit" && <span className="sf-pill run-settings-tag">Exit</span>}
                                     {feature.items.length > 0 ? (
                                         <dl className="run-settings-list">
                                             {feature.items.map(item => (
@@ -458,10 +458,10 @@ export default function BacktestHistory({
                     </label>
                 </div>
 
-                {error && <div className="history-error" role="alert">{error}</div>}
+                {error && <div className="sf-alert sf-alert--error" role="alert">{error}</div>}
 
-                <div className="history-table-wrap">
-                    <table className="history-strategy-table">
+                <div className="sf-table-wrap history-table-wrap">
+                    <table className="sf-table history-strategy-table">
                         <thead>
                             <tr>
                                 <th>Strategy</th>
@@ -494,8 +494,8 @@ export default function BacktestHistory({
                                             </div>
                                             {expanded && <div className="strategy-selected-label">Selected · history below</div>}
                                             <div className="strategy-row-links">
-                                                <button type="button" onClick={() => onOpenStrategy?.(strategy.id)}>Open strategy</button>
-                                                <button type="button" onClick={() => onOpenStrategy?.(strategy.id)}>Edit</button>
+                                                <button type="button" className="sf-link" onClick={() => onOpenStrategy?.(strategy.id)}>Open strategy</button>
+                                                <button type="button" className="sf-link" onClick={() => onOpenStrategy?.(strategy.id)}>Edit</button>
                                             </div>
                                         </td>
                                         <td className="table-text-cell">{getPrincipleLabel(strategy.principle)}</td>
@@ -522,17 +522,17 @@ export default function BacktestHistory({
                                         <td className="table-text-cell">{latestMetrics ? latestMetrics.sharpeRatio : "—"}</td>
                                         <td className="history-actions-cell">
                                             <div className="history-action-row">
-                                                <button type="button" className="history-primary-button" onClick={() => onRunBacktest?.(strategy.id)}>
+                                                <button type="button" className="sf-button sf-button--primary sf-button--small" onClick={() => onRunBacktest?.(strategy.id)}>
                                                     {latest ? "Run again" : "Run backtest"}
                                                 </button>
                                                 {latest && (
-                                                    <button type="button" className="history-text-button" onClick={() => onViewResults?.(latest.id, strategy.id)}>
+                                                    <button type="button" className="sf-link" onClick={() => onViewResults?.(latest.id, strategy.id)}>
                                                         View results
                                                     </button>
                                                 )}
                                             </div>
                                             {runs.length > 0 ? (
-                                                <button type="button" className="history-expand-button" onClick={() => { setExpandedStrategyId(expanded ? null : strategy.id); if (!expanded) loadHistory(strategy.id); }}>
+                                                <button type="button" className="sf-link sf-link--toggle history-expand-button" aria-expanded={expanded} onClick={() => { setExpandedStrategyId(expanded ? null : strategy.id); if (!expanded) loadHistory(strategy.id); }}>
                                                     Past backtests ({runs.length})
                                                 </button>
                                             ) : (
@@ -559,7 +559,7 @@ export default function BacktestHistory({
                     const sortedRuns = [...runs].sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
 
                     return (
-                        <section className="history-runs-panel">
+                        <section className="sf-card history-runs-panel">
                             <div className="history-runs-heading">
                                 <h2>Previous backtests — {strategy.title || strategy.name}</h2>
                                 <p>Selected strategy · {runs.filter(run => getStatus(run) === "Completed").length} completed runs. Click a run to see the parameters it used.</p>
@@ -569,8 +569,8 @@ export default function BacktestHistory({
                             ) : runs.length === 0 ? (
                                 <p className="history-inline-message">No previous backtests are available for this strategy.</p>
                             ) : (
-                                <div className="history-runs-table-wrap">
-                                    <table className="history-runs-table">
+                                <div className="sf-table-wrap history-runs-table-wrap">
+                                    <table className="sf-table history-runs-table">
                                         <thead>
                                             <tr>
                                                 <th>Run / status</th>
@@ -635,8 +635,8 @@ export default function BacktestHistory({
                                                         <td className="table-text-cell">{historicalMetrics.sharpeRatio ?? "—"}</td>
                                                         <td className="table-text-cell">{historicalMetrics.tradeCount ?? "—"}</td>
                                                         <td className="history-run-actions" onClick={event => event.stopPropagation()}>
-                                                            <button type="button" onClick={() => onViewResults?.(run.id, strategy.id)}>Open results</button>
-                                                            <button type="button" onClick={() => onRunBacktest?.(strategy.id)}>Rerun</button>
+                                                            <button type="button" className="sf-link sf-link--underline" onClick={() => onViewResults?.(run.id, strategy.id)}>Open results</button>
+                                                            <button type="button" className="sf-link sf-link--underline" onClick={() => onRunBacktest?.(strategy.id)}>Rerun</button>
                                                         </td>
                                                     </tr>
                                                     {runExpanded && (

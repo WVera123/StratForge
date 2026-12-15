@@ -113,14 +113,14 @@ export default function PrincipleSelector({
               {expanded && (
                 <div className="principle-card-content">
                   <div className="principle-detail">
-                    <span className="principle-detail-label">
+                    <span className="sf-label principle-detail-label">
                       Hypothesis
                     </span>
                     <p>{details.hypothesis}</p>
                   </div>
 
                   <div className="principle-detail">
-                    <span className="principle-detail-label">
+                    <span className="sf-label principle-detail-label">
                       Approach
                     </span>
                     <p>{details.approach}</p>

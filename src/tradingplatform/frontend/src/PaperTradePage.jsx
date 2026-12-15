@@ -10,10 +10,10 @@ import useTradingSessions from "./hooks/useTradingSessions";
 import "./css/trading-sessions.css";
 
 const STEPS = [
-  { n: "01", tone: "indigo", title: "Choose a strategy", text: "Any saved strategy from your workspace" },
-  { n: "02", tone: "teal", title: "Check assumptions", text: "Fee, slippage, spread and capital" },
-  { n: "03", tone: "amber", title: "Start & monitor", text: "Evaluated at every candle close" },
-  { n: "04", tone: "pink", title: "Manage sessions", text: "Pause to stop trading, stop to end session, or run again" },
+  { n: "01", title: "Choose a strategy", text: "Any saved strategy from your workspace" },
+  { n: "02", title: "Check assumptions", text: "Fee, slippage, spread and capital" },
+  { n: "03", title: "Start & monitor", text: "Evaluated at every candle close" },
+  { n: "04", title: "Manage sessions", text: "Pause to stop trading, stop to end session, or run again" },
 ];
 
 export default function PaperTradePage({
@@ -96,7 +96,7 @@ export default function PaperTradePage({
           <p className="session-page__subtitle">
             Test saved strategies on live Kraken market data with virtual money. No real orders are sent.
             When a session convinces you, use <strong>Go live</strong> to run the strategy with real money in{" "}
-            <button type="button" className="ts-link ts-link--inline" onClick={() => navigate("/live-trading")}>
+            <button type="button" className="sf-link" onClick={() => navigate("/live-trading")}>
               Automated Trading
             </button>
             .
@@ -120,15 +120,15 @@ export default function PaperTradePage({
               setWizardOpen(true);
             }}
           >
-            New session +
+            New session
           </button>
         </div>
       </header>
 
       <ol className="ts-steps" aria-label="How paper trading works">
         {STEPS.map((step) => (
-          <li key={step.n} className={`sf-card ts-steps__item ts-tone--${step.tone}`}>
-            <span className="ts-badge">{step.n}</span>
+          <li key={step.n} className={"sf-card ts-steps__item"}>
+            <span className="sf-step-number">{step.n}</span>
             <span>
               <strong>{step.title}</strong>
               <small>{step.text}</small>
@@ -243,7 +243,7 @@ export default function PaperTradePage({
               {session.status === "running" && (
                 <button
                   type="button"
-                  className="sf-button ts-button--pink-outline"
+                  className="sf-button sf-button--secondary"
                   onClick={async () => {
                     setConfirmStop(false);
                     await sessionAction("pause");
@@ -255,7 +255,7 @@ export default function PaperTradePage({
 
               <button
                 type="button"
-                className="sf-button ts-button--pink"
+                className="sf-button sf-button--danger"
                 onClick={async () => {
                   setConfirmStop(false);
                   await sessionAction("stop");

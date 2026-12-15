@@ -38,7 +38,7 @@ export default function CookieNotice() {
       <p>
         StratForge uses one functional cookie to keep you logged in. No tracking, analytics or advertising cookies.
       </p>
-      <button type="button" className="cookie-notice-button" onClick={dismiss}>
+      <button type="button" className="sf-button sf-button--primary sf-button--small" onClick={dismiss}>
         OK
       </button>
     </div>

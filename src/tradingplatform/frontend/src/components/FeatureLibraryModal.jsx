@@ -348,7 +348,7 @@ export default function FeatureLibraryModal({
                         </span>
                     </div>
 
-                    <span className={`library-feature-status ${enabled ? "enabled" : ""}`}>
+                    <span className={`sf-pill ${enabled ? "sf-pill--info" : ""}`}>
                         {enabled ? "Selected" : "Available"}
                     </span>
                 </div>
@@ -438,7 +438,7 @@ export default function FeatureLibraryModal({
             >
                 <header className="feature-library-header">
                     <div>
-                        <span className="feature-library-eyebrow">
+                        <span className="sf-label feature-library-eyebrow">
                             STRATEGY CONFIGURATION
                         </span>
                         <h2 id="feature-library-title">Select a feature</h2>
@@ -449,7 +449,7 @@ export default function FeatureLibraryModal({
 
                     <button
                         type="button"
-                        className="feature-library-close"
+                        className="sf-modal__dismiss feature-library-close"
                         onClick={onClose}
                         aria-label="Close feature library"
                     >
@@ -461,7 +461,7 @@ export default function FeatureLibraryModal({
                     <aside className="feature-library-sidebar">
                         <div className="library-section-heading">
                             <h3>Strategy principles</h3>
-                            <span>{principles.length}</span>
+                            <span className="sf-count">{principles.length}</span>
                         </div>
 
                         <div className="library-principle-list">
@@ -493,14 +493,14 @@ export default function FeatureLibraryModal({
                                     Choose the features you want to include in your strategy.
                                 </p>
                             </div>
-                            <span className="library-selected-count">
+                            <span className="sf-count">
                                 {selectedCount} selected
                             </span>
                         </div>
 
                         {featureGroups.features.length > 0 && (
                             <section className="library-feature-section">
-                                <h4>Features & indicators</h4>
+                                <h4 className="sf-label">Features & indicators</h4>
                                 <div className="library-feature-list">
                                     {featureGroups.features.map(renderFeature)}
                                 </div>
@@ -509,7 +509,7 @@ export default function FeatureLibraryModal({
 
                         {featureGroups.exit.length > 0 && (
                             <section className="library-feature-section">
-                                <h4>Exit rules & risk management</h4>
+                                <h4 className="sf-label">Exit rules & risk management</h4>
                                 <div className="library-feature-list">
                                     {featureGroups.exit.map(renderFeature)}
                                 </div>
@@ -537,7 +537,7 @@ export default function FeatureLibraryModal({
                     <div className="feature-library-actions">
                         <button
                             type="button"
-                            className="button button-purple"
+                            className="sf-button sf-button--secondary"
                             onClick={onClose}
                         >
                             Cancel
@@ -545,7 +545,7 @@ export default function FeatureLibraryModal({
 
                         <button
                             type="button"
-                            className="button button-primary"
+                            className="sf-button sf-button--primary"
                             onClick={applyChanges}
                         >
                             Apply {selectedCount > 0 ? `(${selectedCount})` : ""}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createChart, LineSeries, createSeriesMarkers } from "lightweight-charts";
 import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
 import ChartFocusBar from "./ChartFocusBar";
+import "../../css/charts.css";
 
 function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFocus }) {
   const normalizedChartRef = useRef(null);
@@ -280,7 +281,7 @@ function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFoc
       <div className="pair-trading-header">
         <h3>Pairs Trading: {symbolA} / {symbolB}</h3>
         {useCointegration && (
-          <div className={`cointegration-badge ${isCointegrated ? "badge-healthy" : "badge-risk"}`}>
+          <div className={`sf-pill ${isCointegrated ? "sf-pill--info" : "sf-pill--warning"}`}>
             {isCointegrated ? `Cointegrated now (p ≤ ${cointegrationThreshold})` : "Not cointegrated now (high drift risk)"}
             {cointegratedPct != null && ` · ${Number(cointegratedPct).toFixed(0)}% of candles tradable`}
           </div>

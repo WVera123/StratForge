@@ -86,7 +86,7 @@ export default function LoginPage() {
   if (mfaToken) {
     return (
       <div className="auth-page">
-        <div className="auth-card">
+        <div className="sf-card auth-card">
           <div className="auth-brand">
             <span className="logo-mark">F</span>
             <span className="logo-word">STRATFORGE</span>
@@ -100,13 +100,13 @@ export default function LoginPage() {
           </p>
 
           {error && (
-            <div className="auth-error" role="alert">
+            <div className="sf-alert sf-alert--error" role="alert">
               {error}
             </div>
           )}
 
           <form className="auth-form" onSubmit={handleCodeSubmit}>
-            <label className="auth-field">
+            <label className="sf-field">
               <span>{useRecoveryCode ? "Recovery code" : "Authentication code"}</span>
               <input
                 key={useRecoveryCode ? "recovery" : "totp"}
@@ -123,13 +123,13 @@ export default function LoginPage() {
               />
             </label>
 
-            <button type="submit" className="auth-submit" disabled={submitting}>
+            <button type="submit" className="sf-button sf-button--primary auth-submit" disabled={submitting}>
               {submitting ? "Checking…" : "Verify"}
             </button>
           </form>
 
           <p className="auth-switch">
-            <button
+            <button className="sf-link sf-link--plain"
               type="button"
               onClick={() => {
                 setUseRecoveryCode((previous) => !previous);
@@ -141,7 +141,7 @@ export default function LoginPage() {
             </button>
           </p>
           <p className="auth-switch auth-switch-tight">
-            <button type="button" onClick={cancelCodeStep}>
+            <button className="sf-link sf-link--back" type="button" onClick={cancelCodeStep}>
               Back to login
             </button>
           </p>
@@ -152,7 +152,7 @@ export default function LoginPage() {
 
   return (
     <div className="auth-page">
-      <div className="auth-card">
+      <div className="sf-card auth-card">
         <div className="auth-brand">
           <span className="logo-mark">F</span>
           <span className="logo-word">STRATFORGE</span>
@@ -165,16 +165,16 @@ export default function LoginPage() {
             : "Welcome back. Log in to open your strategies and sessions."}
         </p>
 
-        {notice && !error && <div className="auth-notice">{notice}</div>}
+        {notice && !error && <div className="sf-alert">{notice}</div>}
         {error && (
-          <div className="auth-error" role="alert">
+          <div className="sf-alert sf-alert--error" role="alert">
             {error}
           </div>
         )}
 
         <form className="auth-form" onSubmit={handleSubmit}>
           {isRegister && (
-            <label className="auth-field">
+            <label className="sf-field">
               <span>Name</span>
               <input
                 type="text"
@@ -187,7 +187,7 @@ export default function LoginPage() {
             </label>
           )}
 
-          <label className="auth-field">
+          <label className="sf-field">
             <span>Email address</span>
             <input
               type="email"
@@ -198,7 +198,7 @@ export default function LoginPage() {
             />
           </label>
 
-          <label className="auth-field">
+          <label className="sf-field">
             <span>Password</span>
             <div className="auth-password">
               <input
@@ -212,7 +212,7 @@ export default function LoginPage() {
               />
               <button
                 type="button"
-                className="auth-show-password"
+                className="sf-link sf-link--plain auth-show-password"
                 onClick={() => setShowPassword((previous) => !previous)}
                 aria-pressed={showPassword}
               >
@@ -235,7 +235,7 @@ export default function LoginPage() {
           </label>
 
           {isRegister && (
-            <label className="auth-field">
+            <label className="sf-field">
               <span>Repeat password</span>
               <input
                 type={showPassword ? "text" : "password"}
@@ -248,14 +248,14 @@ export default function LoginPage() {
             </label>
           )}
 
-          <button type="submit" className="auth-submit" disabled={submitting}>
+          <button type="submit" className="sf-button sf-button--primary auth-submit" disabled={submitting}>
             {submitting ? "Please wait…" : isRegister ? "Create account" : "Log in"}
           </button>
         </form>
 
         <p className="auth-switch">
           {isRegister ? "Already have an account?" : "No account yet?"}{" "}
-          <button type="button" onClick={() => switchMode(isRegister ? "login" : "register")}>
+          <button className="sf-link" type="button" onClick={() => switchMode(isRegister ? "login" : "register")}>
             {isRegister ? "Log in" : "Create one"}
           </button>
         </p>

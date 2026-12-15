@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import "../../css/live-trading.css";
 import { API_BASE_URL, apiFetch } from "../../helpers/auth";
 import { fmtDateTime } from "../sessions/sessionUtils";
 
@@ -76,14 +75,14 @@ export default function NotificationBell() {
           <div className="lt-bell__head">
             <strong>Notifications</strong>
             {unread.length > 0 && (
-              <button type="button" className="ts-link" onClick={() => markRead(null)}>
+              <button type="button" className="sf-link sf-link--plain" onClick={() => markRead(null)}>
                 Mark all as read
               </button>
             )}
           </div>
 
           {items.length === 0 ? (
-            <p className="lt-muted">No notifications. Automated Trading reports pauses, stops and outages here.</p>
+            <p className="sf-note">No notifications. Automated Trading reports pauses, stops and outages here.</p>
           ) : (
             <ul className="lt-bell__list">
               {items.map((item) => (
@@ -100,7 +99,7 @@ export default function NotificationBell() {
                     <time>{fmtDateTime(item.created_at)}</time>
                   </div>
                   {!item.read_at && (
-                    <button type="button" className="ts-link" onClick={() => markRead(item.id)}>
+                    <button type="button" className="sf-link sf-link--plain" onClick={() => markRead(item.id)}>
                       Read
                     </button>
                   )}
@@ -111,13 +110,13 @@ export default function NotificationBell() {
 
           <button
             type="button"
-            className="ts-link lt-bell__open"
+            className="sf-link lt-bell__open"
             onClick={() => {
               setOpen(false);
               navigate("/live-trading");
             }}
           >
-            Open Automated Trading →
+            Open Automated Trading
           </button>
         </div>
       )}

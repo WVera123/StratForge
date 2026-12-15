@@ -22,7 +22,7 @@ export default function Pagination({
       <div className="pagination-controls">
         <button
           type="button"
-          className="button button-outline btn-small"
+          className="sf-button sf-button--secondary sf-button--small"
           onClick={() => onPageChange(currentPage - 1)}
           disabled={currentPage === 1}
         >
@@ -35,7 +35,7 @@ export default function Pagination({
 
         <button
           type="button"
-          className="button button-outline btn-small"
+          className="sf-button sf-button--secondary sf-button--small"
           onClick={() => onPageChange(currentPage + 1)}
           disabled={currentPage === totalPages}
         >

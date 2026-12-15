@@ -1,5 +1,5 @@
 import InfoTip from "./InfoTip";
-import "../css/cost-breakdown.css";
+import "../css/backtest-metrics.css";
 
 // Result before and after costs, gross return per trade against the
 // round-trip costs (break-even), costs per year and a warning when the gross
@@ -25,7 +25,7 @@ export default function CostBreakdown({ summary, currency = "USD" }) {
       ? new Intl.NumberFormat(undefined, { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(value))
       : "—";
   const pct = (value, digits = 2) => (isNumber(value) ? `${Number(value).toFixed(digits)}%` : "—");
-  const signClass = (value) => (Number(value) > 0 ? "text-positive" : Number(value) < 0 ? "text-negative" : "");
+  const signClass = (value) => (Number(value) > 0 ? "sf-value--positive" : Number(value) < 0 ? "sf-value--negative" : "");
 
   const gross = summary.avg_gross_per_trade_percentage;
   const cost = summary.round_trip_cost_percentage ?? summary.expected_round_trip_cost_percentage;
@@ -47,14 +47,13 @@ export default function CostBreakdown({ summary, currency = "USD" }) {
     Math.abs(Number(summary.taker_fee_percentage) - Number(summary.default_taker_fee_percentage)) < 1e-9;
 
   return (
-    <div className="backtest-metrics-card cost-breakdown">
+    <div className="sf-card backtest-metrics-card cost-breakdown">
       <div className="exit-reasons-header">
         <h4>Costs</h4>
       </div>
 
       {summary.warning && (
-        <div className="cost-breakdown__warning" role="alert">
-          <span className="cost-breakdown__warning-icon" aria-hidden="true">!</span>
+        <div className="sf-alert sf-alert--warning" role="alert">
           <div>
             <strong>Costs eat most of the return</strong>
             <span>

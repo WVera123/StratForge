@@ -13,9 +13,9 @@ import {
 } from "../sessions/sessionUtils";
 
 const STEPS = [
-  { n: "01", label: "Strategy & amount", tone: "indigo" },
-  { n: "02", label: "Costs & limits", tone: "teal" },
-  { n: "03", label: "Checklist & confirm", tone: "amber" },
+  { n: "01", label: "Strategy & amount", tone: "build" },
+  { n: "02", label: "Costs & limits", tone: "preview" },
+  { n: "03", label: "Checklist & confirm", tone: "backtest" },
 ];
 
 // Editable limits (6.5.2). There is no upper limit: only Kraken's minimum
@@ -110,8 +110,8 @@ function Stepper({ step }) {
         const state = number === step ? "current" : number < step ? "done" : "todo";
 
         return (
-          <li key={item.n} className={`ts-stepper__item is-${state} ts-tone--${item.tone}`}>
-            <span className="ts-badge">{item.n}</span>
+          <li key={item.n} className={`ts-stepper__item is-${state} sf-step--${item.tone}`}>
+            <span className="sf-step-number">{item.n}</span>
             {item.label}
           </li>
         );
@@ -252,7 +252,7 @@ export default function LiveSessionWizard({
       <div className="sf-modal ts-wizard lt-wizard" role="dialog" aria-modal="true" aria-labelledby="lt-wizard-title">
         <div className="ts-wizard__head">
           <h2 id="lt-wizard-title">
-            New live session <span className="ts-live-badge">Real money</span>
+            New live session <span className="sf-pill sf-pill--warning">Real money</span>
           </h2>
           <button type="button" className="ts-wizard__close" aria-label="Close" onClick={onClose} disabled={starting}>
             ×
@@ -265,12 +265,12 @@ export default function LiveSessionWizard({
           {step === 1 && (
             <>
               {paperSession && (
-                <div className="ts-callout ts-callout--amber">
+                <div className="sf-note">
                   Going live from paper session #{paperSession.id}: same strategy, compared with its results.
                 </div>
               )}
 
-              <label className="ts-field">
+              <label className="sf-field">
                 <span>Strategy</span>
                 <select
                   value={strategyId}
@@ -287,12 +287,12 @@ export default function LiveSessionWizard({
               </label>
 
               {strategy && (
-                <p className="lt-muted">
+                <p className="sf-note">
                   {formatPrinciple(strategy.principle)} · {marketName(strategy, currencies)} · {strategy.timeframe}
                 </p>
               )}
               {goesShort && (
-                <div className="ts-callout ts-callout--amber">
+                <div className="sf-alert sf-alert--warning">
                   This strategy can go short. Longs are bought on the spot market; a short is opened with Kraken spot
                   margin (leverage 2, never larger than the session amount)
                   {strategy.crypto2 != null ? ", so in pairs trading the short leg uses margin" : ""}. Margin
@@ -300,7 +300,7 @@ export default function LiveSessionWizard({
                 </div>
               )}
 
-              <label className="lt-field">
+              <label className="sf-field">
                 <span>Amount for this session ({currency})</span>
                 <input
                   type="number"
@@ -320,7 +320,7 @@ export default function LiveSessionWizard({
 
           {step === 2 && preview && (
             <>
-              <span className="ts-caps ts-caps--teal">Costs at your fee tier</span>
+              <span className="sf-label">Costs at your fee tier</span>
               <dl className="lt-facts">
                 <div>
                   <dt>
@@ -349,14 +349,14 @@ export default function LiveSessionWizard({
                   <dd>{fmtPercent(costs.warning_threshold_pct, 3)}</dd>
                 </div>
               </dl>
-              <p className="lt-muted">
+              <p className="sf-note">
                 A trade only makes money when it earns more than the round-trip costs. The fee falls as your 30-day
                 volume on Kraken grows.
               </p>
 
               {margin?.used && (
                 <>
-                  <span className="ts-caps ts-caps--teal">
+                  <span className="sf-label">
                     Extra costs of a short · spot margin{" "}
                     <InfoTip floating label="About the margin fees" text={COST_TIPS.margin} />
                   </span>
@@ -371,17 +371,17 @@ export default function LiveSessionWizard({
                       </div>
                     ))}
                   </dl>
-                  <p className="lt-muted">
+                  <p className="sf-note">
                     Kraken charges these on top of the taker fee, on the value of the short. They are paid while the
                     short is open, so they grow with time. Backtests and Paper Trading count them too.
                   </p>
                 </>
               )}
 
-              <span className="ts-caps ts-caps--teal">Limits · checked before every order</span>
+              <span className="sf-label">Limits · checked before every order</span>
               <div className="lt-limits">
                 {LIMIT_FIELDS.map((field) => (
-                  <label key={field.key} className="lt-field">
+                  <label key={field.key} className="sf-field">
                     <span>
                       {field.label} ({field.unit === "quote" ? currency : field.unit}){" "}
                       <InfoTip floating label={`About ${field.label.toLowerCase()}`} text={field.tip} />
@@ -397,7 +397,7 @@ export default function LiveSessionWizard({
                   </label>
                 ))}
               </div>
-              <p className="lt-muted">
+              <p className="sf-note">
                 At a loss limit or unusual behaviour the session pauses; a pause never sells the position.
               </p>
             </>
@@ -405,7 +405,7 @@ export default function LiveSessionWizard({
 
           {step === 3 && preview && (
             <>
-              <span className="ts-caps ts-caps--amber">Paper Trading results</span>
+              <span className="sf-label">Paper Trading results</span>
               {paper ? (
                 <dl className="lt-facts">
                   <div>
@@ -426,14 +426,14 @@ export default function LiveSessionWizard({
                   </div>
                 </dl>
               ) : (
-                <p className="lt-muted">This strategy has no Paper Trading session yet.</p>
+                <p className="sf-note">This strategy has no Paper Trading session yet.</p>
               )}
-              <p className="lt-muted">
+              <p className="sf-note">
                 Paper Trading mainly tests that the system works. The number of trades is usually too small to prove a
                 strategy is profitable, and live results will differ. Past results are no forecast.
               </p>
 
-              <span className="ts-caps ts-caps--amber">Checklist</span>
+              <span className="sf-label">Checklist</span>
               <ul className="lt-checklist">
                 {preview.checklist.map((item) => (
                   <li key={item.key} className={item.passed ? "is-passed" : "is-failed"}>
@@ -538,14 +538,14 @@ export default function LiveSessionWizard({
               </button>
             )}
             {step === 2 && (
-              <button type="button" className="sf-button ts-button--teal" onClick={() => setStep(3)}>
+              <button type="button" className="sf-button sf-button--primary" onClick={() => setStep(3)}>
                 Next →
               </button>
             )}
             {step === 3 && (
               <button
                 type="button"
-                className="sf-button lt-start-button"
+                className="sf-button sf-button--primary"
                 onClick={start}
                 disabled={
                   starting ||

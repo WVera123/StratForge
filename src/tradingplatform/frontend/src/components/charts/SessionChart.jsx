@@ -8,6 +8,7 @@ import {
   createSeriesMarkers,
 } from "lightweight-charts";
 import ChartFocusBar from "./ChartFocusBar";
+import "../../css/charts.css";
 
 function normalizeTimestamp(value) {
   if (typeof value === "number") {

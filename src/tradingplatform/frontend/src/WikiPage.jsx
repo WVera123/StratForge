@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import "./css/wiki.css";
 
 const docSections = [
   { id: "getting_started", title: "Getting Started", description: "Learn the basics of the StratForge platform." },
@@ -56,8 +57,8 @@ function WikiPage() {
       </div>
 
       <div className="wiki-layout">
-        <aside className="wiki-sidebar">
-          <div className="wiki-sidebar-header">
+        <aside className="sf-card wiki-sidebar">
+          <div className="sf-label wiki-sidebar-header">
             <span>Documentation</span>
           </div>
           <nav className="wiki-nav">
@@ -72,7 +73,7 @@ function WikiPage() {
             ))}
           </nav>
 
-          <div className="wiki-sidebar-header wiki-sidebar-header-mt">
+          <div className="sf-label wiki-sidebar-header wiki-sidebar-header-mt">
             <span>Core Principles</span>
           </div>
           <nav className="wiki-nav">
@@ -88,7 +89,7 @@ function WikiPage() {
           </nav>
         </aside>
 
-        <main className="wiki-content">
+        <main className="sf-card wiki-content">
           <div className="wiki-content-header">
             <h2>{activeSectionData?.title}</h2>
             <p>{activeSectionData?.description}</p>
@@ -342,8 +343,8 @@ function WikiPage() {
               </WikiSection>
 
               <WikiSection title="Choosing a Split Ratio" description="The appropriate ratio depends on the amount of available historical data and the purpose of the test.">
-                <div className="wiki-table-wrapper">
-                  <table className="wiki-table">
+                <div className="sf-table-wrap wiki-table-wrapper">
+                  <table className="sf-table wiki-table">
                     <thead>
                       <tr>
                         <th>In-Sample</th>
@@ -462,8 +463,8 @@ function WikiPage() {
                   every 4 hours while the short stays open. Both are a percentage of the value of
                   the short. StratForge charges these fees in backtests and paper sessions too.
                 </p>
-                <div className="wiki-table-wrapper">
-                  <table className="wiki-table">
+                <div className="sf-table-wrap wiki-table-wrapper">
+                  <table className="sf-table wiki-table">
                     <thead>
                       <tr>
                         <th>Coin</th>
@@ -624,8 +625,8 @@ function WikiPage() {
               </WikiSection>
 
               <WikiSection title="Limits" description="Checked before every order. When a limit is hit, the order is not sent and the session pauses.">
-                <div className="wiki-table-wrapper">
-                  <table className="wiki-table">
+                <div className="sf-table-wrap wiki-table-wrapper">
+                  <table className="sf-table wiki-table">
                     <thead>
                       <tr>
                         <th>Limit</th>

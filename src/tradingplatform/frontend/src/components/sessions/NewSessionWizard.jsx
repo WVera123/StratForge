@@ -21,9 +21,9 @@ import {
 } from "./sessionUtils";
 
 const STEPS = [
-  { n: "01", label: "Strategy", tone: "indigo" },
-  { n: "02", label: "Assumptions", tone: "teal" },
-  { n: "03", label: "Review & start", tone: "amber" },
+  { n: "01", label: "Strategy", tone: "build" },
+  { n: "02", label: "Assumptions", tone: "preview" },
+  { n: "03", label: "Review & start", tone: "backtest" },
 ];
 
 function Stepper({ step }) {
@@ -34,8 +34,8 @@ function Stepper({ step }) {
         const state = number === step ? "current" : number < step ? "done" : "todo";
 
         return (
-          <li key={item.n} className={`ts-stepper__item is-${state} ts-tone--${item.tone}`}>
-            <span className="ts-badge">{item.n}</span>
+          <li key={item.n} className={`ts-stepper__item is-${state} sf-step--${item.tone}`}>
+            <span className="sf-step-number">{item.n}</span>
             {item.label}
           </li>
         );
@@ -144,9 +144,9 @@ export default function NewSessionWizard({
         <div className="ts-wizard__body">
           {step === 1 && (
             <>
-              <span className="ts-caps ts-caps--indigo">Strategy</span>
+              <span className="sf-label">Strategy</span>
               <div className="ts-wizard__strategy">
-                <label className="ts-field">
+                <label className="sf-field">
                   <span>Saved strategy</span>
                   <select
                     value={strategyId}
@@ -170,7 +170,7 @@ export default function NewSessionWizard({
                       <strong>
                         {formatPrinciple(strategy.principle)} · {market} · {timeframe}
                       </strong>
-                      <span className="ts-caps ts-caps--indigo">Same code as backtest</span>
+                      <span className="sf-label">Same code as backtest</span>
                     </div>
                     {ruleSentences.length > 0 ? (
                       ruleSentences.map((sentence, index) => <p key={index}>{sentence}</p>)
@@ -195,8 +195,8 @@ export default function NewSessionWizard({
               {strategiesError && <div className="sf-alert sf-alert--error">{strategiesError}</div>}
 
               {!strategiesLoading && strategies.length === 0 && (
-                <button type="button" className="ts-link" onClick={onCreateStrategy}>
-                  + No strategies yet? Create one in the Strategy workspace →
+                <button type="button" className="sf-link" onClick={onCreateStrategy}>
+                  + No strategies yet? Create one in the Strategy workspace
                 </button>
               )}
             </>
@@ -204,7 +204,7 @@ export default function NewSessionWizard({
 
           {step === 2 && (
             <>
-              <span className="ts-caps ts-caps--teal">Execution assumptions</span>
+              <span className="sf-label">Execution assumptions</span>
               <p className="ts-wizard__lead">These values decide how realistic the simulation is.</p>
 
               {settingsError && <div className="sf-alert sf-alert--error">{settingsError}</div>}
@@ -232,7 +232,7 @@ export default function NewSessionWizard({
 
           {step === 3 && strategy && (
             <>
-              <span className="ts-caps ts-caps--amber">Review & start</span>
+              <span className="sf-label">Review & start</span>
               <div className="ts-review">
                 <p>
                   Every time a {TIMEFRAME_WORDS[timeframe] ?? timeframe} {market} candle closes,{" "}
@@ -246,7 +246,7 @@ export default function NewSessionWizard({
                 </p>
               </div>
               {firstEvaluation && (
-                <div className="ts-callout ts-callout--amber">
+                <div className="sf-note">
                   First evaluation: {formatUtcTime(firstEvaluation.close, timeframe)} (in{" "}
                   {formatCountdown(firstEvaluation.remainingMs)})
                 </div>
@@ -277,7 +277,7 @@ export default function NewSessionWizard({
             {step < 3 ? (
               <button
                 type="button"
-                className={`sf-button ${step === 2 ? "ts-button--teal" : "sf-button--primary"}`}
+                className="sf-button sf-button--primary"
                 onClick={() => setStep(step + 1)}
                 disabled={(step === 1 && !strategy) || (step === 2 && !settings)}
               >
@@ -286,7 +286,7 @@ export default function NewSessionWizard({
             ) : (
               <button
                 type="button"
-                className="sf-button ts-button--amber"
+                className="sf-button sf-button--primary"
                 onClick={() => onStart(getId(strategy))}
                 disabled={starting || !strategy}
               >

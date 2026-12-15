@@ -1,4 +1,3 @@
-
 export default function ErrorModal({
     type = "error",
     title,
@@ -15,28 +14,26 @@ export default function ErrorModal({
 
     return (
         <div
-            className="error-modal-overlay"
+            className="sf-modal-backdrop"
             onClick={isLoading ? undefined : onClose}
         >
             <div
-                className="error-modal"
+                className="sf-modal"
                 role="alertdialog"
                 aria-modal="true"
                 aria-labelledby="error-modal-title"
                 onClick={(event) => event.stopPropagation()}
             >
-                <div className="error-modal-content">
-                    <h2 id="error-modal-title">
-                        {title || (isConfirm ? "Are you sure?" : "Something went wrong")}
-                    </h2>
-                    <p>{message}</p>
-                </div>
+                <h2 id="error-modal-title">
+                    {title || (isConfirm ? "Are you sure?" : "Something went wrong")}
+                </h2>
+                <p>{message}</p>
 
-                <div className="error-modal-actions">
+                <div className="sf-modal__actions">
                     {isConfirm && (
                         <button
                             type="button"
-                            className="error-modal-cancel"
+                            className="sf-button sf-button--secondary"
                             onClick={onClose}
                             disabled={isLoading}
                         >
@@ -46,7 +43,7 @@ export default function ErrorModal({
 
                     <button
                         type="button"
-                        className={isConfirm ? "error-modal-confirm" : "error-modal-close"}
+                        className={isConfirm ? "sf-button sf-button--danger" : "sf-button sf-button--primary"}
                         onClick={isConfirm ? onConfirm : onClose}
                         disabled={isLoading}
                     >
@@ -60,7 +57,7 @@ export default function ErrorModal({
 
                 <button
                     type="button"
-                    className="error-modal-dismiss"
+                    className="sf-modal__dismiss"
                     onClick={onClose}
                     disabled={isLoading}
                     aria-label="Close modal"

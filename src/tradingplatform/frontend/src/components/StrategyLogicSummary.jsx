@@ -1,4 +1,5 @@
 import React from "react";
+import "../css/strategy-logic.css";
 
 const formatMonthYear = (dateStr) => {
     if (!dateStr) return "";
@@ -258,7 +259,7 @@ export function ChartLegend({ principle, values = {} }) {
                     ))}
                 </div>
             ) : (
-                <p className="muted-help">No active overlays.</p>
+                <p className="sf-note">No active overlays.</p>
             )}
         </div>
     );
@@ -518,7 +519,7 @@ export function DataRangeSummary({ startDate, endDate }) {
     return (
         <div className="logic-date-range">
             <div className="logic-date-content">
-                <span className="logic-eyebrow">
+                <span className="sf-label logic-eyebrow">
                     {dateRange.toUpperCase()}
                 </span>
             </div>

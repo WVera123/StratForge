@@ -47,8 +47,8 @@ function formatPnl(value, currency = "USD") {
 
 function pnlTone(value) {
     const number = Number(value || 0);
-    if (number > 0) return "positive";
-    if (number < 0) return "negative";
+    if (number > 0) return "sf-value--positive";
+    if (number < 0) return "sf-value--negative";
     return "";
 }
 
@@ -196,7 +196,7 @@ function TradeLogTable({
     }
 
     return (
-        <div className="trade-log-card">
+        <div className="sf-card trade-log-card">
             <div className="trade-log-header-row">
                 <div className="trade-log-title">
                     <h4>{title}</h4>
@@ -206,7 +206,7 @@ function TradeLogTable({
                             {formatPnl(netPnl, currency)}
                         </strong>
                     </span>
-                    {hint && <span className={`sf-hint${hintTone ? ` sf-hint--${hintTone}` : ""}`}>{hint}</span>}
+                    {hint && <span className={"sf-hint"}>{hint}</span>}
                 </div>
 
                 <select
@@ -223,14 +223,14 @@ function TradeLogTable({
                 </select>
             </div>
 
-            <div className="trade-log-table-container">
+            <div className="sf-table-wrap trade-log-table-container">
                 {processedTrades.length === 0 ? (
                     <p className="empty-trades-message trade-log-empty-filtered">
                         No trades match the selected filter.
                     </p>
                 ) : (
                     <>
-                        <table className="trade-log-table">
+                        <table className="sf-table trade-log-table">
                             <thead>
                                 <tr>
                                     <th
@@ -324,16 +324,16 @@ function TradeLogTable({
 
                                     const qtyAClass =
                                         Number(t.quantity) > 0
-                                            ? "positive"
+                                            ? "sf-value--positive"
                                             : Number(t.quantity) < 0
-                                                ? "negative"
+                                                ? "sf-value--negative"
                                                 : "";
 
                                     const qtyBClass =
                                         Number(t.quantity_b) > 0
-                                            ? "positive"
+                                            ? "sf-value--positive"
                                             : Number(t.quantity_b) < 0
-                                                ? "negative"
+                                                ? "sf-value--negative"
                                                 : "";
 
                                     return (

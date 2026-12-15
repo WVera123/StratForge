@@ -4,7 +4,6 @@ import BacktestMetrics from "./BacktestMetrics";
 import EquityCurve from "./charts/EquityCurve";
 import InfoTip from "./InfoTip";
 import { TIPS } from "./sessions/sessionUtils";
-import "../css/cost-breakdown.css";
 
 export default function PerformanceOverview({ performance = {}, initialCapital }) {
   const [activeTab, setActiveTab] = useState("overview");
@@ -141,8 +140,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
       {activeTab === "overview" ? (
         <>
           {metrics.cost_summary?.warning && (
-            <div className="cost-breakdown__warning" role="alert">
-              <span className="cost-breakdown__warning-icon" aria-hidden="true">!</span>
+            <div className="sf-alert sf-alert--warning" role="alert">
               <div>
                 <strong>Costs eat most of the return</strong>
                 <span>
@@ -158,12 +156,12 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
                 className="sf-metric-card"
                 key={card.key}
               >
-                <span className="sf-metric-card__label">
+                <span>
                   {card.label} <InfoTip text={card.tip} />
                 </span>
 
                 <strong
-                  className={"sf--value"}
+                  className={card.positive ? "sf-value--positive" : card.negative ? "sf-value--negative" : undefined}
                 >
                   {card.value}
                 </strong>
@@ -210,7 +208,7 @@ export default function PerformanceOverview({ performance = {}, initialCapital }
           isTradingSession
         />
       )}
-      <p className="ts-disclaimer">
+      <p className="sf-alert sf-alert--warning">
         Simulation: assumes your orders don't move the price and always fill in full.
         Real results may be different.
       </p>

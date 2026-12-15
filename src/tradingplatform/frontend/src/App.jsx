@@ -10,8 +10,6 @@ import {
 } from "react-router-dom";
 
 import "./css/App.css";
-import "./css/stylesheet.css";
-import "./css/home.css";
 
 import HomePage from "./HomePage";
 import StrategyPage from "./StrategyPage";
@@ -342,7 +340,7 @@ export default function App() {
 
           {!isAuthenticated && (
             <button
-              className="header-login-button"
+              className="sf-button sf-button--primary"
               onClick={() => navigate("/login")}
             >
               Log in
@@ -387,7 +385,7 @@ export default function App() {
       <main className="app-content">
 
         {error && (
-          <div className="error-message">
+          <div className="sf-alert sf-alert--error">
             {error}
           </div>
         )}

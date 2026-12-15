@@ -1,4 +1,3 @@
-import "../css/App.css";
 import "../css/auth.css";
 import { TwoFactorCard } from "./AccountSettings";
 import { useAuth } from "../hooks/useAuth";
@@ -25,7 +24,7 @@ export default function TwoFactorSetupPage() {
         <TwoFactorCard user={user} onChanged={reloadUser} />
 
         <p className="auth-switch">
-          <button type="button" onClick={logout}>
+          <button type="button" className="sf-link sf-link--plain" onClick={logout}>
             Log out
           </button>
         </p>

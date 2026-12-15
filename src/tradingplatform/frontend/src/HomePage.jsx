@@ -2,10 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./helpers/auth";
 import ScrollStory from "./components/ScrollStory";
+import "./css/home.css";
 
 function ArrowRightIcon() {
   return (
-    <svg className="home-button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M5 12h14M13 5l7 7-7 7"
         stroke="currentColor"
@@ -19,7 +20,7 @@ function ArrowRightIcon() {
 
 function BookIcon() {
   return (
-    <svg className="home-button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
         d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z"
         stroke="currentColor"
@@ -145,7 +146,7 @@ function ShowcaseVideo({ autoPlay, onStart }) {
   return (
     <section className="home-video" aria-labelledby="home-video-title">
       <div className="home-video-heading">
-        <span className="home-video-eyebrow">See StratForge in action</span>
+        <span className="sf-label home-video-eyebrow">See StratForge in action</span>
         <h2 id="home-video-title">
           From a trading idea to an automated strategy, in under a minute.
         </h2>
@@ -217,7 +218,7 @@ function ShowcaseVideo({ autoPlay, onStart }) {
       <div className="home-video-cta">
         <button
           type="button"
-          className="home-button home-button-primary"
+          className="sf-button sf-button--primary"
           onClick={onStart}
         >
           Start building your first strategy <ArrowRightIcon />
@@ -552,7 +553,7 @@ function HomePage({
     <div className="home-page">
 
       {/* HERO */}
-      <section className="home-hero">
+      <section className="sf-card home-hero">
         <div className="home-hero-copy">
           <h1>
             Build, test, and refine.
@@ -570,13 +571,13 @@ function HomePage({
 
           <div className="home-hero-actions">
             <button
-              className="home-button home-button-primary"
+              className="sf-button sf-button--primary"
               onClick={onCreateStrategy}
             >
               Configure a strategy <ArrowRightIcon />
             </button>
 
-            <button className="home-button" onClick={onOpenWiki}>
+            <button className="sf-button sf-button--secondary" onClick={onOpenWiki}>
               Learn the workflow <BookIcon />
             </button>
           </div>
@@ -588,7 +589,7 @@ function HomePage({
         </div>
 
         <aside className="workflow-overview">
-          <p className="workflow-overview-label">
+          <p className="sf-label workflow-overview-label">
             One connected workspace
           </p>
 
@@ -653,10 +654,10 @@ function HomePage({
 
         <div className="home-action-grid">
           <button
-            className="home-action-card"
+            className="sf-card home-action-card sf-step--build"
             onClick={onCreateStrategy}
           >
-            <span className="home-action-icon purple" aria-hidden="true">
+            <span className="home-action-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none">
                 <path
                   d="M12 5v14M5 12h14"
@@ -677,11 +678,11 @@ function HomePage({
           </button>
 
           <button
-            className="home-action-card"
+            className="sf-card home-action-card sf-step--preview"
             onClick={onEditExisting}
             disabled={!isGuest && !strategies.length}
           >
-            <span className="home-action-icon pink" aria-hidden="true">
+            <span className="home-action-icon" aria-hidden="true">
               <EditIcon />
             </span>
 
@@ -695,11 +696,11 @@ function HomePage({
           </button>
 
           <button
-            className="home-action-card"
+            className="sf-card home-action-card sf-step--backtest"
             onClick={onBacktestStrategy}
             disabled={!isGuest && !strategies.length}
           >
-            <span className="home-action-icon teal" aria-hidden="true">
+            <span className="home-action-icon" aria-hidden="true">
               <BacktestIcon />
             </span>
 
@@ -713,10 +714,10 @@ function HomePage({
           </button>
 
           <button
-            className="home-action-card"
+            className="sf-card home-action-card sf-step--review"
             onClick={onOpenWiki}
           >
-            <span className="home-action-icon amber" aria-hidden="true">
+            <span className="home-action-icon" aria-hidden="true">
               <BookIcon />
             </span>
 
@@ -732,9 +733,9 @@ function HomePage({
       </section>
 
       {/* PAPER TRADING */}
-      <section className="home-paper" aria-labelledby="home-paper-title">
+      <section className="sf-card home-paper" aria-labelledby="home-paper-title">
         <div className="home-paper-copy">
-          <span className="home-paper-eyebrow">
+          <span className="sf-label home-paper-eyebrow">
             <i aria-hidden="true" /> Live market data · virtual money
           </span>
           <h2 id="home-paper-title">Paper trading: the step after a backtest</h2>
@@ -755,7 +756,7 @@ function HomePage({
           </p>
           <button
             type="button"
-            className="home-button home-button-primary"
+            className="sf-button sf-button--primary"
             onClick={onOpenPaperTrading}
           >
             Open paper trading <ArrowRightIcon />
@@ -769,8 +770,8 @@ function HomePage({
 
         <ol className="home-paper-steps">
           {PAPER_STEPS.map((step) => (
-            <li key={step.number} className={`home-paper-step ${step.tone}`}>
-              <span className="home-paper-step-number">{step.number}</span>
+            <li key={step.number} className={"home-paper-step"}>
+              <span className="sf-step-number">{step.number}</span>
               <span>
                 <strong>{step.title}</strong>
                 <span>{step.text}</span>
@@ -781,9 +782,9 @@ function HomePage({
       </section>
 
       {/* AUTOMATED TRADING */}
-      <section className="home-paper home-live" aria-labelledby="home-live-title">
+      <section className="sf-card home-paper home-live" aria-labelledby="home-live-title">
         <div className="home-paper-copy">
-          <span className="home-paper-eyebrow home-live-eyebrow">
+          <span className="sf-label home-paper-eyebrow home-live-eyebrow">
             <i aria-hidden="true" /> Real orders · your own Kraken account
           </span>
           <h2 id="home-live-title">Automated trading: the step after paper trading</h2>
@@ -800,7 +801,7 @@ function HomePage({
           </ul>
           <button
             type="button"
-            className="home-button home-button-live"
+            className="sf-button sf-button--secondary"
             onClick={onOpenAutomatedTrading}
           >
             Open automated trading <ArrowRightIcon />
@@ -813,8 +814,8 @@ function HomePage({
 
         <ol className="home-paper-steps">
           {LIVE_STEPS.map((step) => (
-            <li key={step.number} className={`home-paper-step ${step.tone}`}>
-              <span className="home-paper-step-number">{step.number}</span>
+            <li key={step.number} className={"home-paper-step"}>
+              <span className="sf-step-number">{step.number}</span>
               <span>
                 <strong>{step.title}</strong>
                 <span>{step.text}</span>
@@ -857,7 +858,7 @@ function HomePage({
             </div>
 
             <button
-              className="research-empty-action"
+              className="sf-button sf-button--primary"
               onClick={() => window.location.reload()}
             >
               Retry
@@ -893,7 +894,7 @@ function HomePage({
             </div>
 
             <button
-              className="research-empty-action"
+              className="sf-button sf-button--primary"
               onClick={onCreateStrategy}
             >
               Create a strategy <span aria-hidden="true">→</span>
@@ -905,7 +906,7 @@ function HomePage({
               const features = getEnabledFeatures(strategy);
 
               return (
-                <article className="saved-strategy-card" key={strategy.id}>
+                <article className="sf-card saved-strategy-card" key={strategy.id}>
                   <div className="saved-strategy-header">
                     <div className="saved-strategy-title">
                       <h3 title={getStrategyTitle(strategy)}>
@@ -937,7 +938,7 @@ function HomePage({
                   <div className="saved-strategy-actions">
                     <button
                       type="button"
-                      className="saved-strategy-edit"
+                      className="sf-button sf-button--secondary"
                       onClick={() => onEditStrategy(strategy.id)}
                     >
                       Edit strategy
@@ -945,7 +946,7 @@ function HomePage({
 
                     <button
                       type="button"
-                      className="saved-strategy-backtest"
+                      className="sf-button sf-button--soft"
                       onClick={() => onRunBacktest(strategy.id)}
                     >
                       Backtest strategy

@@ -43,7 +43,7 @@ export function EmergencyStopButton({ api, workerAlive, onDone, disabled }) {
     <>
       <button
         type="button"
-        className="sf-button lt-emergency-button"
+        className="sf-button sf-button--danger"
         onClick={() => setOpen(true)}
         disabled={disabled}
       >
@@ -128,7 +128,7 @@ export function EmergencyBanner({ emergency, api, withStepUp, onCleared }) {
   };
 
   return (
-    <div className="lt-banner lt-banner--emergency" role="alert">
+    <div className="sf-alert sf-alert--warning lt-banner" role="alert">
       <div>
         <strong>
           Emergency stop level {emergency.level} is active

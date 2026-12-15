@@ -207,7 +207,7 @@ export default function TradeHistory({
                   <td>{money(fees, currency)}</td>
 
                   <td
-                    className={"sf--value"}
+                    className={Number(pnlValue) > 0 ? "sf-value--positive" : Number(pnlValue) < 0 ? "sf-value--negative" : undefined}
                   >
                     {money(pnlValue, currency)}
                   </td>

@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import "../css/guidance.css";
 
 const BUBBLE_WIDTH = 240;
 const EDGE = 8;

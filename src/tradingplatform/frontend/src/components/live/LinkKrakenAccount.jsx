@@ -52,7 +52,7 @@ export function LinkKrakenAccount({ api, withStepUp, onLinked }) {
   return (
     <section className="sf-card ts-module lt-link">
       <div className="lt-link__explain">
-        <span className="ts-caps ts-caps--indigo">Step 1 · Create a key on Kraken</span>
+        <span className="sf-label">Step 1 · Create a key on Kraken</span>
         <h2>Link your Kraken account</h2>
         <p>
           Automated Trading places real orders on your own Kraken account with an API key. Create a key in{" "}
@@ -69,7 +69,7 @@ export function LinkKrakenAccount({ api, withStepUp, onLinked }) {
           ))}
           <li className="lt-rights__never">✕ Never “Withdraw Funds”: such a key is refused.</li>
         </ul>
-        <p className="lt-muted">
+        <p className="sf-note">
           Restrict the key to the IP address of the StratForge server if Kraken offers it. The key is encrypted at
           once; only the worker that places your orders can decrypt it. Afterwards only its last four characters are
           shown.
@@ -77,12 +77,12 @@ export function LinkKrakenAccount({ api, withStepUp, onLinked }) {
       </div>
 
       <form className="lt-link__form" onSubmit={submit}>
-        <span className="ts-caps ts-caps--teal">Step 2 · Link it</span>
-        <label className="lt-field">
+        <span className="sf-label">Step 2 · Link it</span>
+        <label className="sf-field">
           <span>API key</span>
           <input value={apiKey} onChange={(e) => setApiKey(e.target.value)} autoComplete="off" required />
         </label>
-        <label className="lt-field">
+        <label className="sf-field">
           <span>Private key</span>
           <input
             type="password"
@@ -133,10 +133,10 @@ export function LinkedAccount({ account, api, onUnlinked }) {
       <span>
         Kraken key <b>••••{account.key_suffix}</b> · linked {fmtDateTime(account.linked_at)}
       </span>
-      <button type="button" className="ts-link ts-link--pink" onClick={unlink} disabled={busy}>
+      <button type="button" className="sf-link sf-link--plain" onClick={unlink} disabled={busy}>
         Unlink
       </button>
-      {advice && <span className="lt-muted">{advice}</span>}
+      {advice && <span className="sf-note">{advice}</span>}
     </div>
   );
 }

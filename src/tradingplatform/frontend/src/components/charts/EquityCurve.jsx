@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createChart, LineSeries, AreaSeries, CrosshairMode, createSeriesMarkers } from "lightweight-charts";
+import "../../css/charts.css";
 
 function formatDuration(ms) {
   const minutes = Math.round(ms / 60000);
@@ -469,21 +470,21 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
       {drawdownStats && (
         <div className="drawdown-summary">
           <div className="drawdown-summary-item">
-            <span className="drawdown-summary-label">Max Drawdown</span>
-            <strong className="drawdown-summary-value text-negative">
+            <span className="sf-label drawdown-summary-label">Max Drawdown</span>
+            <strong className="drawdown-summary-value sf-value--negative">
               -{formatDrawdownPct(drawdownStats.maxDrawdown)}
               {drawdownStats.maxDrawdownDate && ` on ${new Date(drawdownStats.maxDrawdownDate).toLocaleDateString()}`}
             </strong>
           </div>
           <div className="drawdown-summary-item">
-            <span className="drawdown-summary-label">Longest Duration</span>
+            <span className="sf-label drawdown-summary-label">Longest Duration</span>
             <strong className="drawdown-summary-value">
               {drawdownStats.hasDrawdown ? formatDuration(drawdownStats.longestDurationMs) : "—"}
             </strong>
           </div>
           <div className="drawdown-summary-item">
-            <span className="drawdown-summary-label">Recovery Duration</span>
-            <strong className="drawdown-summary-value text-gray">
+            <span className="sf-label drawdown-summary-label">Recovery Duration</span>
+            <strong className="drawdown-summary-value sf-text-muted">
               {!drawdownStats.hasDrawdown
                 ? "No drawdown"
                 : drawdownStats.recoveryMs != null
@@ -492,7 +493,7 @@ function EquityCurve({ data, splitDate, symA, symB, focusedTradeCycle, lineColor
             </strong>
           </div>
           <div className="drawdown-summary-item">
-            <span className="drawdown-summary-label">Current Drawdown</span>
+            <span className="sf-label drawdown-summary-label">Current Drawdown</span>
             <strong className="drawdown-summary-value">-{formatDrawdownPct(drawdownStats.currentDrawdown)}</strong>
           </div>
         </div>

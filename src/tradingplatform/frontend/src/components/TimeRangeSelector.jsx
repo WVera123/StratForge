@@ -34,7 +34,7 @@ function TimeRangeSelector({
 
         <input
           id="train-split-slider"
-          className="train-split-slider train-split-slider-purple"
+          className="train-split-slider"
           type="range"
           min="10"
           max="90"

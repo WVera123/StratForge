@@ -281,7 +281,7 @@ export default function ScrollStory({ onStart }) {
   return (
     <section className="home-story" ref={sectionRef} aria-labelledby="home-story-title">
       <div className="home-video-heading home-story-intro">
-        <span className="home-video-eyebrow">See StratForge in action</span>
+        <span className="sf-label home-video-eyebrow">See StratForge in action</span>
         <h2 id="home-story-title">
           From a trading idea to an automated strategy.
         </h2>
@@ -335,11 +335,11 @@ export default function ScrollStory({ onStart }) {
                 <button
                   type="button"
                   ref={endButtonRef}
-                  className="home-button home-button-primary home-story-end-cta"
+                  className="sf-button sf-button--primary home-story-end-cta"
                   onClick={onStart}
                 >
                   Start building your first strategy
-                  <svg className="home-button-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M5 12h14M13 5l7 7-7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
