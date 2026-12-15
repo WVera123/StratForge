@@ -186,6 +186,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   const [showDeleteConfirmation, setShowDeleteConfirmation] = useState(false);
   const [modalMessage, setModalMessage] = useState("");
   const [deleteStrategyName, setDeleteStrategyName] = useState("");
+  const [deleteBlockedReason, setDeleteBlockedReason] = useState("");
+  const [isCheckingDelete, setIsCheckingDelete] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -845,6 +847,38 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     }
   }
 
+  // Asks the backend whether the strategy can be deleted (for example no
+  // paper or live session still runs it) before showing the confirmation.
+  async function handleRequestDeleteStrategy() {
+    if (!selectedStrategyId || isCheckingDelete) return;
+
+    setIsCheckingDelete(true);
+    setDeleteStrategyName(strategyName.trim());
+
+    try {
+      const response = await apiFetch(
+        `${BASE_URL}/strategies/delete-check/${selectedStrategyId}`
+      );
+
+      if (response.ok) {
+        const body = await response.json();
+
+        if (body && body.deletable === false) {
+          setDeleteBlockedReason(
+            body.reason || "This strategy cannot be deleted."
+          );
+          return;
+        }
+      }
+    } catch {
+      // The delete itself checks again, so fall through to the confirmation.
+    } finally {
+      setIsCheckingDelete(false);
+    }
+
+    setShowDeleteConfirmation(true);
+  }
+
   async function handleDeleteStrategy() {
     if (!selectedStrategyId || isDeleting) return;
 
@@ -864,9 +898,14 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       const responseText = await response.text();
 
       if (!response.ok) {
-        throw new Error(
-          responseText || "Could not delete the strategy."
-        );
+        let message = responseText;
+        try {
+          const detail = JSON.parse(responseText)?.detail;
+          if (typeof detail === "string" && detail) message = detail;
+        } catch {
+          // Not JSON: show the text as it is.
+        }
+        throw new Error(message || "Could not delete the strategy.");
       }
 
       // Close the confirmation modal immediately after successful deletion.
@@ -1246,18 +1285,21 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
         title={
           showDeleteConfirmation
             ? "Delete strategy?"
-            : "Something went wrong"
+            : deleteBlockedReason
+              ? `"${deleteStrategyName || strategyName || "Untitled strategy"}" cannot be deleted`
+              : "Something went wrong"
         }
         message={
           showDeleteConfirmation
             ? `Are you sure you want to delete "${deleteStrategyName || strategyName || "Untitled strategy"}"? This action cannot be undone.`
-            : criticalError
+            : deleteBlockedReason || criticalError
         }
         confirmText="Delete Strategy"
         cancelText="Cancel"
         onConfirm={handleDeleteStrategy}
         onClose={() => {
           setShowDeleteConfirmation(false);
+          setDeleteBlockedReason("");
           setCriticalError("");
         }}
         isLoading={isDeleting}
@@ -1458,13 +1500,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   <button
                     type="button"
                     className="button-danger"
-                    onClick={() => {
-                      setDeleteStrategyName(strategyName.trim());
-                      setShowDeleteConfirmation(true);
-                    }}
-                    disabled={loading || isSaving || isDeleting || !selectedStrategyId}
+                    onClick={handleRequestDeleteStrategy}
+                    disabled={loading || isSaving || isDeleting || isCheckingDelete || !selectedStrategyId}
                   >
-                    Delete Strategy
+                    {isCheckingDelete ? "Checking..." : "Delete Strategy"}
                   </button>
                 </div>
               </div>
@@ -2308,6 +2347,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   <BacktestHistory
                     BASE_URL={BASE_URL}
                     strategies={savedStrategies}
+                    currentStrategyId={selectedStrategyId}
                     onOpenStrategy={(strategyId) => {
                       navigate(`/workspace/edit?strategy_id=${strategyId}`);
                     }}

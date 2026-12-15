@@ -145,6 +145,9 @@ class BacktestRepository:
                 b.maker_fee,
                 b.taker_fee,
                 b.slippage_rate,
+                -- Parameters this run used, so it can be recreated after the
+                -- strategy was edited; small, unlike result_snapshot.
+                b.strategy_snapshot,
                 -- Settings of this run, from its snapshot (the strategy may
                 -- have been edited since); only these fields, not the whole
                 -- snapshot with its equity curves.

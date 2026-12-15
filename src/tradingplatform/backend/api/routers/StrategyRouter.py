@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
 
 from api.dependencies.auth import get_current_user_id
-from modules.strategy.services.strategy_service import StrategyService
+from modules.strategy.services.strategy_service import StrategyInUseError, StrategyService
 from modules.strategy.schemas.strategy import Strategy, StrategyCreate
 
 # Every route here requires a login, also for data that is not per user.
@@ -25,10 +25,22 @@ def get_strategy(strategy_id: int, user_id: int = Depends(get_current_user_id)):
         raise HTTPException(status_code=404, detail=str(error))
 
 
+@router.get("/strategies/delete-check/{strategy_id}")
+def check_delete_strategy(strategy_id: int, user_id: int = Depends(get_current_user_id)):
+    # Lets the page say why a strategy cannot be deleted before asking to confirm.
+    try:
+        reason = strategy_service.get_delete_blocker(strategy_id, user_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error))
+    return {"deletable": reason is None, "reason": reason}
+
+
 @router.post("/strategies/delete/{strategy_id}")
 def delete_strategy(strategy_id: int, user_id: int = Depends(get_current_user_id)):
     try:
         return strategy_service.delete_strategy(strategy_id, user_id)
+    except StrategyInUseError as error:
+        raise HTTPException(status_code=409, detail=str(error))
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error))
     except Exception as error:

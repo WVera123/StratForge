@@ -9,6 +9,22 @@ from modules.execution.signals import TIMEFRAME_DELTAS
 
 from strategies.strategy_factory import StrategyFactory
 
+
+class StrategyInUseError(Exception):
+    # The strategy is still linked to paper or live trading sessions.
+    pass
+
+
+def _describe_sessions(usage):
+    parts = [
+        f"{row['count']} {row['mode']} ({row['status']})"
+        for row in usage
+    ]
+    total = sum(int(row["count"]) for row in usage)
+    noun = "session" if total == 1 else "sessions"
+    return f"{total} trading {noun}: {', '.join(parts)}"
+
+
 class StrategyService:
 
     STARTING_CAPITAL = 10_000.0
@@ -180,8 +196,35 @@ class StrategyService:
         )
         return created.to_dict() if hasattr(created, "to_dict") else created
         
-    def delete_strategy(self, strategy_id: int, user_id: int):
+    def get_delete_blocker(self, strategy_id: int, user_id: int):
+        # Why the strategy cannot be deleted, or None when it can. Sessions
+        # keep their orders and trades linked to the strategy, so a strategy
+        # with sessions is not deleted.
         self.get_owned_strategy(strategy_id, user_id)
+
+        usage = self.repository.get_session_usage(strategy_id)
+        active = [row for row in usage if row["status"] != "stopped"]
+
+        if active:
+            return (
+                f"This strategy is used by {_describe_sessions(active)}. "
+                "Stop these sessions before deleting the strategy."
+            )
+
+        if usage:
+            return (
+                f"This strategy has trading history in {_describe_sessions(usage)}. "
+                "A strategy with paper or live trading history cannot be deleted."
+            )
+
+        return None
+
+    def delete_strategy(self, strategy_id: int, user_id: int):
+        blocker = self.get_delete_blocker(strategy_id, user_id)
+
+        if blocker:
+            raise StrategyInUseError(blocker)
+
         return self.repository.delete_strategy(strategy_id)
     
     def edit_strategy(self, strategy_id: int, strategy, user_id: int):

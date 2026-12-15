@@ -48,6 +48,18 @@ class StrategyRepository:
             raise ValueError(f"Failed to create strategy '{title}'.")
         return self.get_strategy_by_id(row.id)
 
+    def get_session_usage(self, strategy_id: int):
+        # Paper and live sessions that run this strategy, per mode and status.
+        query = text("""
+            SELECT mode, status, COUNT(*) AS count
+            FROM trading_sessions
+            WHERE strategy_id = :strategy_id
+            GROUP BY mode, status
+        """)
+        with engine.connect() as connection:
+            rows = connection.execute(query, {"strategy_id": strategy_id}).mappings().all()
+        return [dict(row) for row in rows]
+
     def delete_strategy(self, strategy_id: int):
         query = text("DELETE FROM backtests WHERE strategy_id = :strategy_id; DELETE FROM strategies WHERE id = :strategy_id RETURNING id")
         with engine.begin() as connection:

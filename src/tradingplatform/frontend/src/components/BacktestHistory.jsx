@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import "./../css/strategy-workspace.css";
 import { apiFetch } from "../helpers/auth";
 import { currencySign, quoteCurrency } from "./sessions/sessionUtils";
+import { FEATURES, LABELS } from "./FeatureLibraryModal";
+import { formatRuleSentences } from "./StrategyLogicSummary";
 
 function formatPercent(value) {
     if (value == null || isNaN(value)) return "—";
@@ -62,6 +64,161 @@ function getDataSplit(run) {
         label: `${train} / ${100 - train}`,
         detail: `Train ${formatDay(run.train_start_date)} – ${formatDay(run.train_end_date)} · Test ${formatDay(run.test_start_date)} – ${formatDay(run.test_end_date)}`,
     };
+}
+
+function humanize(name) {
+    return String(name).replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+}
+
+function formatSettingValue(value) {
+    if (value === true) return "On";
+    if (value === false) return "Off";
+    if (value == null || value === "") return "—";
+    if (typeof value === "object") return JSON.stringify(value);
+    return String(value);
+}
+
+// Fees, slippage and allocation are stored as fractions (0.0026 = 0.26%).
+function formatFraction(value) {
+    if (value == null || value === "" || isNaN(value)) return "—";
+    return `${Number((Number(value) * 100).toFixed(4))}%`;
+}
+
+// The parameters a run was started with, from its strategy snapshot, so the
+// run can be recreated after the strategy was edited.
+function getRunSettings(run, principle) {
+    const snapshot = run?.strategy_snapshot && typeof run.strategy_snapshot === "object"
+        ? run.strategy_snapshot
+        : null;
+    const parameters = snapshot?.parameters && typeof snapshot.parameters === "object"
+        ? snapshot.parameters
+        : null;
+
+    if (!snapshot || !parameters) return null;
+
+    const featureParams = new Set(Object.values(FEATURES).flatMap(feature => feature.params));
+
+    const features = Object.entries(FEATURES)
+        .filter(([key]) => parameters[key] === true)
+        .map(([key, feature]) => ({
+            key,
+            title: feature.title,
+            category: feature.category,
+            items: feature.params
+                .filter(name => name in parameters)
+                .map(name => ({ name, label: LABELS[name] || humanize(name), value: parameters[name] }))
+        }));
+
+    const other = Object.entries(parameters)
+        .filter(([name]) => !name.startsWith("use_") && !featureParams.has(name) && name !== "tokens")
+        .map(([name, value]) => ({ name, label: LABELS[name] || humanize(name), value }));
+
+    const rules = principle === "rule_based"
+        ? formatRuleSentences(parameters.tokens)
+        : [];
+
+    const pair = [run.instrument_symbol, run.instrument2_symbol].filter(Boolean).join(" / ");
+    const sizing = snapshot.position_sizing ?? run.position_sizing;
+
+    const general = [
+        { label: "Pair", value: pair || "—" },
+        { label: "Timeframe", value: run.timeframe || "—" },
+        { label: "Training period", value: `${formatDay(run.train_start_date)} – ${formatDay(run.train_end_date)}` },
+        { label: "Testing period", value: `${formatDay(run.test_start_date)} – ${formatDay(run.test_end_date)}` },
+        { label: "Initial capital", value: formatSettingValue(snapshot.initial_capital ?? run.initial_capital) },
+        { label: "Position sizing", value: sizing ? humanize(sizing) : "—" },
+        { label: "Position allocation", value: formatFraction(snapshot.position_allocation ?? run.position_allocation) },
+        { label: "Maker fee", value: formatFraction(snapshot.maker_fee ?? run.maker_fee) },
+        { label: "Taker fee", value: formatFraction(snapshot.taker_fee ?? run.taker_fee) },
+        { label: "Slippage", value: formatFraction(snapshot.slippage_rate ?? run.slippage_rate) },
+    ];
+
+    return { features, other, rules, general };
+}
+
+function RunSettingsDetail({ run, principle }) {
+    const settings = getRunSettings(run, principle);
+
+    if (!settings) {
+        return (
+            <p className="history-inline-message">
+                The parameters of this run were not saved.
+            </p>
+        );
+    }
+
+    const { features, other, rules, general } = settings;
+
+    return (
+        <div className="run-settings">
+            <div className="run-settings-block">
+                <h5>Run settings</h5>
+                <dl className="run-settings-list">
+                    {general.map(item => (
+                        <div key={item.label}>
+                            <dt>{item.label}</dt>
+                            <dd>{item.value}</dd>
+                        </div>
+                    ))}
+                </dl>
+            </div>
+
+            {principle === "rule_based" ? (
+                <div className="run-settings-block">
+                    <h5>Rules</h5>
+                    {rules.length > 0 ? (
+                        <ol className="run-settings-rules">
+                            {rules.map((rule, index) => <li key={index}>{rule}</li>)}
+                        </ol>
+                    ) : (
+                        <p className="run-settings-empty">No rules were defined.</p>
+                    )}
+                </div>
+            ) : (
+                <div className="run-settings-block">
+                    <h5>Features ({features.length})</h5>
+                    {features.length > 0 ? (
+                        <div className="run-settings-features">
+                            {features.map(feature => (
+                                <div key={feature.key} className="run-settings-feature">
+                                    <strong>{feature.title}</strong>
+                                    {feature.category === "exit" && <span className="run-settings-tag">Exit</span>}
+                                    {feature.items.length > 0 ? (
+                                        <dl className="run-settings-list">
+                                            {feature.items.map(item => (
+                                                <div key={item.name}>
+                                                    <dt>{item.label}</dt>
+                                                    <dd>{formatSettingValue(item.value)}</dd>
+                                                </div>
+                                            ))}
+                                        </dl>
+                                    ) : (
+                                        <p className="run-settings-empty">No parameters.</p>
+                                    )}
+                                </div>
+                            ))}
+                        </div>
+                    ) : (
+                        <p className="run-settings-empty">No features were enabled.</p>
+                    )}
+                </div>
+            )}
+
+            {other.length > 0 && (
+                <div className="run-settings-block">
+                    <h5>Other parameters</h5>
+                    <dl className="run-settings-list">
+                        {other.map(item => (
+                            <div key={item.name}>
+                                <dt>{item.label}</dt>
+                                <dd>{formatSettingValue(item.value)}</dd>
+                            </div>
+                        ))}
+                    </dl>
+                </div>
+            )}
+        </div>
+    );
 }
 
 function getPrincipleLabel(value) {
@@ -155,6 +312,7 @@ function getStrategyCurrencyLabel(strategy, currencies) {
 export default function BacktestHistory({
     BASE_URL,
     strategies = [],
+    currentStrategyId = null,
     onOpenStrategy,
     onRunBacktest,
     onViewResults
@@ -163,6 +321,7 @@ export default function BacktestHistory({
     const [historyByStrategy, setHistoryByStrategy] = useState({});
     const [loadingByStrategy, setLoadingByStrategy] = useState({});
     const [expandedStrategyId, setExpandedStrategyId] = useState(null);
+    const [expandedRunId, setExpandedRunId] = useState(null);
     const [search, setSearch] = useState("");
     const [principleFilter, setPrincipleFilter] = useState("all");
     const [statusFilter, setStatusFilter] = useState("all");
@@ -222,8 +381,12 @@ export default function BacktestHistory({
         strategies.forEach(strategy => {
             loadHistory(strategy.id);
         });
-        setExpandedStrategyId(previous => previous == null ? strategies[0].id : previous);
-    }, [strategies]);
+        // Start on the strategy the user has open, otherwise on the first one.
+        const current = currentStrategyId
+            ? strategies.find(strategy => String(strategy.id) === String(currentStrategyId))
+            : null;
+        setExpandedStrategyId(previous => previous == null ? (current ?? strategies[0]).id : previous);
+    }, [strategies, currentStrategyId]);
 
     const filteredStrategies = useMemo(() => {
         return strategies.filter(strategy => {
@@ -399,7 +562,7 @@ export default function BacktestHistory({
                         <section className="history-runs-panel">
                             <div className="history-runs-heading">
                                 <h2>Previous backtests — {strategy.title || strategy.name}</h2>
-                                <p>Selected strategy · {runs.filter(run => getStatus(run) === "Completed").length} completed runs.</p>
+                                <p>Selected strategy · {runs.filter(run => getStatus(run) === "Completed").length} completed runs. Click a run to see the parameters it used.</p>
                             </div>
                             {loadingByStrategy[strategy.id] && runs.length === 0 ? (
                                 <p className="history-inline-message">Loading previous backtests...</p>
@@ -427,10 +590,30 @@ export default function BacktestHistory({
                                             {sortedRuns.map((run, index) => {
                                                 const historicalMetrics = getHelperMetrics(run, strategyQuote(strategy, currencies)) || {};
                                                 const split = getDataSplit(run);
+                                                const runKey = run.id ?? `${strategy.id}-${index}`;
+                                                const runExpanded = String(expandedRunId) === String(runKey);
+                                                const toggleRun = () => setExpandedRunId(runExpanded ? null : runKey);
                                                 return (
-                                                    <tr key={run.id ?? `${strategy.id}-${index}`}>
+                                                    <Fragment key={runKey}>
+                                                    <tr
+                                                        className={runExpanded ? "history-run-row expanded" : "history-run-row"}
+                                                        tabIndex={0}
+                                                        aria-expanded={runExpanded}
+                                                        title="Show the parameters of this run"
+                                                        onClick={toggleRun}
+                                                        onKeyDown={event => {
+                                                            if (event.target !== event.currentTarget) return;
+                                                            if (event.key === "Enter" || event.key === " ") {
+                                                                event.preventDefault();
+                                                                toggleRun();
+                                                            }
+                                                        }}
+                                                    >
                                                         <td className="table-text-cell">
-                                                            <div className="bold-run-text">{getRunLabel(run, runs.length - index - 1)} {" · "} {getStatus(run)}</div>
+                                                            <div className="bold-run-text">
+                                                                <span className="history-run-chevron" aria-hidden="true">{runExpanded ? "▾" : "▸"}</span>
+                                                                {getRunLabel(run, runs.length - index - 1)} {" · "} {getStatus(run)}
+                                                            </div>
                                                             <div className="sub-run-text">{index === 0 ? "Latest" : "Earlier"}</div>
                                                         </td>
                                                         <td className="table-text-cell">{run.timeframe || "—"}</td>
@@ -451,11 +634,19 @@ export default function BacktestHistory({
                                                         <td className="table-text-cell">{historicalMetrics.profitFactor ?? "—"}</td>
                                                         <td className="table-text-cell">{historicalMetrics.sharpeRatio ?? "—"}</td>
                                                         <td className="table-text-cell">{historicalMetrics.tradeCount ?? "—"}</td>
-                                                        <td className="history-run-actions">
+                                                        <td className="history-run-actions" onClick={event => event.stopPropagation()}>
                                                             <button type="button" onClick={() => onViewResults?.(run.id, strategy.id)}>Open results</button>
                                                             <button type="button" onClick={() => onRunBacktest?.(strategy.id)}>Rerun</button>
                                                         </td>
                                                     </tr>
+                                                    {runExpanded && (
+                                                        <tr className="history-run-detail-row">
+                                                            <td colSpan="11">
+                                                                <RunSettingsDetail run={run} principle={strategy.principle} />
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                    </Fragment>
                                                 );
                                             })}
                                         </tbody>
