@@ -905,41 +905,156 @@ function WikiPage() {
                 <p><strong>Rule-Based</strong> strategies let you write your own trading rules without code. You build each rule from blocks in the form <em>IF condition THEN action</em>. The rules are checked at every candle close, in the same way as the other principles.</p>
               </div>
 
-              <WikiSection title="Building Blocks" description="Click a block to add it to your rule. Use the delete button on a block to remove it again.">
-                <WikiFeature title="Keywords">
+              <WikiSection title="How Rules Are Checked" description="What happens at every candle close.">
+                <WikiFeature title="Step by step">
                   <WikiParameterList>
-                    <li><strong>IF</strong><span>Starts a rule.</span></li>
-                    <li><strong>THEN</strong><span>Separates the condition from the action.</span></li>
-                    <li><strong>OR</strong><span>Combines two conditions: the rule fires when either one is true.</span></li>
+                    <li><strong>1. A candle closes</strong><span>The rules are checked once per candle of the strategy's timeframe (for example once per hour on 1h). Prices inside the candle are not checked.</span></li>
+                    <li><strong>2. Top to bottom</strong><span>Your rules are checked in the order you built them, starting with the first IF.</span></li>
+                    <li><strong>3. First match wins</strong><span>The first rule whose condition is true gives its action for this candle. Rules below it are skipped for this candle.</span></li>
+                    <li><strong>4. No match</strong><span>When no rule matches, nothing changes: an open position stays open and no position stays no position.</span></li>
                   </WikiParameterList>
                 </WikiFeature>
 
-                <WikiFeature title="Conditions" description="Each condition is about the closing price of the candle and has a value you can edit.">
+                <WikiFeature title="Actions set the position, they do not stack" description="An action says which position you want to have after this candle.">
                   <WikiParameterList>
-                    <li><strong>price moves up X</strong><span>The close rose at least X% compared with the previous candle.</span></li>
-                    <li><strong>price moves down X</strong><span>The close fell at least X% compared with the previous candle.</span></li>
-                    <li><strong>price above X</strong><span>The close is at or above the price X.</span></li>
-                    <li><strong>price below X</strong><span>The close is at or below the price X.</span></li>
+                    <li><strong>long while already long</strong><span>Nothing happens. You do not buy a second time.</span></li>
+                    <li><strong>exit while not in a position</strong><span>Nothing happens.</span></li>
+                    <li><strong>Trade size</strong><span>How much is bought comes from the position sizing and allocation settings of the strategy, not from the rule.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+              </WikiSection>
+
+              <WikiSection title="Building Blocks" description="Click a block to add it to your rule. Use the delete button on a block to remove it again.">
+                <WikiFeature title="Keywords">
+                  <WikiParameterList>
+                    <li><strong>IF</strong><span>Starts a new rule. Every rule begins with IF.</span></li>
+                    <li><strong>THEN</strong><span>Separates the condition(s) from the action.</span></li>
+                    <li><strong>AND</strong><span>Adds a condition that must be true as well. The rule only fires when the conditions on both sides of AND are true on the same candle.</span></li>
+                    <li><strong>OR</strong><span>Adds an alternative condition. The rule fires when at least one side of OR is true.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+
+                <WikiFeature title="Combining AND and OR" description="You can use as many ANDs and ORs in one rule as you like.">
+                  <WikiParameterList>
+                    <li><strong>AND goes before OR</strong><span>AND binds tighter than OR, as in arithmetic where × goes before +. "A AND B OR C" means "(A and B) or C": the rule fires when A and B are both true, or when C is true.</span></li>
+                    <li><strong>No brackets</strong><span>Brackets are not available. To get "A AND (B OR C)", write "A AND B OR A AND C".</span></li>
+                    <li><strong>Repeating "price"</strong><span>After AND or OR you may leave out "price": "price moves down 3 AND below 40000" works.</span></li>
+                    <li><strong>No keyword</strong><span>Two conditions without AND or OR between them are treated as OR.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+
+                <WikiFeature title="Variable" description="The value a condition looks at.">
+                  <WikiParameterList>
+                    <li><strong>price</strong><span>The closing price of the candle, in the quote currency of the pair (for BTCEUR that is euros). The highs and lows (wicks) of candles are not used: a wick down that closes higher does not count as a drop.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+
+                <WikiFeature title="Conditions" description="Each condition has a value you can edit. Some also have a number of candles N.">
+                  <WikiParameterList>
+                    <li><strong>price moves up X%</strong><span>The close rose at least X% compared with the close of the previous candle. Only one candle is compared, so a slow rise over many candles does not count.</span></li>
+                    <li><strong>price moves down X%</strong><span>The close fell at least X% compared with the close of the previous candle. Only one candle is compared, so a slow fall over many candles does not count.</span></li>
+                    <li><strong>price drops from high X% over last N candles</strong><span>The close is at least X% below the highest close of the last N candles (the current candle included). Use this to catch a fall that is spread over several candles.</span></li>
+                    <li><strong>price rises from low X% over last N candles</strong><span>The close is at least X% above the lowest close of the last N candles (the current candle included). Use this to catch a recovery that is spread over several candles.</span></li>
+                    <li><strong>price above X</strong><span>The close is at or above the price X. X is a price, not a percentage.</span></li>
+                    <li><strong>price below X</strong><span>The close is at or below the price X. X is a price, not a percentage.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+
+                <WikiFeature title="Values X and N">
+                  <WikiParameterList>
+                    <li><strong>X (percentage)</strong><span>For moves up, moves down, drops from high and rises from low. 2.5 means 2.5%.</span></li>
+                    <li><strong>X (price)</strong><span>For above and below. 40000 on BTCEUR means €40,000.</span></li>
+                    <li><strong>N (candles)</strong><span>The number of candles to look back, at least 2. It counts candles of the strategy's timeframe: 20 candles is 20 hours on 1h and 20 days on 1d.</span></li>
+                    <li><strong>History</strong><span>A condition with N only works once N candles of data are available. Backtests, paper and live trading load this history before they start, so the rule is ready on the first candle.</span></li>
                   </WikiParameterList>
                 </WikiFeature>
 
                 <WikiFeature title="Actions">
                   <WikiParameterList>
-                    <li><strong>long</strong><span>Opens a long position (buys).</span></li>
-                    <li><strong>exit</strong><span>Closes the open position (sells).</span></li>
+                    <li><strong>long</strong><span>Opens a long position (buys), if you are not in one yet.</span></li>
+                    <li><strong>exit</strong><span>Closes the open position (sells), if you are in one.</span></li>
                   </WikiParameterList>
                 </WikiFeature>
               </WikiSection>
 
-              <WikiSection title="Example" description="A simple dip-buying strategy with two rules.">
+              <WikiSection title="What Is Possible" description="An overview of what you can and cannot build.">
+                <WikiFeature title="You can">
+                  <WikiParameterList>
+                    <li><strong>Several rules</strong><span>Start each rule with a new IF, for example one rule for entries and one for exits.</span></li>
+                    <li><strong>Several conditions per rule</strong><span>Combine conditions with AND and OR, also different kinds, such as a percentage move AND a price level.</span></li>
+                    <li><strong>Filters</strong><span>Use AND to only act in a certain situation, for example only buy a dip when the price is below a level.</span></li>
+                    <li><strong>Take profit and stop loss</strong><span>Use exit rules with moves up / rises from low for profit, and moves down / drops from high or below for a loss limit.</span></li>
+                    <li><strong>Price levels</strong><span>Buy or exit when the price crosses a fixed level with above and below.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+
+                <WikiFeature title="You cannot (yet)">
+                  <WikiParameterList>
+                    <li><strong>Brackets</strong><span>AND always goes before OR; you cannot change the order with brackets.</span></li>
+                    <li><strong>Short positions</strong><span>Rule-Based strategies only go long.</span></li>
+                    <li><strong>Percentage from entry price</strong><span>Moves are measured from earlier candles, not from the price you bought at.</span></li>
+                    <li><strong>Indicators and volume</strong><span>Conditions only use the closing price. Use the other principles for indicators such as RSI or moving averages.</span></li>
+                  </WikiParameterList>
+                </WikiFeature>
+              </WikiSection>
+
+              <WikiSection title="Example: Dip Buying" description="Buy after a sharp drop in one candle, take profit or limit the loss.">
                 <div className="wiki-example">
-                  <p><strong>IF</strong> price moves down 3 <strong>THEN</strong> long</p>
                   <p><strong>IF</strong> price moves up 2 <strong>OR</strong> price moves down 5 <strong>THEN</strong> exit</p>
+                  <p><strong>IF</strong> price moves down 3 <strong>THEN</strong> long</p>
                 </div>
                 <p className="wiki-note">
-                  The first rule buys after a drop of 3% in one candle. The second rule takes
-                  profit after a rise of 2%, or limits the loss after a further drop of 5%.
+                  The second rule buys after a drop of 3% in one candle. The first rule exits after a
+                  rise of 2% or a further drop of 5% in one candle. The exit rule is placed first, so it
+                  is not blocked by the long rule on the same candle.
                 </p>
+              </WikiSection>
+
+              <WikiSection title="Example: Drop From a Recent High" description="Buy after a fall spread over several candles.">
+                <div className="wiki-example">
+                  <p><strong>IF</strong> price rises from low 2.5 over last 20 candles <strong>THEN</strong> exit</p>
+                  <p><strong>IF</strong> price drops from high 2.5 over last 20 candles <strong>THEN</strong> long</p>
+                </div>
+                <p className="wiki-note">
+                  On 1h candles the second rule buys once the close is 2.5% below the highest close of
+                  the last 20 hours, even when no single candle fell 2.5%. The first rule exits once the
+                  close is 2.5% above the lowest close of the last 20 hours.
+                </p>
+              </WikiSection>
+
+              <WikiSection title="Example: Combining AND and OR" description="Only buy a dip at a low price, or buy a long fall.">
+                <div className="wiki-example">
+                  <p><strong>IF</strong> price rises from low 3 over last 20 candles <strong>OR</strong> price moves down 6 <strong>THEN</strong> exit</p>
+                  <p><strong>IF</strong> price moves down 2 <strong>AND</strong> price below 40000 <strong>OR</strong> price drops from high 8 over last 50 candles <strong>THEN</strong> long</p>
+                </div>
+                <p className="wiki-note">
+                  The long rule buys when one candle falls 2% while the close is below €40,000, or when
+                  the close is 8% below the highest close of the last 50 candles. A 2% drop above
+                  €40,000 is not enough on its own. The exit rule takes profit after a 3% recovery from
+                  the recent low, or exits after a 6% drop in one candle.
+                </p>
+              </WikiSection>
+
+              <WikiSection title="Example: Price Levels" description="Trade around fixed prices.">
+                <div className="wiki-example">
+                  <p><strong>IF</strong> price above 46000 <strong>OR</strong> below 38000 <strong>THEN</strong> exit</p>
+                  <p><strong>IF</strong> price below 40000 <strong>THEN</strong> long</p>
+                </div>
+                <p className="wiki-note">
+                  Buys when BTCEUR closes at or below €40,000. Exits at or above €46,000, or at or below
+                  €38,000 to limit the loss. Note that "below 40000" stays true while the price is low: after
+                  an exit at €38,000 the long rule buys again as soon as a candle closes between €38,000 and
+                  €40,000.
+                </p>
+              </WikiSection>
+
+              <WikiSection title="Tips" description="Avoid the most common surprises.">
+                <WikiParameterList>
+                  <li><strong>Put exit rules first</strong><span>The first matching rule wins. If the long rule is on top and still true, it hides your exit rule.</span></li>
+                  <li><strong>Match X to the timeframe</strong><span>A 2.5% move in one candle is rare on 1m–1h candles. Use a smaller X, a larger timeframe, or drops from high / rises from low.</span></li>
+                  <li><strong>Always add an exit</strong><span>Without an exit rule a position is never closed.</span></li>
+                  <li><strong>Backtest first</strong><span>Check how often your rules fire in a backtest before you run them in paper or live trading.</span></li>
+                </WikiParameterList>
               </WikiSection>
 
               <div className="wiki-callout">

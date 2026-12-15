@@ -31,6 +31,15 @@ const formatRuleToken = (token) => {
                     ? ""
                     : "%";
 
+            const lookback = token.paramLookback;
+
+            if (
+                (token.value === "drops_from_high" || token.value === "rises_from_low") &&
+                lookback !== undefined && lookback !== null && lookback !== ""
+            ) {
+                return `${label} ${value}${suffix} over the last ${lookback} candles`;
+            }
+
             return `${label} ${value}${suffix}`;
         }
     }

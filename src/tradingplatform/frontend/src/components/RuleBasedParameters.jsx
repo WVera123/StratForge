@@ -1,5 +1,9 @@
 import React from "react";
 
+// Operators that compare the close with the high or low of the last N candles.
+const WINDOW_OPERATORS = new Set(["drops_from_high", "rises_from_low"]);
+const DEFAULT_LOOKBACK = 20;
+
 // Saved rules may still carry the old "buy"/"sell" labels; the values stay
 // buy/sell for the engine, but they read as a long entry and an exit.
 function ruleTokenLabel(token) {
@@ -28,6 +32,12 @@ export default function RuleBasedParameters({
         },
 
         {
+            label: "AND",
+            type: "keyword",
+            value: "AND"
+        },
+
+        {
             label: "OR",
             type: "keyword",
             value: "OR"
@@ -49,6 +59,18 @@ export default function RuleBasedParameters({
             label: "moves down",
             type: "operator",
             value: "moves_down"
+        },
+
+        {
+            label: "drops from high",
+            type: "operator",
+            value: "drops_from_high"
+        },
+
+        {
+            label: "rises from low",
+            type: "operator",
+            value: "rises_from_low"
         },
 
         {
@@ -84,6 +106,10 @@ export default function RuleBasedParameters({
         return undefined;
     }
 
+    function hasLookback(token) {
+        return WINDOW_OPERATORS.has(token?.value);
+    }
+
     function handleAddToken(chip) {
 
         const newToken = {
@@ -91,7 +117,10 @@ export default function RuleBasedParameters({
             type: chip.type,
             label: chip.label,
             value: chip.value,
-            paramValue: getDefaultParamValue(chip)
+            paramValue: getDefaultParamValue(chip),
+            ...(hasLookback(chip)
+                ? { paramLookback: DEFAULT_LOOKBACK }
+                : {})
         };
 
         onChange(
@@ -115,7 +144,8 @@ export default function RuleBasedParameters({
 
     function handleUpdateParam(
         id,
-        value
+        value,
+        field = "paramValue"
     ) {
 
         const updated = tokens.map(
@@ -127,7 +157,7 @@ export default function RuleBasedParameters({
 
                 return {
                     ...token,
-                    paramValue: value
+                    [field]: value
                 };
             }
         );
@@ -275,6 +305,47 @@ export default function RuleBasedParameters({
                                                 </span>
 
                                             )}
+
+                                        </div>
+
+                                    )}
+
+                                    {hasLookback(token) && (
+
+                                        <div className="rule-input-wrapper-inline">
+
+                                            <span className="rule-input-suffix">
+                                                over last
+                                            </span>
+
+                                            <input
+                                                type="number"
+                                                step="1"
+                                                min={2}
+                                                max={500}
+                                                className="rule-pill-input"
+                                                aria-label="Number of candles"
+                                                value={
+                                                    token.paramLookback ?? DEFAULT_LOOKBACK
+                                                }
+                                                onChange={(event) => {
+
+                                                    const raw =
+                                                        event.target.value;
+
+                                                    handleUpdateParam(
+                                                        token.id,
+                                                        raw === ""
+                                                            ? ""
+                                                            : Math.round(Number(raw)),
+                                                        "paramLookback"
+                                                    );
+                                                }}
+                                            />
+
+                                            <span className="rule-input-suffix">
+                                                candles
+                                            </span>
 
                                         </div>
 

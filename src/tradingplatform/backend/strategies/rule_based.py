@@ -16,9 +16,29 @@ class RuleBasedStrategy(BaseStrategy):
         "moves down": "moves_down",
         "moves_down": "moves_down",
         "below": "below",
+        "drops from high": "drops_from_high",
+        "drops_from_high": "drops_from_high",
+        "rises from low": "rises_from_low",
+        "rises_from_low": "rises_from_low",
     }
 
+    WINDOW_OPERATORS = {"drops_from_high", "rises_from_low"}
+
+    DEFAULT_LOOKBACK = 20
+
     ACTIONS = {"buy", "sell"}
+
+    @classmethod
+    def max_lookback(cls, tokens):
+        # Largest "over the last N candles" window in the rules, for the warmup.
+        lookbacks = [
+            condition["lookback"]
+            for rule in cls()._parse_rules(tokens or [])
+            for condition in rule["conditions"]
+            if condition.get("lookback")
+        ]
+
+        return max(lookbacks) if lookbacks else 1
 
     def run(
         self,
@@ -65,6 +85,29 @@ class RuleBasedStrategy(BaseStrategy):
             errors="coerce"
         ).to_numpy(dtype=float)
 
+        # Highest and lowest close over each window size the rules use,
+        # including the current candle; NaN until the window is full.
+        close_series = pd.Series(closes)
+        rolling_highs = {}
+        rolling_lows = {}
+
+        lookbacks = {
+            condition["lookback"]
+            for rule in rules
+            for condition in rule["conditions"]
+            if condition.get("lookback")
+        }
+
+        for lookback in lookbacks:
+
+            window = close_series.rolling(
+                window=lookback,
+                min_periods=lookback
+            )
+
+            rolling_highs[lookback] = window.max().to_numpy(dtype=float)
+            rolling_lows[lookback] = window.min().to_numpy(dtype=float)
+
         for i in range(1, len(result)):
 
             current_price = closes[i]
@@ -81,10 +124,28 @@ class RuleBasedStrategy(BaseStrategy):
 
             for rule_index, rule in enumerate(rules):
 
-                if not self._condition_matches(
-                    rule=rule,
-                    current_price=current_price,
-                    previous_price=previous_price
+                # The rule fires when every condition of at least one
+                # AND-group matches (groups are joined by OR).
+                if not any(
+                    all(
+                        self._condition_matches(
+                            rule=condition,
+                            current_price=current_price,
+                            previous_price=previous_price,
+                            recent_high=(
+                                rolling_highs[condition["lookback"]][i]
+                                if condition.get("lookback")
+                                else None
+                            ),
+                            recent_low=(
+                                rolling_lows[condition["lookback"]][i]
+                                if condition.get("lookback")
+                                else None
+                            )
+                        )
+                        for condition in group
+                    )
+                    for group in rule["groups"]
                 ):
                     continue
 
@@ -124,6 +185,8 @@ class RuleBasedStrategy(BaseStrategy):
                 ).strip().lower(),
 
                 "paramValue": token.get("paramValue"),
+
+                "paramLookback": token.get("paramLookback"),
             })
 
         if not normalized_tokens:
@@ -169,11 +232,14 @@ class RuleBasedStrategy(BaseStrategy):
 
     def _parse_single_rule(self, tokens):
 
+        # A rule is IF <condition> [AND|OR <condition> ...] THEN <action>.
+        # AND binds tighter than OR, so "A AND B OR C" is "(A and B) or C":
+        # groups holds the AND-groups, joined by OR. Two conditions without
+        # a keyword between them are joined by OR.
+        groups = []
+        connector = None
         variable = None
-        operator = None
         action = None
-
-        operator_value = None
         action_percentage = None
 
         for token in tokens:
@@ -182,140 +248,65 @@ class RuleBasedStrategy(BaseStrategy):
             value = token["value"]
             token_type = token["type"]
 
-            if token_type == "variable":
+            if (value or label) in {"and", "or"}:
 
-                variable_value = (
-                    value
-                    if value
-                    else label
-                )
+                connector = value or label
 
-                variable_value = (
-                    variable_value.strip().lower()
-                )
+            elif token_type == "variable":
+
+                variable_value = (value or label).strip().lower()
 
                 if variable_value in self.VARIABLE_ALIASES:
-
-                    variable = self.VARIABLE_ALIASES[
-                        variable_value
-                    ]
+                    variable = self.VARIABLE_ALIASES[variable_value]
 
             elif token_type == "operator":
 
-                operator_key = (
+                operator = (
                     self.OPERATOR_ALIASES.get(value)
                     or self.OPERATOR_ALIASES.get(label)
                 )
 
-                if operator_key:
+                # "OR moves down 5" without repeating "price" reuses the
+                # variable of the previous condition.
+                if operator and variable is not None:
 
-                    operator = operator_key
-
-                    raw_value = token.get(
-                        "paramValue"
+                    condition = self._build_condition(
+                        variable=variable,
+                        operator=operator,
+                        raw_value=token.get("paramValue"),
+                        raw_lookback=token.get("paramLookback")
                     )
 
-                    if raw_value not in (
-                        None,
-                        ""
-                    ):
-                        try:
-                            operator_value = float(
-                                raw_value
-                            )
-                        except (
-                            TypeError,
-                            ValueError
-                        ):
-                            operator_value = None
+                    if condition is not None:
+
+                        if connector == "and" and groups:
+                            groups[-1].append(condition)
+                        else:
+                            groups.append([condition])
+
+                    connector = None
 
             elif token_type == "action":
 
-                action_value = (
-                    value
-                    or label
-                ).strip().lower()
+                action_value = (value or label).strip().lower()
 
                 if action_value in self.ACTIONS:
-
                     action = action_value
-
-                    raw_value = token.get(
-                        "paramValue"
+                    action_percentage = self._to_float(
+                        token.get("paramValue")
                     )
 
-                    if raw_value not in (
-                        None,
-                        ""
-                    ):
-                        try:
-                            action_percentage = float(
-                                raw_value
-                            )
-                        except (
-                            TypeError,
-                            ValueError
-                        ):
-                            action_percentage = None
-
-            if (
-                action is None
-                and label in self.ACTIONS
-            ):
-
+            if action is None and label in self.ACTIONS:
                 action = label
-
-                raw_value = token.get(
-                    "paramValue"
+                action_percentage = self._to_float(
+                    token.get("paramValue")
                 )
 
-                if raw_value not in (
-                    None,
-                    ""
-                ):
-                    try:
-                        action_percentage = float(
-                            raw_value
-                        )
-                    except (
-                        TypeError,
-                        ValueError
-                    ):
-                        action_percentage = None
-
-        if variable is None:
-            return None
-
-        if operator is None:
+        if not groups:
             return None
 
         if action is None:
             return None
-
-        threshold = operator_value
-
-        if operator in {
-            "moves_up",
-            "moves_down"
-        }:
-
-            if threshold is None:
-                threshold = 0.0
-
-            threshold = max(
-                0.0,
-                float(threshold)
-            )
-
-        elif operator in {
-            "above",
-            "below"
-        }:
-
-            if threshold is None:
-                return None
-
-            threshold = float(threshold)
 
         if action_percentage is None:
             action_percentage = 100.0
@@ -329,18 +320,84 @@ class RuleBasedStrategy(BaseStrategy):
         )
 
         return {
+            "groups": groups,
+            "conditions": [
+                condition
+                for group in groups
+                for condition in group
+            ],
+            "action": action,
+            "percentage": action_percentage,
+        }
+
+    @staticmethod
+    def _to_float(raw_value):
+
+        if raw_value in (None, ""):
+            return None
+
+        try:
+            return float(raw_value)
+        except (TypeError, ValueError):
+            return None
+
+    def _build_condition(
+        self,
+        variable,
+        operator,
+        raw_value,
+        raw_lookback
+    ):
+
+        threshold = self._to_float(raw_value)
+        lookback = None
+
+        if operator in self.WINDOW_OPERATORS:
+
+            parsed_lookback = self._to_float(raw_lookback)
+
+            lookback = (
+                int(parsed_lookback)
+                if parsed_lookback is not None
+                else self.DEFAULT_LOOKBACK
+            )
+
+            lookback = max(2, lookback)
+
+        if operator in {
+            "moves_up",
+            "moves_down",
+            "drops_from_high",
+            "rises_from_low"
+        }:
+
+            threshold = max(
+                0.0,
+                threshold if threshold is not None else 0.0
+            )
+
+        elif operator in {
+            "above",
+            "below"
+        }:
+
+            if threshold is None:
+                return None
+
+        return {
             "variable": variable,
             "operator": operator,
             "threshold": threshold,
-            "action": action,
-            "percentage": action_percentage,
+            "lookback": lookback,
         }
 
     def _condition_matches(
         self,
         rule,
         current_price,
-        previous_price
+        previous_price,
+        recent_high=None,
+        recent_low=None
     ):
 
         variable = rule["variable"]
@@ -381,6 +438,38 @@ class RuleBasedStrategy(BaseStrategy):
                 price_change_pct
                 <= -threshold
             )
+
+        if operator == "drops_from_high":
+
+            if (
+                recent_high is None
+                or not np.isfinite(recent_high)
+                or recent_high <= 0
+            ):
+                return False
+
+            drop_pct = (
+                (recent_high - current_price)
+                / recent_high
+            ) * 100.0
+
+            return drop_pct >= threshold
+
+        if operator == "rises_from_low":
+
+            if (
+                recent_low is None
+                or not np.isfinite(recent_low)
+                or recent_low <= 0
+            ):
+                return False
+
+            rise_pct = (
+                (current_price - recent_low)
+                / recent_low
+            ) * 100.0
+
+            return rise_pct >= threshold
 
         if operator == "above":
 

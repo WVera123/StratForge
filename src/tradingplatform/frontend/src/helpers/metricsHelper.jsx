@@ -208,15 +208,6 @@ export function calculateBacktestMetrics(
                 metrics.market_exposure_percentage,
                 1
             ),
-        },
-        {
-            label: totalSpread === null ? "Fee & Slippage Drag" : "Fee, Slippage & Spread Drag",
-            value:
-                totalFees === null && totalSlippage === null && totalSpread === null
-                    ? "—"
-                    : `-${money(
-                        Math.abs(number(totalFees) + number(totalSlippage) + number(totalSpread))
-                    )}`,
         }
     );
 

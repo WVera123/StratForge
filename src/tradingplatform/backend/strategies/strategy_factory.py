@@ -132,6 +132,10 @@ class StrategyFactory:
             from indicators.indicator_service import IndicatorService
             periods.append(IndicatorService.pairs_hedge_window(parameters))
 
+        # Rule-based "over the last N candles" conditions need N candles of history.
+        if isinstance(values, dict) and isinstance(values.get("tokens"), list):
+            periods.append(RuleBasedStrategy.max_lookback(values["tokens"]))
+
         if not periods:
             return 1
 
