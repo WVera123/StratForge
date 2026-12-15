@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Routes,
   Route,
@@ -21,6 +21,10 @@ import PaperTradePage from "./PaperTradePage";
 import LiveTradingPage from "./LiveTradingPage";
 import NotificationBell from "./components/live/NotificationBell";
 import ErrorBoundary from "./components/ErrorBoundary";
+import AuthGate from "./components/AuthGate";
+import TwoFactorSetupPage from "./components/TwoFactorSetupPage";
+import LoginPage from "./LoginPage";
+import { useAuth } from "./hooks/useAuth";
 import { API_BASE_URL, apiFetch } from "./helpers/auth";
 import { DEFAULT_MAKER_FEE, DEFAULT_TAKER_FEE } from "./helpers/fees";
 
@@ -29,6 +33,9 @@ const BASE_URL = API_BASE_URL;
 export default function App() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { status, user } = useAuth();
+  const isAuthenticated = status === "authenticated";
+  const previousStatus = useRef(status);
 
   const [currencies, setCurrencies] = useState([]);
   const [principles, setPrinciples] = useState([]);
@@ -42,18 +49,30 @@ export default function App() {
   const [strategiesLoading, setStrategiesLoading] = useState(true);
   const [strategiesError, setStrategiesError] = useState("");
 
+  // The homepage is public, so account data is only loaded after login.
   useEffect(() => {
+    if (!isAuthenticated) return;
+
     fetchCurrencies();
     fetchPrinciples();
     fetchSettings();
-  }, []);
+  }, [isAuthenticated]);
 
   // Refresh saved strategies whenever the homepage is opened.
   useEffect(() => {
-    if (location.pathname === "/") {
+    if (isAuthenticated && location.pathname === "/") {
       fetchStrategies();
     }
-  }, [location.pathname]);
+  }, [location.pathname, isAuthenticated]);
+
+  // After logging in or registering, always start on the homepage.
+  useEffect(() => {
+    if (previousStatus.current === "anonymous" && status === "authenticated") {
+      navigate("/", { replace: true });
+    }
+
+    previousStatus.current = status;
+  }, [status, navigate]);
 
 
   async function fetchStrategies() {
@@ -237,10 +256,22 @@ export default function App() {
 
   const isWorkspaceRoute = location.pathname.startsWith("/workspace");
 
+  if (status === "loading") {
+    return (
+      <div className="auth-page">
+        <div className="auth-loading">Loading…</div>
+      </div>
+    );
+  }
+
+  if (isAuthenticated && !user?.two_factor_enabled) {
+    return <TwoFactorSetupPage />;
+  }
+
   return (
     <div className="app">
 
-      <header className="app-header">
+      <header className={`app-header ${isAuthenticated ? "" : "app-header--guest"}`}>
 
         <div className="header-left">
 
@@ -309,10 +340,22 @@ export default function App() {
 
         <div className="header-right">
 
+          {!isAuthenticated && (
+            <button
+              className="header-login-button"
+              onClick={() => navigate("/login")}
+            >
+              Log in
+            </button>
+          )}
+
+          {isAuthenticated && (
           <ErrorBoundary fallback={null}>
             <NotificationBell />
           </ErrorBoundary>
+          )}
 
+          {isAuthenticated && (
           <button
             className="user-profile-button"
             aria-label="Profile and settings"
@@ -335,6 +378,7 @@ export default function App() {
 
             </span>
           </button>
+          )}
 
         </div>
 
@@ -354,6 +398,7 @@ export default function App() {
             path="/"
             element={
               <HomePage
+                isGuest={!isAuthenticated}
                 strategies={strategies}
                 strategiesLoading={strategiesLoading}
                 strategiesError={strategiesError}
@@ -373,6 +418,7 @@ export default function App() {
           <Route
             path="/workspace/create"
             element={
+              <AuthGate>
               <StrategyPage
                 BASE_URL={BASE_URL}
                 builderMode={routeBuilderMode}
@@ -384,12 +430,14 @@ export default function App() {
                 onClose={handleCloseWorkspace}
                 onStrategiesChanged={fetchStrategies}
               />
+              </AuthGate>
             }
           />
 
           <Route
             path="/workspace/edit"
             element={
+              <AuthGate>
               <StrategyPage
                 BASE_URL={BASE_URL}
                 builderMode={routeBuilderMode}
@@ -401,37 +449,47 @@ export default function App() {
                 onClose={handleCloseWorkspace}
                 onStrategiesChanged={fetchStrategies}
               />
+              </AuthGate>
             }
           />
 
           <Route
             path="/paper-trading"
             element={
+              <AuthGate>
               <PaperTradePage
                 BASE_URL={BASE_URL}
                 strategies={strategies}
                 currencies={currencies}
               />
+              </AuthGate>
             }
           />
 
           <Route
             path="/live-trading"
-            element={<LiveTradingPage BASE_URL={BASE_URL} />}
+            element={<AuthGate><LiveTradingPage BASE_URL={BASE_URL} /></AuthGate>}
           />
 
           <Route
             path="/wiki"
-            element={<WikiPage />}
+            element={<AuthGate><WikiPage /></AuthGate>}
           />
           <Route
             path="/settings"
             element={
+              <AuthGate>
               <SettingsPage
                 settings={settings}
                 onSaveSettings={handleSaveSettings}
               />
+              </AuthGate>
             }
+          />
+
+          <Route
+            path="/login"
+            element={isAuthenticated ? <Navigate to="/" replace /> : <LoginPage />}
           />
 
           <Route

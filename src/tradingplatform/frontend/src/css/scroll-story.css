@@ -1,0 +1,234 @@
+/* Scroll-driven story on the homepage (components/ScrollStory.jsx).
+   The film canvas is the page colour, so the story sits on the page itself. */
+.home-story {
+  position: relative;
+  width: 100vw;
+  margin: 56px 0 0 calc(50% - 50vw);
+}
+
+.home-story-intro {
+  padding: 0 var(--sf-page-gutter);
+}
+
+.home-story-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 14px 0 0;
+  color: var(--sf-muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.home-story-hint svg {
+  width: 16px;
+  height: 16px;
+  animation: home-story-nudge 1.6s ease-in-out infinite;
+}
+
+@keyframes home-story-nudge {
+  0%, 100% { transform: translateY(-2px); }
+  50% { transform: translateY(3px); }
+}
+
+.home-story-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* The track is as tall as the scroll the story needs. The stack inside holds
+   the panels and is moved by ScrollStory.jsx while a step plays. */
+.home-story-track {
+  position: relative;
+  margin-top: 8px;
+  background-image: radial-gradient(#D5DAEA calc(1.6px * var(--sfs-scale)), transparent calc(1.6px * var(--sfs-scale)));
+  background-size: calc(40px * var(--sfs-scale)) calc(40px * var(--sfs-scale));
+}
+
+.home-story-track::before,
+.home-story-track::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  left: 0;
+  height: 140px;
+  pointer-events: none;
+}
+
+.home-story-track::before {
+  top: 0;
+  background: linear-gradient(180deg, var(--sf-page), transparent);
+}
+
+.home-story-track::after {
+  bottom: 0;
+  background: linear-gradient(0deg, var(--sf-page), transparent);
+}
+
+.home-story-stack {
+  position: relative;
+  will-change: transform;
+}
+
+/* Full-width panels. Each shows a band of the 1920x1080 film (y 110 to 1030),
+   so the empty film margins above and below a card are cropped away. */
+.home-story-panel {
+  position: relative;
+  width: 100%;
+  height: calc(920px * var(--sfs-scale));
+  overflow: clip;
+}
+
+.home-story-panel--hook {
+  height: calc(250px * var(--sfs-scale));
+}
+
+/* The out-of-sample zoom runs to the screen edges; fade its top and bottom */
+.home-story-panel--live {
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+  mask-image: linear-gradient(180deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+}
+
+/* No indigo block under the opening question */
+.home-story-panel--hook .sfs-hero {
+  display: none !important;
+}
+
+/* The ending shows the button where the film has its tagline */
+.home-story-stage .sfs-tagline {
+  display: none !important;
+}
+
+.home-story-end-cta {
+  position: absolute;
+  z-index: 2;
+  top: calc(480px * var(--sfs-scale));
+  left: 50%;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 16px);
+  transition: opacity 400ms ease, transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.home-story-end-cta.is-shown {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(-50%, 0);
+}
+
+.home-story {
+  --sfs-scale: 0.66;
+}
+
+/* Full-width white bar with the steps, at the top of the story */
+.home-story-rail {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  margin: 28px 0 0;
+  padding: 10px var(--sf-page-gutter);
+  border-top: 1px solid var(--sf-border-soft);
+  border-bottom: 1px solid var(--sf-border-soft);
+  background: #fff;
+}
+
+.home-story-rail button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 14px 7px 8px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--sf-muted);
+  font: 600 12px var(--sf-font);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 200ms ease, color 200ms ease;
+}
+
+.home-story-rail button span {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--step-colour) 12%, #fff);
+  color: var(--step-colour);
+  font-size: 10px;
+  font-weight: 800;
+  transition: background 200ms ease, color 200ms ease;
+}
+
+.home-story-rail button:hover {
+  color: var(--sf-heading);
+}
+
+.home-story-rail button.is-done {
+  color: var(--sf-heading);
+}
+
+.home-story-rail button.is-active {
+  background: var(--step-colour);
+  color: #fff;
+}
+
+.home-story-rail button.is-active span {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+}
+
+.home-story-stage {
+  position: absolute;
+  top: calc(-110px * var(--sfs-scale));
+  left: calc(50% - 960px * var(--sfs-scale));
+  width: 1920px;
+  height: 1080px;
+  transform: scale(var(--sfs-scale));
+  transform-origin: 0 0;
+  color: #20283F;
+  font-family: "Manrope", "Segoe UI", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.home-story-panel--hook .home-story-stage {
+  top: calc(-330px * var(--sfs-scale));
+}
+
+.home-story-stage * {
+  box-sizing: border-box;
+}
+
+/* Film styles, prefixed by the engine so they cannot clash with the app's CSS */
+.home-story-stage .sfs-abs { position: absolute; }
+.home-story-stage .sfs-mask { position: absolute; overflow: hidden; white-space: nowrap; }
+.home-story-stage .sfs-mask > span { display: inline-block; }
+.home-story-stage .sfs-field { position: absolute; background: #F7F8FC; border: 1.5px solid #DDE1EE; border-radius: 14px; }
+.home-story-stage .sfs-lab { position: absolute; font-size: 17px; font-weight: 600; color: #6F7890; letter-spacing: .01em; }
+.home-story-stage .sfs-val { position: absolute; font-size: 26px; font-weight: 700; color: #20283F; }
+.home-story-stage .sfs-chip { position: absolute; display: flex; align-items: center; justify-content: center; height: 52px; padding: 0 26px; border: 1.5px solid #DDE1EE; border-radius: 999px; background: #fff; color: #6F7890; font-size: 21px; font-weight: 700; white-space: nowrap; }
+.home-story-stage .sfs-hdr { position: absolute; top: 40px; left: 52px; display: flex; align-items: center; gap: 18px; }
+.home-story-stage .sfs-hdr i { display: flex; align-items: center; justify-content: center; width: 46px; height: 46px; border-radius: 12px; color: #fff; font-size: 19px; font-style: normal; font-weight: 800; }
+.home-story-stage .sfs-hdr b { font-size: 32px; font-weight: 800; letter-spacing: -.01em; }
+.home-story-stage .sfs-sub { position: absolute; top: 86px; left: 116px; color: #6F7890; font-size: 19px; font-weight: 500; white-space: nowrap; }
+.home-story-stage .sfs-tag { position: absolute; padding: 8px 16px; border-radius: 999px; color: #fff; font-size: 19px; font-weight: 800; white-space: nowrap; transform-origin: 50% 50%; }
+/* The step rail above the stage replaces the film's own step pill */
+.home-story-stage .sfs-pill { display: none !important; }
+.home-story-stage .sfs-card { position: absolute; border: 1.5px solid #DDE1EE; border-radius: 18px; background: #fff; }
+
+
+@media (prefers-reduced-motion: reduce) {
+  .home-story-hint svg {
+    animation: none;
+  }
+}

@@ -1,6 +1,7 @@
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./helpers/auth";
+import ScrollStory from "./components/ScrollStory";
 
 function ArrowRightIcon() {
   return (
@@ -49,6 +50,198 @@ const LIVE_STEPS = [
   { number: "03", tone: "amber", title: "Confirm", text: "Check costs, limits and your paper results, then start with your 2FA code." },
   { number: "04", tone: "pink", title: "Monitor", text: "Sessions pause on problems; the emergency stop halts everything at once." }
 ];
+
+const SHOWCASE_VIDEO = "/media/stratforge-workspace-journey-16x9.mp4";
+const SHOWCASE_POSTER = "/media/stratforge-workspace-journey-poster.jpg";
+
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <rect x="6.5" y="5" width="4" height="14" rx="1.2" />
+      <rect x="13.5" y="5" width="4" height="14" rx="1.2" />
+    </svg>
+  );
+}
+
+function SoundIcon({ muted }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 9.5h3.5L12 5.5v13l-4.5-4H4v-5Z"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinejoin="round"
+      />
+      {muted ? (
+        <path d="m16 9.5 5 5m0-5-5 5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      ) : (
+        <path d="M16 9a4 4 0 0 1 0 6m2.5-8.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      )}
+    </svg>
+  );
+}
+
+// Full-width showcase film. Guests get it playing muted as soon as it scrolls
+// into view; logged-in users start it themselves.
+function ShowcaseVideo({ autoPlay, onStart }) {
+  const videoRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [muted, setMuted] = useState(true);
+  const [ended, setEnded] = useState(false);
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !autoPlay) return;
+
+    const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (reducedMotion || typeof IntersectionObserver === "undefined") return;
+
+    let startedOnce = false;
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting && !startedOnce) {
+          startedOnce = true;
+          video.play().catch(() => {});
+        } else if (!entry.isIntersecting && !video.paused) {
+          video.pause();
+        }
+      },
+      { threshold: 0.5 }
+    );
+
+    observer.observe(video);
+    return () => observer.disconnect();
+  }, [autoPlay]);
+
+  function togglePlay() {
+    const video = videoRef.current;
+    if (!video) return;
+
+    if (video.paused) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }
+
+  function toggleMute() {
+    const video = videoRef.current;
+    if (!video) return;
+
+    video.muted = !video.muted;
+    setMuted(video.muted);
+  }
+
+  return (
+    <section className="home-video" aria-labelledby="home-video-title">
+      <div className="home-video-heading">
+        <span className="home-video-eyebrow">See StratForge in action</span>
+        <h2 id="home-video-title">
+          From a trading idea to an automated strategy, in under a minute.
+        </h2>
+      </div>
+
+      <div className="home-video-stage">
+        <video
+          ref={videoRef}
+          className="home-video-player"
+          src={SHOWCASE_VIDEO}
+          poster={SHOWCASE_POSTER}
+          muted
+          playsInline
+          preload="metadata"
+          aria-label="StratForge showcase: build a strategy, preview signals, backtest, review results, paper trade and automate it on Kraken."
+          onClick={togglePlay}
+          onPlay={() => {
+            setPlaying(true);
+            setEnded(false);
+          }}
+          onPause={() => setPlaying(false)}
+          onEnded={() => {
+            setPlaying(false);
+            setEnded(true);
+          }}
+          onTimeUpdate={(event) => {
+            const { currentTime, duration } = event.currentTarget;
+            setProgress(duration ? currentTime / duration : 0);
+          }}
+        />
+
+        {!playing && (
+          <button
+            type="button"
+            className="home-video-big-play"
+            onClick={togglePlay}
+            aria-label={ended ? "Replay video" : "Play video"}
+          >
+            <PlayIcon />
+          </button>
+        )}
+
+      </div>
+
+      <div className="home-video-controls">
+        <button
+          type="button"
+          className="home-video-control"
+          onClick={togglePlay}
+          aria-label={playing ? "Pause video" : "Play video"}
+        >
+          {playing ? <PauseIcon /> : <PlayIcon />}
+        </button>
+
+        <span className="home-video-progress" aria-hidden="true">
+          <span style={{ transform: `scaleX(${progress})` }} />
+        </span>
+
+        <button
+          type="button"
+          className="home-video-control"
+          onClick={toggleMute}
+          aria-label={muted ? "Turn sound on" : "Turn sound off"}
+        >
+          <SoundIcon muted={muted} />
+        </button>
+      </div>
+
+      <div className="home-video-cta">
+        <button
+          type="button"
+          className="home-button home-button-primary"
+          onClick={onStart}
+        >
+          Start building your first strategy <ArrowRightIcon />
+        </button>
+      </div>
+    </section>
+  );
+}
+
+// The scroll story needs room for the 1920x1080 stage; smaller screens get the film.
+const STORY_QUERY = "(min-width: 900px)";
+
+function useWideScreen() {
+  const [wide, setWide] = useState(() => window.matchMedia(STORY_QUERY).matches);
+
+  useEffect(() => {
+    const query = window.matchMedia(STORY_QUERY);
+    const update = () => setWide(query.matches);
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  return wide;
+}
 
 function getStrategyTitle(strategy) {
   return strategy.title || strategy.name || `Strategy ${strategy.id}`;
@@ -258,6 +451,7 @@ function EmptyStrategyIcon() {
 
 function HomePage({
   BASE_URL,
+  isGuest = false,
   strategies = [],
   currencies: suppliedCurrencies,
   strategiesLoading = false,
@@ -272,6 +466,7 @@ function HomePage({
   onOpenAutomatedTrading
 }) {
   const [expandedStep, setExpandedStep] = useState(null);
+  const wideScreen = useWideScreen();
   const [loadedCurrencies, setLoadedCurrencies] = useState([]);
 
   const currencies =
@@ -484,7 +679,7 @@ function HomePage({
           <button
             className="home-action-card"
             onClick={onEditExisting}
-            disabled={!strategies.length}
+            disabled={!isGuest && !strategies.length}
           >
             <span className="home-action-icon pink" aria-hidden="true">
               <EditIcon />
@@ -502,7 +697,7 @@ function HomePage({
           <button
             className="home-action-card"
             onClick={onBacktestStrategy}
-            disabled={!strategies.length}
+            disabled={!isGuest && !strategies.length}
           >
             <span className="home-action-icon teal" aria-hidden="true">
               <BacktestIcon />
@@ -565,7 +760,7 @@ function HomePage({
           >
             Open paper trading <ArrowRightIcon />
           </button>
-          {!strategiesLoading && strategies.length === 0 && (
+          {!isGuest && !strategiesLoading && strategies.length === 0 && (
             <p className="home-paper-note">
               You need a saved strategy first. Create one, then start a session.
             </p>
@@ -629,7 +824,15 @@ function HomePage({
         </ol>
       </section>
 
+      {/* SHOWCASE: scroll story on wide screens, the film on small ones */}
+      {wideScreen ? (
+        <ScrollStory onStart={onCreateStrategy} />
+      ) : (
+        <ShowcaseVideo autoPlay={isGuest} onStart={onCreateStrategy} />
+      )}
+
       {/* SAVED STRATEGIES */}
+      {!isGuest && (
       <section className="research-section">
         <div className="home-section-heading">
           <div>
@@ -754,6 +957,7 @@ function HomePage({
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }

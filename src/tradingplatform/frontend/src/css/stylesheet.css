@@ -65,6 +65,7 @@ textarea {
 }
 
 body {
+  margin: 0;
   color: var(--sf-heading);
   background: var(--sf-page);
 }
