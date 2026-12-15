@@ -9,7 +9,7 @@ import pandas as pd
 
 from modules.execution.costs import cost_summary, margin_fees_of_trades, order_spread_cost
 from modules.execution.order_limits import NO_LIMITS, quote_asset_for, resolve_order_limits
-from modules.execution.metrics import annualized_sharpe, periods_per_year
+from modules.execution.metrics import annualized_sharpe, count_exit_reasons, periods_per_year
 from modules.execution.models import Fill
 from modules.execution.portfolio import Portfolio
 
@@ -236,21 +236,7 @@ class SessionAnalytics:
             if equity_before > 0:
                 avg_trade_returns.append(_number(trade.get("net_pnl")) / equity_before * 100.0)
 
-        exit_reasons = {"rule_sell": 0, "target": 0, "stop": 0, "time": 0, "force_close": 0}
-        for trade in closed_trades:
-            reason = str(trade.get("exit_reason") or "").lower()
-            if "stop" in reason:
-                exit_reasons["stop"] += 1
-            elif "target" in reason or "reversion" in reason:
-                exit_reasons["target"] += 1
-            elif "time" in reason:
-                exit_reasons["time"] += 1
-            elif any(token in reason for token in ("manual", "force", "close", "liquidat")):
-                exit_reasons["force_close"] += 1
-            elif "sell" in reason or "rule" in reason:
-                exit_reasons["rule_sell"] += 1
-            else:
-                exit_reasons["rule_sell"] += 1
+        exit_reasons = count_exit_reasons(trade.get("exit_reason") for trade in closed_trades)
 
         filled_orders = [o for o in orders if executed_quantity(o) > 0]
         total_fees = sum(max(0.0, _number(o.get("fee"))) for o in filled_orders)

@@ -2,6 +2,7 @@
 import React from "react";
 import { calculateBacktestMetrics } from "../helpers/metricsHelper";
 import CostBreakdown from "./CostBreakdown";
+import InfoTip from "./InfoTip";
 
 function BacktestMetrics({
     metrics,
@@ -38,7 +39,10 @@ function BacktestMetrics({
                 <div className="metrics-list metrics-list-2col">
                     {metricItems.map((metric) => (
                         <div key={metric.label} className="metric-row">
-                            <span>{metric.label}</span>
+                            <span>
+                                {metric.label}{" "}
+                                {metric.tip && <InfoTip label={`About ${metric.label}`} text={metric.tip} floating />}
+                            </span>
                             <strong>{metric.value}</strong>
                         </div>
                     ))}
@@ -53,7 +57,10 @@ function BacktestMetrics({
                 <div className="metrics-list">
                     {exitReasons.map((metric) => (
                         <div key={metric.label} className="metric-row">
-                            <span>{metric.label}</span>
+                            <span>
+                                {metric.label}{" "}
+                                {metric.tip && <InfoTip label={`About ${metric.label}`} text={metric.tip} floating />}
+                            </span>
                             <strong>{metric.value}</strong>
                         </div>
                     ))}

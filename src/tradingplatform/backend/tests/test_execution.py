@@ -21,6 +21,7 @@ if "database" not in sys.modules:
 from modules.backtest.services.backtest_service import BacktestService  # noqa: E402
 from modules.execution.backtester import EventDrivenBacktester  # noqa: E402
 from modules.execution.fill_model import make_fill  # noqa: E402
+from modules.execution.metrics import count_exit_reasons  # noqa: E402
 from modules.execution.models import CostModel, Fill, Quote  # noqa: E402
 from modules.execution.portfolio import Portfolio  # noqa: E402
 from modules.execution.signals import pair_frame, run_strategy, target_states  # noqa: E402
@@ -833,6 +834,27 @@ class RunBacktestLoadsOnceTests(unittest.TestCase):
             {1: a, 2: b},
             crypto2=2,
         )
+
+
+class ExitReasonTests(unittest.TestCase):
+    def test_raw_reasons_are_grouped(self):
+        counts = count_exit_reasons(
+            ["rule", "rule", "partial_sell", "stop_loss", "target", "mean", "time", "force_close", "ruin", "exit_manual"]
+        )
+        self.assertEqual(counts, {"rule_sell": 3, "target": 2, "stop": 1, "time": 1, "force_close": 3})
+
+    def test_spot_rule_exits_are_counted(self):
+        service = BacktestService.__new__(BacktestService)
+        curve = [{"timestamp": "2026-01-01T00:00:00Z", "equity": 1000.0},
+                 {"timestamp": "2026-01-01T01:00:00Z", "equity": 1010.0}]
+        trades = [
+            {"action": "buy", "timestamp": "2026-01-01T00:00:00Z"},
+            {"action": "sell", "pnl": 10.0, "exit_reason": "rule", "timestamp": "2026-01-01T01:00:00Z"},
+            {"action": "buy", "timestamp": "2026-01-01T01:00:00Z"},
+            {"action": "sell", "pnl": -5.0, "exit_reason": "force_close", "timestamp": "2026-01-01T01:00:00Z"},
+        ]
+        metrics = service._calculate_equity_metrics(curve, trades, 1000.0, timeframe="1h")
+        self.assertEqual(metrics["exit_reasons"], {"rule_sell": 1, "target": 0, "stop": 0, "time": 0, "force_close": 1})
 
 
 if __name__ == "__main__":

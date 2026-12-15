@@ -41,3 +41,29 @@ def annualized_sharpe(returns: Iterable[float], per_year: float) -> float:
     if std <= 0:
         return 0.0
     return (mean / std) * math.sqrt(per_year)
+
+
+EXIT_REASON_BUCKETS = ("rule_sell", "target", "stop", "time", "force_close")
+
+
+def exit_reason_bucket(reason) -> str:
+    # Groups a raw exit reason (signal) into the buckets the frontend shows.
+    # Rule-based strategies only have buy/sell rules, so apart from a forced
+    # close every exit lands in rule_sell.
+    reason = str(reason or "").lower()
+    if "stop" in reason:
+        return "stop"
+    if any(token in reason for token in ("target", "reversion", "mean")):
+        return "target"
+    if "time" in reason:
+        return "time"
+    if any(token in reason for token in ("manual", "force", "close", "liquidat", "ruin", "emergency")):
+        return "force_close"
+    return "rule_sell"
+
+
+def count_exit_reasons(reasons: Iterable) -> dict[str, int]:
+    counts = dict.fromkeys(EXIT_REASON_BUCKETS, 0)
+    for reason in reasons:
+        counts[exit_reason_bucket(reason)] += 1
+    return counts

@@ -12,7 +12,7 @@ from strategies.strategy_factory import StrategyFactory
 from indicators.indicator_service import IndicatorService
 
 from modules.execution.backtester import EventDrivenBacktester
-from modules.execution.metrics import annualized_sharpe, periods_per_year
+from modules.execution.metrics import annualized_sharpe, count_exit_reasons, periods_per_year
 from modules.execution.backtester import INSTRUMENT_A, INSTRUMENT_B
 from modules.execution.costs import cost_summary, maker_fee_percent, taker_fee_percent
 from modules.execution.models import CostModel
@@ -225,10 +225,7 @@ class BacktestService:
 
         total_fees = sum(t.get("fees", 0.0) for t in trades)
 
-        exit_reasons = {}
-        for t in closed_trades:
-            reason = t.get("exit_reason", "target")
-            exit_reasons[reason] = exit_reasons.get(reason, 0) + 1
+        exit_reasons = count_exit_reasons(t.get("exit_reason") for t in closed_trades)
 
         # Annualise per candle: sqrt(525600) for 1m, sqrt(8760) for 1h,
         # sqrt(365) for 1d (crypto trades 24/7).

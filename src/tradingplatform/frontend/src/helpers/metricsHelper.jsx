@@ -1,4 +1,15 @@
 
+function exitReasonBucket(reason) {
+    const value = String(reason ?? "").toLowerCase();
+    if (value.includes("stop")) return "stop";
+    if (["target", "reversion", "mean"].some((token) => value.includes(token))) return "target";
+    if (value.includes("time")) return "time";
+    if (["manual", "force", "close", "liquidat", "ruin", "emergency"].some((token) => value.includes(token))) {
+        return "force_close";
+    }
+    return "rule_sell";
+}
+
 export function calculateBacktestMetrics(
     metrics,
     trades = [],
@@ -142,10 +153,12 @@ export function calculateBacktestMetrics(
     const metricItems = [
         {
             label: "Total Return PCT",
+            tip: "Growth of the account over the whole test, as a percentage. Calculated as (ending equity − starting capital) ÷ starting capital × 100, after fees, slippage and spread.",
             value: formatPercentage(totalReturn),
         },
         {
             label: "Total Return ABS",
+            tip: "Profit or loss in money over the whole test. Calculated as ending equity − starting capital, after fees, slippage and spread.",
             value: money(totalReturnAbs),
         },
     ];
@@ -154,14 +167,17 @@ export function calculateBacktestMetrics(
         metricItems.push(
             {
                 label: "Total B&H Return PCT",
+                tip: "Buy & hold benchmark: what you would have earned by buying at the first candle and holding until the last. Calculated as (last price − first price) ÷ first price × 100.",
                 value: formatPercentage(benchmarkPct),
             },
             {
                 label: "Total B&H Return ABS",
+                tip: "Buy & hold benchmark in money: the starting capital multiplied by the buy & hold percentage return.",
                 value: money(benchmarkAbs),
             },
             {
                 label: "Excess Return",
+                tip: "How much the strategy beat (positive) or trailed (negative) simply buying and holding. Calculated as strategy return % − buy & hold return %.",
                 value:
                     totalReturn === null || benchmarkPct === null
                         ? "—"
@@ -173,30 +189,37 @@ export function calculateBacktestMetrics(
     metricItems.push(
         {
             label: "Max Drawdown",
+            tip: "Largest drop from a peak in equity to a later low, as a percentage of that peak. Calculated as max((peak equity − equity) ÷ peak equity) × 100; the starting capital counts as the first peak.",
             value: formatPercentage(maxDrawdown),
         },
         {
             label: "Profit Factor",
+            tip: "How many units of profit for every unit of loss. Calculated as gross profit of winning trades ÷ gross loss of losing trades. Above 1 is profitable; shown as — when there are no losing trades.",
             value: profitFactor === null ? "—" : profitFactor.toFixed(2),
         },
         {
             label: "Sharpe Ratio",
+            tip: "Return per unit of volatility. Calculated from the per-candle returns of the equity curve as mean ÷ standard deviation, annualised with √(candles per year) and a risk-free rate of 0. Above 1 is usually considered good.",
             value: sharpeRatio === null ? "—" : sharpeRatio.toFixed(2),
         },
         {
             label: "Win Rate",
+            tip: "Share of closed trades that made a profit. Calculated as winning trades ÷ closed trades × 100.",
             value: formatPercentage(winRate),
         },
         {
             label: "Avg Trade Return",
+            tip: "Average return of a single closed trade. For each trade: net P&L ÷ equity before the trade × 100, then averaged over all closed trades.",
             value: formatPercentage(avgTradeReturn),
         },
         {
             label: "Average Win",
+            tip: "Average profit of a winning trade. Calculated as total net P&L of winning trades ÷ number of winning trades.",
             value: money(avgWin),
         },
         {
             label: "Average Loss",
+            tip: "Average loss of a losing trade. Calculated as total net P&L of losing trades ÷ number of losing trades.",
             value:
                 avgLoss === null
                     ? "—"
@@ -204,6 +227,7 @@ export function calculateBacktestMetrics(
         },
         {
             label: "Time in Market",
+            tip: "Share of the test period in which a position was open. Calculated as candles with an open position ÷ total candles × 100.",
             value: formatPercentage(
                 metrics.market_exposure_percentage,
                 1
@@ -218,31 +242,42 @@ export function calculateBacktestMetrics(
             : "settings";
         metricItems.push({
             label: "Estimated Spread",
+            tip: "Assumed bid-ask spread in basis points (1 bps = 0.01%), taken from observed market data or from your settings. Calculated as (ask − bid) ÷ mid price × 10,000; half of it is paid on each fill.",
             value: `${spreadBps.toFixed(2)}${pairSpread ? ` / ${spreadBpsB.toFixed(2)}` : ""} bps (${source})`,
         });
     }
 
-    const reasons = metrics.exit_reasons ?? {};
+    // Older saved backtests store raw reasons (rule, stop_loss, ruin, ...);
+    // group them the same way the backend does (execution/metrics.py).
+    const reasons = { rule_sell: 0, target: 0, stop: 0, time: 0, force_close: 0 };
+    Object.entries(metrics.exit_reasons ?? {}).forEach(([reason, count]) => {
+        reasons[exitReasonBucket(reason)] += number(count);
+    });
 
     const exitReasons = [
         {
             label: "Rule Exits",
+            tip: "Number of positions closed because the strategy's own exit or sell rule triggered.",
             value: number(reasons.rule_sell),
         },
         {
             label: "Target Reversions",
+            tip: "Number of positions closed because the price (or pair spread) reverted to its target level, e.g. back to the mean.",
             value: number(reasons.target),
         },
         {
             label: "Stop Loss Hits",
+            tip: "Number of positions closed because the price reached the stop-loss level.",
             value: number(reasons.stop),
         },
         {
             label: "Time Limit Exits",
+            tip: "Number of positions closed because they reached the maximum holding time.",
             value: number(reasons.time),
         },
         {
             label: "System Force Closes",
+            tip: "Number of positions closed outside the strategy rules: automatically at the end of the test period or when the equity was used up, or by a manual or emergency close in a trading session.",
             value: number(reasons.force_close),
         },
     ];
