@@ -63,12 +63,21 @@ class Portfolio:
         realized_pnl: float = 0.0,
         is_spot: bool = False,
         positions: dict[int, Position] | None = None,
+        margin_rates: dict[int, tuple[float, float]] | None = None,
+        as_of: datetime | None = None,
     ):
         self.initial_capital = float(initial_capital)
         self.cash = float(initial_capital if cash is None else cash)
         self.realized_pnl = float(realized_pnl)
         self.is_spot = bool(is_spot)
         self.positions: dict[int, Position] = dict(positions or {})
+        # Margin opening and rollover rate per instrument, for the margin fees
+        # an open short has built up so far (6.2.2).
+        self.margin_rates: dict[int, tuple[float, float]] = {
+            int(k): (float(v[0]), float(v[1])) for k, v in (margin_rates or {}).items()
+        }
+        # The moment of the latest mark or fill: the end of the accrual period.
+        self.as_of = as_of
         # Opening orders not placed because they were below the exchange minimum.
         self.skipped_order_details: list[dict] = []
 
@@ -89,13 +98,31 @@ class Portfolio:
     def gross_unrealized(self) -> float:
         return sum(p.gross_unrealized() for p in self.positions.values())
 
+    def accrued_margin(self, position: Position) -> float:
+        # Opening fee plus the rollover fees an open short has built up until
+        # as_of. Kraken charges them while the short is open; the Portfolio
+        # books them when it closes, so until then they count as unrealised.
+        if self.is_spot or position.direction >= 0:
+            return 0.0
+        open_rate, rollover_rate = self.margin_rates.get(position.instrument_id, (0.0, 0.0))
+        return margin_cost(
+            position.average_entry_price * abs(position.quantity),
+            position.entry_timestamp, self.as_of, open_rate, rollover_rate,
+        )
+
+    def total_accrued_margin(self) -> float:
+        return sum(self.accrued_margin(p) for p in self.positions.values())
+
+    def position_net_unrealized(self, position: Position) -> float:
+        return position.net_unrealized() - self.accrued_margin(position)
+
     def net_unrealized(self) -> float:
-        return sum(p.net_unrealized() for p in self.positions.values())
+        return sum(self.position_net_unrealized(p) for p in self.positions.values())
 
     def equity(self) -> float:
         if self.is_spot:
             return self.cash + self.market_value()
-        return self.cash + self.gross_unrealized()
+        return self.cash + self.gross_unrealized() - self.total_accrued_margin()
 
     def has_open_position(self) -> bool:
         return any(p.direction != 0 for p in self.positions.values())
@@ -108,16 +135,18 @@ class Portfolio:
         exposure = sum(abs(p.quantity * p.current_price) for p in self.positions.values())
         return exposure / equity * 100.0
 
-    def update_prices(self, prices: dict[int, float]) -> None:
+    def update_prices(self, prices: dict[int, float], timestamp: datetime | None = None) -> None:
         # Update mark prices only; the backtest calls this every candle and
         # does not need the snapshot.
         for instrument_id, price in prices.items():
             if price and price > 0:
                 self.position(instrument_id).current_price = float(price)
+        if timestamp is not None:
+            self.as_of = timestamp
 
-    def mark(self, prices: dict[int, float]) -> dict:
+    def mark(self, prices: dict[int, float], timestamp: datetime | None = None) -> dict:
         #Update mark prices and return a portfolio snapshot.
-        self.update_prices(prices)
+        self.update_prices(prices, timestamp)
         return self.snapshot()
 
     def snapshot(self) -> dict:
@@ -126,6 +155,7 @@ class Portfolio:
             "realized_pnl": self.realized_pnl,
             "unrealized_pnl": self.net_unrealized(),
             "gross_unrealized_pnl": self.gross_unrealized(),
+            "accrued_margin_fees": self.total_accrued_margin(),
             "equity": self.equity(),
             "has_open_position": self.has_open_position(),
         }
@@ -141,6 +171,14 @@ class Portfolio:
 
         if quantity <= EPSILON or fill.price <= 0:
             return None
+
+        if fill.timestamp is not None:
+            self.as_of = fill.timestamp
+        if "margin_open_rate" in fill.extra or "margin_rollover_rate" in fill.extra:
+            self.margin_rates[int(fill.instrument_id)] = (
+                float(fill.extra.get("margin_open_rate", 0.0) or 0.0),
+                float(fill.extra.get("margin_rollover_rate", 0.0) or 0.0),
+            )
 
         old_qty = position.quantity
         old_direction = position.direction

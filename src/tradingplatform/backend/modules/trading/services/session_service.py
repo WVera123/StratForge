@@ -47,7 +47,10 @@ class TradingSessionService:
         self.repository = repository or TradingSessionRepository()
         self.strategy_repository = strategy_repository or StrategyRepository()
         self.market_data_repository = market_data_repository or MarketDataRepository()
-        self.portfolio_service = portfolio_service or SessionPortfolioService(self.repository)
+        self.portfolio_service = portfolio_service or SessionPortfolioService(
+            self.repository,
+            currencies_fn=getattr(self.market_data_repository, "get_currencies", None),
+        )
         self.execution_service = execution_service or SessionExecutionService(
             self.repository,
             self.portfolio_service,

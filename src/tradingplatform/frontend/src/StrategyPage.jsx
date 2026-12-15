@@ -139,6 +139,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   // Title of the strategy as stored; a different title saves a new strategy.
   const [savedTitle, setSavedTitle] = useState("");
   const [showRenameChoice, setShowRenameChoice] = useState(false);
+  // The step whose Save button was pressed, so its errors show in that step.
+  const [saveContext, setSaveContext] = useState("configuration");
   const [principle, setPrinciple] = useState("");
   const [crypto1, setCrypto1] = useState("");
   // Capital, prices and results are in the quote currency of the pair (USD or EUR).
@@ -687,10 +689,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
   const savesAsNew = Boolean(selectedStrategyId) && strategyName.trim() !== savedTitle;
 
-  async function handleSaveStrategy() {
-    if (!validatePreviewConfiguration()) return;
+  async function handleSaveStrategy(context = "configuration") {
+    setSaveContext(context);
+    if (!validatePreviewConfiguration(context)) return;
     if (!strategyName.trim()) {
-      showContextualError("Please enter a title for your strategy before saving.", "configuration");
+      showContextualError("Please enter a title for your strategy before saving.", context);
       return;
     }
 
@@ -700,12 +703,12 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       return;
     }
 
-    await saveAndPreview("update");
+    await saveAndPreview("update", context);
   }
 
-  async function saveAndPreview(saveMode) {
+  async function saveAndPreview(saveMode, context = saveContext) {
     setShowRenameChoice(false);
-    const saved = await fetchSave(saveMode);
+    const saved = await fetchSave(saveMode, context);
     if (saved) {
       await fetchPreview();
     }
@@ -749,7 +752,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   }
 
 
-  async function fetchSave(saveMode = "update") {
+  async function fetchSave(saveMode = "update", context = "configuration") {
     setIsSaving(true);
     setSaveSuccess(false);
     clearContextualError();
@@ -832,7 +835,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     } catch (error) {
       showContextualError(
         error.message || "Could not save strategy.",
-        "configuration"
+        context
       );
 
       return false;
@@ -1440,7 +1443,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
                   <button
                     className="button-purple"
-                    onClick={handleSaveStrategy}
+                    onClick={() => handleSaveStrategy("configuration")}
                     disabled={loading || isSaving}
                   >
                     {isSaving ? "Saving..." : "Save Strategy"}
@@ -1998,7 +2001,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                   {(hasUnsavedChanges || !selectedStrategyId) && (
                     <button
                       className="button-purple"
-                      onClick={handleSaveStrategy}
+                      onClick={() => handleSaveStrategy("backtest")}
                       disabled={loading || isSaving}
                     >
                       {isSaving ? "Saving..." : "Save Strategy"}
@@ -2351,6 +2354,13 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 Review the results, adjust your parameters above,
                 preview the signals and rerun the backtest.
               </p>
+              {error && errorContext === "review" && (
+                <div className="workspace-context-error" role="alert" style={{
+                  marginTop: "12px", padding: "12px 16px", borderRadius: "10px",
+                  background: "#FFF4F2", border: "1px solid #F3C5BE",
+                  color: "#9F3025", fontSize: "14px", lineHeight: 1.5
+                }}>{error}</div>
+              )}
             </div>
 
             <div className="review-iteration-actions">
@@ -2363,7 +2373,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
               <button
                 className="button-pink"
-                onClick={handleSaveStrategy}
+                onClick={() => handleSaveStrategy("review")}
                 disabled={isSaving || loading || !canPreview}
               >
                 {isSaving ? "Saving..." : "Save Strategy"}

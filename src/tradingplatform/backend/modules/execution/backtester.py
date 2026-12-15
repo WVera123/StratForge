@@ -246,7 +246,7 @@ class EventDrivenBacktester:
 
     def _on_bar_close(self, event: BarClose, is_last: bool) -> list:
         prices = self._prices(event.index, "close")
-        self._portfolio.update_prices(prices)
+        self._portfolio.update_prices(prices, self._timestamps[event.index])
 
         if self._ruined:
             self._record_equity(event.index)

@@ -748,12 +748,13 @@ class TradingSessionRepository:
         return self._mapping(row)
   
     def get_all_session_orders(self, session_id: int) -> list[dict]:
-        #Return every filled order in exact execution order for equity replay.
+        # Every order with an executed part, in execution order, for the equity
+        # replay: also a live order canceled or expired after a partial fill.
         query = text("""
             SELECT *
             FROM trading_orders
             WHERE session_id = :session_id
-              AND status = 'filled'
+              AND (status = 'filled' OR COALESCE(filled_quantity, 0) > 0)
             ORDER BY candle_timestamp ASC, id ASC
         """)
         with engine.connect() as conn:

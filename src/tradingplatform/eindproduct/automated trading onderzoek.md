@@ -219,7 +219,7 @@ Een short van € 100 in ETH die drie dagen openstaat (18 periodes van 4 uur), k
 - **Noodstop niveau 2 (6.5.4):** een short wordt gesloten met een `buy`-order met `reduce_only`.
 - **Omkering:** van long naar short zijn twee orders nodig: eerst een spot `sell` die de long sluit, daarna een margin `sell` die de short opent. De engine opent al pas een nieuwe positie als de sluitorder bekend is (fase 2).
 - **Pairs trading:** het long been is een spot `buy`, het short been een margin `sell`. Beide benen moeten aan de minimale ordergrootte voldoen.
-- **Kosten:** het kostenmodel krijgt de openingsfee en de rollover fee per munt, zodat backtest, Paper Trading en de schaduwsessie (6.6.2) dezelfde kosten tonen als live.
+- **Kosten:** het kostenmodel krijgt de openingsfee en de rollover fee per munt, zodat backtest, Paper Trading en de schaduwsessie (6.6.2) dezelfde kosten tonen als live. Zolang een short openstaat, tellen de opgebouwde openings- en rollover fees mee in het ongerealiseerde resultaat en de equity; bij het sluiten worden ze geboekt.
 
 **Keuze:** Automated Trading voert alle vier de strategy principles live uit, net als Paper Trading. Long posities gaan via de spotmarkt. Short posities gaan via spot margin met `leverage` 2 en een positie van hooguit het bedrag van de sessie (1×). Rule-based strategieën gebruiken alleen long posities en exits, en blijven op de spotmarkt. Omdat margin in de EER niet gereguleerd is en het hele saldo als onderpand dient, bevestigt de gebruiker bij het starten van een strategie met short posities apart dat de sessie margin gebruikt (AT-12). De eerste echte orders in de praktijktest zijn long; short posities volgen in dezelfde fase, nadat de long orders betrouwbaar werken (fase 6).
 
@@ -1109,7 +1109,7 @@ De Kraken Trading Client, de Order Manager, de Execution Listener, de Risk Manag
 6. **Nieuw:** de Order Manager laat de Risk Manager de order controleren met de elf controles uit 6.5.2.
 7. **Nieuw:** het tijdstip van versturen en de `deadline` worden gecommit. Daarna wordt de order met `cl_ord_id`, `deadline` en `oflags=fciq` naar Kraken verstuurd (6.4.3).
 8. **Nieuw:** de Execution Listener ontvangt de uitvoeringen en werkt de order, positie, trades en het saldo per uitvoering bij (6.4.2).
-9. De equity curve, metrics en grafieken worden zoals bij Paper Trading berekend op basis van de opgeslagen orders (bestaand).
+9. De equity curve, metrics en grafieken worden zoals bij Paper Trading berekend op basis van de opgeslagen orders (bestaand). Een order die na een gedeeltelijke uitvoering is geannuleerd of verlopen, telt mee met het uitgevoerde deel.
 
 Wanneer de verbinding wegvalt tussen stap 7 en 8, krijgt de order de status `unknown` en wordt hij niet opnieuw verstuurd. Na de deadline wordt de order bij Kraken opgezocht op de eigen order-ID. Wordt hij gevonden, dan neemt StratForge de stand van Kraken over; zo niet, dan krijgt de order de status `not_placed` (6.4.3).
 

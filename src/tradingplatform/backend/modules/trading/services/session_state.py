@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from modules.execution.models import Fill
+from modules.execution.order_limits import resolve_order_limits
 from modules.execution.portfolio import Portfolio, Position
 
 
@@ -22,7 +23,24 @@ def is_spot_session(session: dict) -> bool:
     return str(session.get("principle", "")) == "rule_based"
 
 
-def load_portfolio(session: dict, position_rows: list[dict]) -> Portfolio:
+def margin_rates_for(instrument_ids, currencies_fn) -> dict[int, tuple[float, float]]:
+    # Kraken's margin opening and rollover rate per instrument (6.2.2).
+    limits = resolve_order_limits([i for i in instrument_ids if i is not None], currencies_fn)
+    return {
+        instrument_id: (limit.margin_open_rate, limit.margin_rollover_rate)
+        for instrument_id, limit in limits.items()
+    }
+
+
+def session_instruments(session: dict) -> list[int]:
+    return [int(i) for i in (session.get("instrument_id"), session.get("instrument2_id")) if i is not None]
+
+
+def load_portfolio(
+    session: dict,
+    position_rows: list[dict],
+    margin_rates: dict[int, tuple[float, float]] | None = None,
+) -> Portfolio:
     positions = {}
     for row in position_rows:
         instrument_id = int(row["instrument_id"])
@@ -45,6 +63,7 @@ def load_portfolio(session: dict, position_rows: list[dict]) -> Portfolio:
         realized_pnl=_number(session.get("realized_pnl")),
         is_spot=is_spot_session(session),
         positions=positions,
+        margin_rates=margin_rates,
     )
 
 
@@ -92,7 +111,7 @@ def persist_portfolio(
             average_entry_price=position.average_entry_price,
             current_price=position.current_price,
             realized_pnl=position.realized_pnl,
-            unrealized_pnl=position.net_unrealized(),
+            unrealized_pnl=portfolio.position_net_unrealized(position),
             entry_timestamp=position.entry_timestamp,
             entry_fees=position.entry_fees,
             conn=conn,

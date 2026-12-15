@@ -7,7 +7,9 @@ from modules.execution.models import CostModel, Quote
 from modules.execution.order_limits import resolve_order_limits, symbol_for
 from modules.execution.signals import signal_to_target
 from modules.execution.venue import SimulatedVenue
-from modules.trading.services.session_state import load_portfolio, persist_portfolio
+from modules.trading.services.session_state import (
+    load_portfolio, margin_rates_for, persist_portfolio, session_instruments,
+)
 
 
 class SessionExecutionService:
@@ -29,6 +31,12 @@ class SessionExecutionService:
     def _costs(self, settings: dict, spread_rates, *instrument_ids) -> CostModel:
         limits = resolve_order_limits(instrument_ids, self.currencies_fn)
         return CostModel.from_settings(settings).with_spreads(spread_rates).with_order_limits(limits)
+
+    def _load_portfolio(self, session: dict, tx):
+        return load_portfolio(
+            session, self.repository.get_positions(int(session["id"]), conn=tx),
+            margin_rates_for(session_instruments(session), self.currencies_fn),
+        )
 
     @contextmanager
     def _transaction(self, conn=None):
@@ -100,7 +108,7 @@ class SessionExecutionService:
                 return None
 
             settings = locked.get("settings") or {}
-            portfolio = load_portfolio(locked, self.repository.get_positions(int(locked["id"]), conn=tx))
+            portfolio = self._load_portfolio(locked, tx)
 
             fills, trades = portfolio.rebalance(
                 instrument_id=int(instrument_id),
@@ -117,7 +125,7 @@ class SessionExecutionService:
                 venue=self.venue,
             )
 
-            portfolio.mark({int(instrument_id): float(reference_price)})
+            portfolio.mark({int(instrument_id): float(reference_price)}, candle_timestamp)
             self._log_skipped_orders(int(locked["id"]), portfolio, tx)
 
             return persist_portfolio(
@@ -165,7 +173,7 @@ class SessionExecutionService:
                 return []
 
             settings = locked.get("settings") or {}
-            portfolio = load_portfolio(locked, self.repository.get_positions(int(locked["id"]), conn=tx))
+            portfolio = self._load_portfolio(locked, tx)
 
             fills, trades = portfolio.rebalance_pair(
                 instrument1=int(instrument1),
@@ -184,7 +192,7 @@ class SessionExecutionService:
                 venue=self.venue,
             )
 
-            portfolio.mark({int(instrument1): float(price1), int(instrument2): float(price2)})
+            portfolio.mark({int(instrument1): float(price1), int(instrument2): float(price2)}, candle_timestamp)
             self._log_skipped_orders(int(locked["id"]), portfolio, tx)
 
             snapshot = persist_portfolio(

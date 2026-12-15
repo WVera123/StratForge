@@ -36,6 +36,18 @@ def _iso(value: datetime) -> str:
     return value.astimezone(timezone.utc).isoformat()
 
 
+def executed_quantity(order: dict) -> float:
+    # The part of an order that Kraken really executed. A live order that is
+    # canceled or expires after a partial fill keeps that part, so it counts
+    # in the equity curve and the costs. A simulated order is filled in full.
+    filled = abs(_number(order.get("filled_quantity")))
+    if filled > 0:
+        return filled
+    if str(order.get("status", "filled")).lower() == "filled":
+        return abs(_number(order.get("quantity")))
+    return 0.0
+
+
 class SessionAnalytics:
     def __init__(self, repository, market_data_repository):
         self.repository = repository
@@ -77,7 +89,7 @@ class SessionAnalytics:
     @staticmethod
     def _order_to_fill(order: dict) -> Fill | None:
         side = str(order.get("side", "")).lower()
-        quantity = abs(_number(order.get("quantity")))
+        quantity = executed_quantity(order)
         price = _number(order.get("fill_price"))
         if side not in {"buy", "sell"} or quantity <= 0 or price <= 0:
             return None
@@ -133,7 +145,7 @@ class SessionAnalytics:
 
         normalized_orders = []
         for order in orders:
-            if str(order.get("status", "filled")).lower() != "filled":
+            if executed_quantity(order) <= 0:
                 continue
             ts = order.get("candle_timestamp")
             if not ts:
@@ -153,7 +165,9 @@ class SessionAnalytics:
 
         # Replay the stored fills through the shared Portfolio: the same
         # accounting that produced them (and that the backtest uses).
-        portfolio = Portfolio(initial, is_spot=is_spot)
+        # The stored fees of a closed short already hold its margin fees, so
+        # the rates are only used for the fees an open short has built up.
+        portfolio = Portfolio(initial, is_spot=is_spot, margin_rates=self._margin_rates(instrument_ids))
         order_index = 0
         points = []
 
@@ -165,7 +179,7 @@ class SessionAnalytics:
                     portfolio.apply_fill(fill)
                 order_index += 1
 
-            portfolio.mark(candle_by_time.get(timestamp, {}))
+            portfolio.mark(candle_by_time.get(timestamp, {}), timestamp)
             points.append(self._equity_point(timestamp, portfolio))
 
         if not points:
@@ -238,7 +252,7 @@ class SessionAnalytics:
             else:
                 exit_reasons["rule_sell"] += 1
 
-        filled_orders = [o for o in orders if str(o.get("status", "filled")).lower() == "filled"]
+        filled_orders = [o for o in orders if executed_quantity(o) > 0]
         total_fees = sum(max(0.0, _number(o.get("fee"))) for o in filled_orders)
         total_slippage = sum(max(0.0, _number(o.get("slippage"))) for o in filled_orders)
         exposure_periods = sum(1 for p in equity_curve if p.get("has_open_position"))
@@ -291,6 +305,10 @@ class SessionAnalytics:
             "gross_loss": gross_loss,
             "currency": "USD",
         }
+
+    def _margin_rates(self, instrument_ids: list[int]) -> dict[int, tuple[float, float]]:
+        limits = resolve_order_limits(instrument_ids, getattr(self.market_data_repository, "get_currencies", None))
+        return {i: (limit.margin_open_rate, limit.margin_rollover_rate) for i, limit in limits.items()}
 
     def _margin_fees(self, session: dict, closed_trades: list[dict]) -> float:
         # The opening and rollover fees of the closed shorts (6.2.2). They are

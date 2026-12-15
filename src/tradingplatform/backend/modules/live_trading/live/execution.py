@@ -5,7 +5,7 @@ from modules.execution.fill_model import make_fill
 from modules.execution.signals import signal_to_target
 from modules.execution.venue import OrderRequest
 from modules.trading.services.execution_service import SessionExecutionService
-from modules.trading.services.session_state import is_spot_session, load_portfolio
+from modules.trading.services.session_state import is_spot_session
 
 from modules.live_trading import config
 from modules.live_trading.live import status as order_status
@@ -171,7 +171,7 @@ class LiveExecutionService(SessionExecutionService):
 
     def _create_orders(self, locked: dict, tx, rebalance, candle_timestamp: datetime, signal_id) -> dict:
         session_id = int(locked["id"])
-        portfolio = load_portfolio(locked, self.repository.get_positions(session_id, conn=tx))
+        portfolio = self._load_portfolio(locked, tx)
         venue = RecordingVenue()
         rebalance(portfolio, venue)
         self._log_skipped_orders(session_id, portfolio, tx)

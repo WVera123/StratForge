@@ -134,6 +134,46 @@ class MarginCostTests(unittest.TestCase):
         self.assertNotIn("margin_fee", fills[0].extra)
         self.assertAlmostEqual(portfolio.cash, 1000.0)
 
+    def test_open_short_counts_its_margin_fees_in_unrealised_pnl(self):
+        # A short of 100 open for 9 hours has built up 0.1% opening fee plus
+        # 2 x 0.1% rollover: unrealised P/L and equity show it before closing.
+        portfolio = Portfolio(1000.0, is_spot=False)
+        portfolio.rebalance(instrument_id=1, target=-1, reference_price=100.0, timestamp=NOW, signal="short",
+                            costs=self.costs(), allocation_fraction=0.1)
+        snapshot = portfolio.mark({1: 100.0}, NOW + timedelta(hours=9))
+        self.assertAlmostEqual(snapshot["accrued_margin_fees"], 0.3)
+        self.assertAlmostEqual(snapshot["unrealized_pnl"], -0.3)
+        self.assertAlmostEqual(snapshot["equity"], 1000.0 - 0.3)
+
+    def test_equity_does_not_jump_when_the_short_closes(self):
+        portfolio = Portfolio(1000.0, is_spot=False)
+        costs = self.costs()
+        portfolio.rebalance(instrument_id=1, target=-1, reference_price=100.0, timestamp=NOW, signal="short",
+                            costs=costs, allocation_fraction=0.1)
+        before = portfolio.mark({1: 100.0}, NOW + timedelta(hours=9))["equity"]
+        portfolio.rebalance(instrument_id=1, target=0, reference_price=100.0,
+                            timestamp=NOW + timedelta(hours=9), signal="exit", costs=costs, allocation_fraction=0.1)
+        after = portfolio.mark({1: 100.0}, NOW + timedelta(hours=9))["equity"]
+        self.assertAlmostEqual(before, after)
+
+    def test_reloaded_short_keeps_counting_margin_fees(self):
+        # Paper and live sessions reload the portfolio from the database at
+        # every candle; the rates come from the pair's order limits.
+        from modules.trading.services.session_state import load_portfolio
+        rows = [{"instrument_id": 1, "quantity": -1.0, "average_entry_price": 100.0, "entry_fees": 0.0,
+                 "entry_timestamp": NOW, "realized_pnl": 0.0, "current_price": 100.0}]
+        session = {"initial_capital": 1000.0, "cash": 1000.0, "realized_pnl": 0.0, "principle": "mean_reversion"}
+        portfolio = load_portfolio(session, rows, {1: (0.001, 0.001)})
+        snapshot = portfolio.mark({1: 100.0}, NOW + timedelta(hours=9))
+        self.assertAlmostEqual(snapshot["unrealized_pnl"], -0.3)
+        self.assertAlmostEqual(portfolio.position_net_unrealized(portfolio.position(1)), -0.3)
+
+    def test_rule_based_sessions_accrue_no_margin_fees(self):
+        portfolio = Portfolio(1000.0, is_spot=True)
+        portfolio.rebalance(instrument_id=1, target=1, reference_price=100.0, timestamp=NOW, signal="buy",
+                            costs=self.costs(), allocation_fraction=0.1)
+        self.assertEqual(portfolio.mark({1: 100.0}, NOW + timedelta(hours=9))["accrued_margin_fees"], 0.0)
+
     def backtest(self, principle, signals):
         # Hourly candles; a signal fills at the next candle's open.
         frame = pd.DataFrame({
