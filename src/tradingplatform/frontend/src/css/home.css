@@ -25,6 +25,15 @@
   letter-spacing: -0.04em;
 }
 
+.home-hero-eyebrow {
+  margin-bottom: 14px;
+  color: var(--sf-accent-text);
+}
+
+.home-hero-eyebrow i {
+  background: var(--sf-accent);
+}
+
 .home-hero-description {
   max-width: 620px;
   margin: 0;
@@ -57,7 +66,8 @@
 }
 
 .workflow-overview-label,
-.home-paper-eyebrow {
+.home-paper-eyebrow,
+.home-hero-eyebrow {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -68,7 +78,8 @@
 }
 
 .workflow-overview-label::before,
-.home-paper-eyebrow i {
+.home-paper-eyebrow i,
+.home-hero-eyebrow i {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -126,6 +137,146 @@
 
 .workflow-overview-step:hover .workflow-overview-arrow {
   transform: translateY(3px);
+}
+
+.hero-market-card {
+  margin: 22px 0 0;
+  padding: 14px 14px 10px;
+  border: 1px solid var(--sf-border-soft);
+  border-radius: var(--sf-radius-md);
+  background: var(--sf-surface);
+}
+
+.hero-market-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.hero-market-pair {
+  font-size: var(--sf-text-body);
+  font-weight: var(--sf-weight-semibold);
+}
+
+.hero-market-timeframe {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--sf-radius-pill);
+  background: var(--sf-surface-muted);
+  font-size: var(--sf-text-label);
+  font-weight: var(--sf-weight-medium);
+}
+
+.hero-market-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--sf-text-body);
+  font-weight: var(--sf-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-market-change {
+  font-size: var(--sf-text-label);
+}
+
+.hero-market-change--gain {
+  color: var(--sf-gain-text);
+}
+
+.hero-market-change--loss {
+  color: var(--sf-loss-text);
+}
+
+.hero-market-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hero-market-grid {
+  stroke: var(--sf-chart-grid);
+  stroke-width: 1;
+}
+
+.hero-candle line {
+  stroke-width: 1;
+}
+
+.hero-candle rect {
+  stroke-width: 1.2;
+}
+
+.hero-candle--up line,
+.hero-candle--up rect {
+  stroke: var(--sf-gain);
+}
+
+.hero-candle--up rect {
+  fill: var(--sf-surface);
+}
+
+.hero-candle--down line,
+.hero-candle--down rect {
+  stroke: var(--sf-loss);
+}
+
+.hero-candle--down rect {
+  fill: var(--sf-loss);
+}
+
+.hero-market-ma {
+  fill: none;
+  stroke: var(--sf-accent);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.hero-signal text {
+  font-size: 11px;
+  font-weight: var(--sf-weight-semibold);
+}
+
+.hero-signal--buy path,
+.hero-signal--buy text {
+  fill: var(--sf-gain-text);
+}
+
+.hero-signal--sell path,
+.hero-signal--sell text {
+  fill: var(--sf-loss-text);
+}
+
+.hero-market-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: var(--sf-text-label);
+}
+
+.hero-market-legend {
+  width: 14px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--sf-accent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hero-market-ma {
+    stroke-dasharray: 1200;
+    stroke-dashoffset: 1200;
+    animation: hero-market-draw 1.4s ease-out 0.3s forwards;
+  }
+}
+
+@keyframes hero-market-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .workflow-overview-detail {

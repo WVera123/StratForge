@@ -1,6 +1,6 @@
 from datetime import date, datetime
 from enum import Enum
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel, Field
 
@@ -43,6 +43,8 @@ class MeanReversionParameters(BaseModel):
             "parameters": ["trend_filter_period"],
         }
     }
+
+    trade_direction: Literal["both", "long", "short"] = Field(default="both", description="Which positions the strategy may open: long only, short only or both.")
 
     use_bollinger: bool = Field(default=False, description="Use Bollinger Bands for mean-reversion signals.")
     bollinger_period: int = Field(default=20, ge=2, description="Lookback period in candles used for the Bollinger Bands.")
@@ -117,6 +119,8 @@ class TrendFollowingParameters(BaseModel):
             "parameters": ["trend_filter_period"],
         }
     }
+
+    trade_direction: Literal["both", "long", "short"] = Field(default="both", description="Which positions the strategy may open: long only, short only or both.")
 
     use_atr_breakout: bool = Field(default=False, description="Enter on breakout of ATR Volatility Channels.")
     atr_period: int = Field(default=20, ge=2, description="Lookback period for Average True Range.")

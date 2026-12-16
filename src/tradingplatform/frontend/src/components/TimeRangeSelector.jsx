@@ -50,6 +50,10 @@ function TimeRangeSelector({
           <span>In-Sample: {trainSplit}%</span>
           <span>Out-of-Sample: {100 - trainSplit}%</span>
         </div>
+        <small className="data-split-explanation">
+          You tune the strategy on the in-sample part. The out-of-sample part is kept apart
+          to check whether the strategy also works on data it has not seen before.
+        </small>
       </div>
     </div>
   );

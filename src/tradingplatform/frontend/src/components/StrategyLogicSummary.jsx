@@ -1,4 +1,5 @@
 import React from "react";
+import { DIRECTION_PRINCIPLES } from "./tradeDirection";
 import "../css/strategy-logic.css";
 
 const formatMonthYear = (dateStr) => {
@@ -280,6 +281,16 @@ export default function StrategyLogicSummary({
     const symbol = (id) =>
         currencies.find((c) => String(c.id) === String(id))?.symbol || id || "—";
 
+    const direction = DIRECTION_PRINCIPLES.includes(principle)
+        ? values.trade_direction || "both"
+        : "both";
+
+    // One entry trigger: the long and the short rule, or "not enabled" for a side the user switched off.
+    const sides = (longText, shortText) => [
+        direction === "short" ? "Long not enabled." : longText,
+        direction === "long" ? "Short not enabled." : shortText,
+    ].join(" ");
+
     const entryConditions = [];
 
     if (principle === "rule_based") {
@@ -289,49 +300,51 @@ export default function StrategyLogicSummary({
     } else {
         if (values.use_bollinger) {
             entryConditions.push(
-                "LONG when price crosses below the lower Bollinger Band. SHORT when price crosses above the upper band."
+                sides("LONG when price crosses below the lower Bollinger Band.", "SHORT when price crosses above the upper band.")
             );
         }
 
         if (values.use_bollinger_breakout) {
             entryConditions.push(
-                "LONG when price breaks above the upper Bollinger Band. SHORT on a lower breakout."
+                sides("LONG when price breaks above the upper Bollinger Band.", "SHORT on a lower breakout.")
             );
         }
 
         if (values.use_moving_averages) {
             entryConditions.push(
-                `LONG when short MA (${values.short_ma_period}) crosses above long MA (${values.long_ma_period}). SHORT when short MA crosses below.`
+                sides(`LONG when short MA (${values.short_ma_period}) crosses above long MA (${values.long_ma_period}).`, "SHORT when short MA crosses below.")
             );
         }
 
         if (values.use_triple_ma) {
             entryConditions.push(
-                `LONG on fast (${values.triple_ma_fast}), medium (${values.triple_ma_medium}), and slow (${values.triple_ma_slow}) bullish alignment. SHORT on bearish alignment.`
+                sides(`LONG on fast (${values.triple_ma_fast}), medium (${values.triple_ma_medium}), and slow (${values.triple_ma_slow}) bullish alignment.`, "SHORT on bearish alignment.")
             );
         }
 
         if (values.use_donchian) {
             entryConditions.push(
-                "LONG when price breaks above the Donchian channel. SHORT on a lower breakout."
+                sides("LONG when price breaks above the Donchian channel.", "SHORT on a lower breakout.")
             );
         }
 
         if (values.use_atr_breakout) {
             entryConditions.push(
-                "LONG when price breaks the upper ATR band. SHORT on a lower ATR breakout."
+                sides("LONG when price breaks the upper ATR band.", "SHORT on a lower ATR breakout.")
             );
         }
 
         if (values.use_vwap) {
             entryConditions.push(
-                "LONG when price crosses below VWAP. SHORT when crossing above VWAP."
+                sides("LONG when price crosses below VWAP.", "SHORT when crossing above VWAP.")
             );
         }
 
         if (values.use_zscore) {
             entryConditions.push(
-                `Spread Z-Score crosses long entry threshold (${values.zscore_long_entry}) or short entry threshold (${values.zscore_short_entry}).`
+                principle === "pairs_trading"
+                    ? `Spread Z-Score crosses long entry threshold (${values.zscore_long_entry}) or short entry threshold (${values.zscore_short_entry}).`
+                    : sides(`LONG when the Z-Score falls to the long entry threshold (${values.zscore_long_entry}).`, `SHORT when it rises to the short entry threshold (${values.zscore_short_entry}).`)
             );
         }
     }
@@ -498,8 +511,9 @@ export default function StrategyLogicSummary({
                         </ul>
                     ) : (
                         <p className="logic-empty-message">
-                            No specific exit conditions enabled. Opposing entry
-                            signals might reverse position.
+                            {direction === "both"
+                                ? "No specific exit conditions enabled. Opposing entry signals might reverse position."
+                                : "No specific exit conditions enabled. Opposing entry signals close the position."}
                         </p>
                     )}
                 </div>

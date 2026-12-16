@@ -115,6 +115,7 @@ class TrendFollowingStrategy(BaseStrategy):
 
         long_entries = long_signal.to_numpy()
         short_entries = short_signal.to_numpy()
+        allow_long, allow_short = self.allowed_directions(parameters)
         signals = np.full(len(df), "hold", dtype=object)
 
         use_stop_loss = getattr(parameters, "use_stop_loss", False)
@@ -162,13 +163,14 @@ class TrendFollowingStrategy(BaseStrategy):
                 if not exit_triggered and use_time_stop and bars_held >= time_stop_limit:
                     exit_triggered = "exit_time"
                     
-                if short_entries[i]:
+                if short_entries[i] and allow_short:
                     signals[i] = "short"
                     current_pos = -1
                     bars_held = 0
                     entry_price = closes[i]
-                elif exit_triggered:
-                    signals[i] = exit_triggered
+                elif short_entries[i] or exit_triggered:
+                    # Long only: the opposite signal closes the long instead of reversing it.
+                    signals[i] = exit_triggered or "exit_target"
                     current_pos = 0
                     bars_held = 0
                     
@@ -191,23 +193,24 @@ class TrendFollowingStrategy(BaseStrategy):
                 if not exit_triggered and use_time_stop and bars_held >= time_stop_limit:
                     exit_triggered = "exit_time"
                     
-                if long_entries[i]:
+                if long_entries[i] and allow_long:
                     signals[i] = "long"
                     current_pos = 1
                     bars_held = 0
                     entry_price = closes[i]
-                elif exit_triggered:
-                    signals[i] = exit_triggered
+                elif long_entries[i] or exit_triggered:
+                    # Short only: the opposite signal closes the short instead of reversing it.
+                    signals[i] = exit_triggered or "exit_target"
                     current_pos = 0
                     bars_held = 0
             
             else:
-                if long_entries[i]:
+                if long_entries[i] and allow_long:
                     signals[i] = "long"
                     current_pos = 1
                     bars_held = 0
                     entry_price = closes[i]
-                elif short_entries[i]:
+                elif short_entries[i] and allow_short:
                     signals[i] = "short"
                     current_pos = -1
                     bars_held = 0

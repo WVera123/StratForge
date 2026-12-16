@@ -24,62 +24,54 @@
 **Taak 1 – Eerste indruk**
 Je komt voor het eerst op StratForge. Kijk 2 minuten rond zonder iets aan te passen. Vertel daarna: wat kun je met dit platform, en waar zou je beginnen?
 
-**Taak 2 – Je eigen kosten instellen**
-Je handelt op een exchange waar je 0,46% betaalt voor marktorders en 0,36% voor limietorders. Je wilt met $5.000 starten. Zorg dat StratForge met deze gegevens rekent.
-
-**Taak 3 – Een strategie bouwen**
+**Taak 2 – Een strategie bouwen**
 Maak een trendvolgende strategie voor Bitcoin op een 4-uurs grafiek. Gebruik data vanaf 1 januari 2022 en houd 30% van de data apart om de strategie op te controleren. Kies zelf de signalen die je logisch vindt. Geef de strategie een herkenbare naam.
 
-**Taak 4 – Signalen controleren**
+**Taak 3 – Signalen controleren**
 Bekijk, voordat je een test draait, waar jouw strategie in het verleden zou hebben gekocht of verkocht. Kies één signaal, kan je uitleggen waarom de strategie daar instapte?
 
-**Taak 5 – Backtesten en beoordelen**
+**Taak 4 – Backtesten en beoordelen**
 Test je strategie op historische data. Beantwoord daarna:
 - a. Is de strategie winstgevend **na** kosten?
 - b. Wat was het grootste verlies vanaf een top (in %)?
 - c. Presteert de strategie op de apart gehouden data beter of slechter dan op de data waarop je hem hebt ontwikkeld?
 - d. Zou je deze strategie met echt geld gebruiken? Waarom wel/niet?
 
-**Taak 6 – Een slechte trade onderzoeken**
+**Taak 5 – Een slechte trade onderzoeken**
 Zoek de trade met een grootste verlies. Bekijk deze trade in de grafiek.
 
-**Taak 7 – Hoe gevoelig is je strategie voor kosten?**
+**Taak 6 – Hoe gevoelig is je strategie voor kosten?**
 Zoek uit hoeveel slippage je strategie kan verdragen voordat hij geen winst meer maakt.
 
-**Taak 8 – Verbeteren en vergelijken**
+**Taak 7 – Verbeteren en vergelijken**
 Pas één instelling van je strategie aan waarvan je denkt dat die het resultaat verbetert. Test opnieuw en vergelijk het nieuwe resultaat met het vorige.
 
-**Taak 9 – Een onbekend principe**
+**Taak 8 – Een onbekend principe**
 Maak een strategie die handelt op het tijdelijk uit elkaar lopen van de koersen van Ethereum en Bitcoin. Test deze strategie en vertel in eigen woorden wanneer deze strategie koopt en verkoopt.
 
-**Taak 10 – Paper trading starten**
-Je wilt je beste strategie laten meedraaien op live marktdata, zonder echt geld te gebruiken.  Zet je de strategie eerst om naar een 1-minuut grafiek, zodat je tijdens deze test ook echt iets ziet gebeuren. Zet daarna paper trading op.
+**Taak 9 – Paper trading starten**
+Je wilt je beste strategie laten meedraaien op live marktdata, zonder echt geld te gebruiken.  Maak voor nu een nieuwe strategie met een timeframe van 1-minuut, zodat je tijdens deze test ook echt iets ziet gebeuren. Zet daarna paper trading op.
 
-**Taak 11 – Terugkomen**
-Stel dat je een andere keer terugkomt. Open de strategie uit taak 3 opnieuw en vind het resultaat van je eerste backtest terug.
+**Taak 10 – Terugkomen**
+Stel dat je een andere keer terugkomt op de pagina van StratForge. Open de strategie uit taak 2 opnieuw en vind het resultaat van je eerste backtest terug.
 
-**Taak 12 – Paper trading volgen en stoppen**
+**Taak 11 – Paper trading volgen en stoppen**
 Laat de sessie minimaal 10 minuten lopen. Bekijk daarna je lopende sessie. Vertel: wat doet de strategie nu, heeft hij posities open en wanneer kijkt hij opnieuw naar de markt? Zet de sessie daarna even op pauze en stop hem vervolgens helemaal.
 
 ---
 
 ## Deel C – Observatiepunten per taak (alleen voor facilitator)
 
-| Taak | Verwachte route in StratForge | Waar op letten |
-|---|---|---|
-| 0 | Inlogpagina → 2FA-code | Begrijpt hij waarom 2FA verplicht is? Bewaart hij de herstelcodes? Cookie-melding storend? |
-| 1 | Home, hoofdmenu (Home, Strategy workspace, Paper trading, Wiki) | Begrijpt hij binnen 2 min het doel en de volgorde *strategie → backtest → paper trading*? Merkt hij de "Getting started"-uitleg en de Wiki op? Vergelijkt hij met platformen die hij kent? |
-| 2 | Tandwiel/Settings → Exchange Taker Fee 0,26, Maker Fee 0,16, Starting Capital 5000 → Save Changes | Vindt hij de instellingen (tandwiel)? Weet hij welke fee taker/maker is (marktorder = taker)? Wat doet hij met *Global Slippage Buffer* en *Spread Source*? Ziet hij de bevestiging "Settings saved"? |
-| 3 | Workspace stap 01: principe Trend Following, BTC, 4h, startdatum, split 70/30, features via Feature library, titel | Kiest hij het juiste principe zonder hulp? Begrijpt hij *train/test split*, *In-Sample/Out-of-Sample*? Hoe gaat hij om met de Feature library (entry/exit/filters)? Begrijpt hij de parameters (ADX, Donchian, ATR) of laat hij standaardwaarden staan? Gebruikt hij tooltips of de Wiki? Snapt hij dat opslaan/naam nodig is? |
-| 4 | Stap 02 Preview signals: grafiek met overlays en signalen | Vindt hij stap 02 (workflow-balk bovenaan of scrollen)? Kan hij een signaal koppelen aan de indicator? Valt op dat de preview alleen in-sample is? |
-| 5 | Stap 03 Run backtest → metrics, cost breakdown, equity curve | a: kijkt hij naar *Before/After costs* of alleen naar Return? b: vindt hij *Max drawdown*? c: vindt hij de vergelijking In-Sample vs Out-of-Sample? d: vertrouwt hij de resultaten, kijkt hij naar het aantal trades, de waarschuwing "Costs eat most of the return", Sharpe/profit factor? |
-| 6 | Stap 04 Review & refine → trade log sorteren/filteren → klik op trade → grafiek stap 02 | Ontdekt hij dat een trade klikbaar is en naar de grafiek springt? Begrijpt hij *Exit Reasons* en *Holding Time*? Kan hij de context van de trade verklaren? |
-| 7 | Slippage sensitivity (break-even slippage) | Vindt hij dit onderdeel? Begrijpt hij *bps*? Snapt hij "Not profitable" of "used up <date>"? |
-| 8 | Parameter aanpassen → Rerun → Backtest history | Vindt hij Rerun en de geschiedenis van backtests? Kan hij twee runs naast elkaar beoordelen of moet hij onthouden/opschrijven? Let op overfitting: kijkt hij naar out-of-sample of alleen naar in-sample? |
-| 9 | Nieuwe strategie, principe Pairs Trading, ETH + BTC | Herkent hij "uit elkaar lopen van koersen" als Pairs Trading? Zoekt hij in de Wiki? Begrijpt hij *Z-Score, cointegratie, p-value, hedge ratio*? Kan hij de logica na afloop in eigen woorden uitleggen? |
-| 10 | Workspace: strategie openen, timeframe naar 1m, opslaan (eventueel opnieuw backtesten) → Paper trading → New paper-trading session → wizard: strategie kiezen, aannames checken, starten | Vindt hij waar de timeframe staat en dat hij moet opslaan voordat de sessie de wijziging overneemt? Overschrijft hij zijn 4h-strategie of maakt hij een nieuwe? Draait hij eerst een nieuwe backtest op 1m of start hij meteen? Weet hij dat dit "paper trading" heet? Leest hij stap 2 (execution assumptions, read-only) of klikt hij door? Begrijpt hij dat er geen echte orders naar Kraken gaan? Minimum order-waarschuwing? |
-| 11 | Strategy workspace → Edit Existing → strategie zoeken → Backtest history | Vindt hij "Edit Existing"/opgeslagen strategieën? Herkent hij zijn eerste run in de geschiedenis? |
-| 12 | Sessie openen → Overview/Metrics/activiteit-tabs, open posities/orders → Pause → Stop | Begrijpt hij dat de strategie elke minuut bij candle close evalueert? Ziet hij evaluaties en eventuele orders binnenkomen, en kan hij ze lezen? Raakt hij in de war als er geen trade plaatsvindt? Is het verschil pauze/stop duidelijk? Schrikt hij van de bevestiging "Stop this session?" |
+| Taak | Verwachte route in StratForge | Waar op letten | Obeservatie|
+|---|---|---|---|
+| 1 | Home, hoofdmenu (Home, Strategy workspace, Paper trading, Wiki) | Begrijpt hij binnen 2 min het doel en de volgorde *strategie → backtest → paper trading*? Merkt hij de "Getting started"-uitleg en de Wiki op? Vergelijkt hij met platformen die hij kent? | Hij begreep het doel en de volgorde, StratForge is redelijk uniek in het feit that het zowel Paper- als Automated Trading aanbiedt. De wiki had hij niet gelijk opgemerkt, maar hij was dan ook vooral gefocust op de strategy workspace. |
+| 2 | Workspace stap 01: principe Trend Following, BTC, 4h, startdatum, split 70/30, features via Feature library, titel | Kiest hij het juiste principe zonder hulp? Begrijpt hij *train/test split*, *In-Sample/Out-of-Sample*? Hoe gaat hij om met de Feature library (entry/exit/filters)? Begrijpt hij de parameters (ADX, Donchian, ATR)? Gebruikt hij tooltips of de Wiki? Snapt hij dat opslaan/naam nodig is? | Hij begreep zelf goed hoe de eerste instellingen en features/parameters werken, hij merkte wel op dat veel gebruikers de data split niet zullen begrijpen en dat een aanvullende regel uitleg nodig is. Hij maakte geen gebruik van de wiki, maar stelde in plaats daarvan mij vragen. Het opslaan vond hij verwarrend en hij vergat soms aanpassingen op te slaan. Ook de knoppen na de run backtest: opslaan en eerst opslaan vond hij verwarrend.
+| 3 | Stap 02 Preview signals: grafiek met overlays en signalen | Vindt hij stap 02 (workflow-balk bovenaan of scrollen)? Kan hij een signaal koppelen aan de indicator? | Na het klikken op de preview werd de preview niet zichtbaar (hij moest hier eerst voor scrollen) en hij snapte dus niet dat er niks gebeurde. Hij wilde inzien wat de entry triggers zijn en hij vond het goed dat dit zichtbaar was. Ook begreep hij de signalen goed. |
+| 4 | Stap 03 Run Backtest | Begrijpt hij hoe hij position allocation en sizing kan gebruiken? Begrijpt hij hoe de trading fees en hoe hij deze kan aanpassen? | Hij begreep hoe de position sizing and allocation werkte en paste dit zelf aan. Ook merkte hij weer op dat de data split misschien niet voor elke gebruiker begrijpelijk is. Daarnaast zei hij dat voor de meeste gebruikers het start kapitaal 100.000 zal zijn, doordat ze gebruik maken van een prop firm. |
+| 5 | Stap 04 Review & refine → metrics, cost breakdown, equity curve | a: kijkt hij naar *Before/After costs* of alleen naar Return? b: vindt hij *Max drawdown*? c: vindt hij de vergelijking In-Sample vs Out-of-Sample? d: vertrouwt hij de resultaten, kijkt hij naar het aantal trades, de waarschuwing "Costs eat most of the return", Sharpe/profit factor? | Hij wilde graag in de overview ook de metric win rate gelijk kunnen inzien. Verder vond hij het erg inzichtelijk. Hij begreep ook dat strategiën met een lager timeframe meer kosten maken, dan met een hoger timeframe als 1 dag. |
+| 6 | Stap 04 Review & refine → trade log sorteren/filteren → klik op trade → grafiek stap 02 | Ontdekt hij dat een trade klikbaar is en naar de grafiek springt? Begrijpt hij *Exit Reasons* en *Holding Time*? Kan hij de context van de trade verklaren? | Uit de trades kon hij opmaken dat de shorts verlies maakten, dus wilde hij zijn strategie opnieuw runnen, maar dan met alleen longs. Dit was nog niet mogelijk. Hij vond het duidelijk verder. |
+| 7 | Strategy workspace → Edit Existing → strategie zoeken → Backtest history | Vindt hij "Edit Existing"/opgeslagen strategieën? Herkent hij zijn eerste run in de geschiedenis? | Hij vond het verwarrend toen hij van paper trading terug navigeerde naar de strategy workspace, dat zijn strategie er niet meer stond. Uitendelijk begreep hij wel dat hij op load existing kon klikken om zijn strategie terug te halen. Verder sprak het voor zich. |
+| 8 | Sessie openen → Overview/Metrics/activiteit-tabs, open posities/orders → Pause → Stop | Begrijpt hij dat de strategie elke minuut bij candle close evalueert? Ziet hij evaluaties en eventuele orders binnenkomen, en kan hij ze lezen? Raakt hij in de war als er geen trade plaatsvindt? Is het verschil pauze/stop duidelijk? Schrikt hij van de bevestiging "Stop this session?" | Hij begreep de manier hoe candles geëvalueerd worden en dat de candles steeds opnieuw weergegeven worden in de grafiek. |
 
 ### Algemene aandachtspunten (gedurende de hele test)
 
@@ -94,46 +86,6 @@ Laat de sessie minimaal 10 minuten lopen. Bekijk daarna je lopende sessie. Verte
 
 ---
 
-## Deel D – Scoreformulier (per taak invullen)
+## Deel F – Overige feedback
 
-| Taak | Tijd (mm:ss) | Resultaat (Z = zelfstandig, H = met hint, N = niet gelukt) | Aantal/soort hints | Gemak (1–7)* | Opvallende uitspraken / gedrag |
-|---|---|---|---|---|---|
-| 0 | | | | | |
-| 1 | | | | | |
-| 2 | | | | | |
-| 3 | | | | | |
-| 4 | | | | | |
-| 5 | | | | | |
-| 6 | | | | | |
-| 7 | | | | | |
-| 8 | | | | | |
-| 9 | | | | | |
-| 10 | | | | | |
-| 11 | | | | | |
-| 12 | | | | | |
-
-\* Vraag na elke taak: *"Hoe makkelijk of moeilijk vond je deze taak, op een schaal van 1 (heel moeilijk) tot 7 (heel makkelijk)?"*
-
----
-
-## Deel E – Nagesprek (10–15 minuten)
-
-1. Wat is je algemene indruk van StratForge?
-2. Welke taak vond je het lastigst, en waarom?
-3. Op welk moment had je het liefst hulp gehad? Welke vorm van hulp had je gewild (tooltip, uitleg, voorbeeld, tutorial, video, standaardstrategie)?
-4. Waren er begrippen of cijfers die je niet begreep of niet vertrouwde?
-5. Wat doet StratForge beter dan platformen die je kent? Wat doen die beter?
-6. Heb je de Wiki of de info-iconen gebruikt? Waarom wel/niet?
-7. Zou je StratForge gebruiken om een strategie te testen voordat je met echt geld handelt? Wat ontbreekt daarvoor?
-8. Als je één ding mocht veranderen, wat zou dat zijn?
-
----
-
-## Deel F – Verwerking
-
-- Zet per taak de knelpunten op een rij en geef elk knelpunt een ernst:
-  - **Kritiek:** taak niet gelukt of verkeerde conclusie (bijv. denkt winstgevend terwijl het na kosten verlies is).
-  - **Ernstig:** taak alleen met hint gelukt of veel tijdverlies.
-  - **Klein:** aarzeling of irritatie, maar zelfstandig opgelost.
-- Koppel elke hint die je moest geven aan een concrete verbetering van de gebruikersondersteuning (bijv. tooltip, betere label, onboarding-stap, link naar Wiki, standaardvoorbeeld).
-- Noteer ook wat goed ging: functies die zonder hulp gevonden en begrepen werden.
+- Bij het openen van de website moet gelijk te zien zijn dat het gaat om crypto trading, met een grafiek.

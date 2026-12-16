@@ -486,6 +486,30 @@ class StartMarginSessionTests(unittest.TestCase):
         self.assertFalse(session["settings"]["margin"])
         self.assertNotIn("spot margin", self.repo.events("started")[0][2])
 
+    def test_long_only_needs_no_margin_confirmation(self):
+        for principle in ("mean_reversion", "trend_following"):
+            self.repo = MarginRepository()
+            self.service.repository = self.repo
+            self.strategy.update(principle=principle, parameters={"trade_direction": "long"})
+            session = self.start(confirm_margin=False)
+            self.assertFalse(session["settings"]["margin"])
+            self.assertIsNone(session["settings"]["marginLeverage"])
+
+    def test_short_only_needs_the_margin_confirmation(self):
+        self.strategy.update(parameters={"trade_direction": "short"})
+        self.assertEqual(self.refused_code(confirm_margin=False), "margin_confirmation_required")
+
+    def test_preview_of_long_only_uses_no_margin(self):
+        self.strategy.update(parameters={"trade_direction": "long"})
+        self.assertFalse(self.service.start_preview(USER, 3, 100, 0.4)["margin"]["used"])
+
+    def test_session_without_margin_never_sends_a_margin_order(self):
+        from modules.trading.services.session_state import margin_allowed
+        self.assertFalse(margin_allowed({"principle": "mean_reversion", "settings": {"margin": False}}))
+        self.assertTrue(margin_allowed({"principle": "mean_reversion", "settings": {"margin": True}}))
+        self.assertTrue(margin_allowed({"principle": "trend_following", "settings": {}}))
+        self.assertFalse(margin_allowed({"principle": "rule_based", "settings": {}}))
+
     def test_mandate_records_the_margin_confirmation(self):
         self.start()
         self.assertIn("spot margin with leverage 2", self.repo.events("started")[0][2])

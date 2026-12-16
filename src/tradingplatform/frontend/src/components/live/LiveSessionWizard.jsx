@@ -163,8 +163,10 @@ export default function LiveSessionWizard({
   );
 
   // Every principle except rule-based may go short; a short goes through
-  // Kraken spot margin (6.2.2, AT-12).
-  const goesShort = Boolean(strategy) && strategy.principle !== "rule_based";
+  // Kraken spot margin (6.2.2, AT-12). A long-only strategy stays on spot.
+  const goesShort = Boolean(strategy)
+    && strategy.principle !== "rule_based"
+    && strategy.parameters?.trade_direction !== "long";
   const amountNumber = Number(amount);
   // The session trades in the quote currency of the pair (USD or EUR).
   const currency = quoteCurrency(strategy?.crypto1, currencies);

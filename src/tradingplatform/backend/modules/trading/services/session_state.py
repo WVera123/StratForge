@@ -23,6 +23,15 @@ def is_spot_session(session: dict) -> bool:
     return str(session.get("principle", "")) == "rule_based"
 
 
+def margin_allowed(session: dict) -> bool:
+    # A live session started without margin (rule-based or long only) never
+    # sends a margin order. Sessions from before this setting count as margin.
+    settings = session.get("settings") or {}
+    if isinstance(settings, dict) and settings.get("margin") is False:
+        return False
+    return not is_spot_session(session)
+
+
 def margin_rates_for(instrument_ids, currencies_fn) -> dict[int, tuple[float, float]]:
     # Kraken's margin opening and rollover rate per instrument (6.2.2).
     limits = resolve_order_limits([i for i in instrument_ids if i is not None], currencies_fn)

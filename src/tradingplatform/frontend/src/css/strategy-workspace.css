@@ -667,6 +667,11 @@
   font-size: var(--sf-text-label);
 }
 
+.data-split-explanation {
+  display: block;
+  margin-top: 6px;
+}
+
 .rule-palette-box {
   margin-bottom: 14px;
   padding: 14px;

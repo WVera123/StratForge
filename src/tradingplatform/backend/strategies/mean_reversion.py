@@ -91,6 +91,8 @@ class MeanReversionStrategy(BaseStrategy):
             long_exits = raw_long_exit.to_numpy()
             short_exits = raw_short_exit.to_numpy()
             
+            allow_long, allow_short = self.allowed_directions(parameters)
+
             use_time_stop = getattr(parameters, "use_time_stop", False)
             max_periods = getattr(parameters, "time_stop_periods", 10)
 
@@ -148,12 +150,12 @@ class MeanReversionStrategy(BaseStrategy):
                         periods_in_trade = 0
                 
                 if position == 0:
-                    if long_entries[i]:
+                    if long_entries[i] and allow_long:
                         signals[i] = "long"
                         position = 1
                         periods_in_trade = 0
                         entry_price = closes[i]
-                    elif short_entries[i]:
+                    elif short_entries[i] and allow_short:
                         signals[i] = "short"
                         position = -1
                         periods_in_trade = 0

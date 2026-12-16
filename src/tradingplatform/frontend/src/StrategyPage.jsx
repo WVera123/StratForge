@@ -4,6 +4,8 @@ import PrincipleSelector from "./components/PrincipleSelector";
 import CryptoSelector from "./components/CryptoSelector";
 import TimeframeSelector from "./components/TimeframeSelector";
 import TimeRangeSelector from "./components/TimeRangeSelector";
+import TradeDirectionSelector from "./components/TradeDirectionSelector";
+import { DIRECTION_PRINCIPLES, DIRECTION_LABELS } from "./components/tradeDirection";
 import StrategyParameters from "./components/StrategyParameters";
 import { FEATURES } from "./components/FeatureLibraryModal";
 import StrategySummary from "./components/StrategySummary";
@@ -41,6 +43,8 @@ const BACKTEST_DATA_END = "2026-09-30";
 const TRADE_WINDOW_DAYS = { "1m": 1, "5m": 3, "15m": 7, "1h": 10, "4h": 40, "1d": 150 };
 // Review & refine (step 04) is pink, so a trade selected there is too.
 const REVIEW_TONE = { tone: "pink", color: "#E85DAF" };
+// Wait this long after the last settings change before saving automatically.
+const AUTOSAVE_DELAY_MS = 800;
 
 const EXIT_REASON_LABELS = {
   target: "target",
@@ -212,6 +216,17 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
   }
 
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  // Counts settings changes, so an automatic save starts after each change and
+  // a save only clears the unsaved state when nothing changed while it ran.
+  const changeVersionRef = useRef(0);
+  const [settingsVersion, setSettingsVersion] = useState(0);
+  const autoSaveRef = useRef(null);
+
+  function markSettingsChanged() {
+    setHasUnsavedChanges(true);
+    changeVersionRef.current += 1;
+    setSettingsVersion(changeVersionRef.current);
+  }
   const [previewSuccess, setPreviewSuccess] = useState(false);
 
   // Saved strategies are also loaded when creating a new one, so step 04 can
@@ -650,6 +665,8 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       return;
     }
     await fetchStrategyParameters(selectedPrinciple);
+    // Saved once the new principle's default parameters are loaded.
+    markSettingsChanged();
   }
 
   async function fetchStrategyParameters(selectedPrinciple) {
@@ -671,7 +688,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
   function handleParameterChange(name, value) {
     setParameterValues((previous) => ({ ...previous, [name]: value }));
-    setHasUnsavedChanges(true);
+    markSettingsChanged();
   }
 
   function validatePreviewConfiguration(context = "configuration") {
@@ -684,9 +701,12 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     return true;
   }
 
-  function handlePreviewStrategy() {
+  async function handlePreviewStrategy() {
     if (!validatePreviewConfiguration()) return;
-    fetchPreview();
+    const ready = await fetchPreview();
+    if (ready) {
+      setTimeout(() => navigateToStep("step-preview"), 100);
+    }
   }
 
   const savesAsNew = Boolean(selectedStrategyId) && strategyName.trim() !== savedTitle;
@@ -746,8 +766,10 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
 
       setPreviewSuccess(true);
       setTimeout(() => setPreviewSuccess(false), 4000);
+      return true;
     } catch (error) {
       showContextualError(error.message || "Could not update strategy preview.", "preview");
+      return false;
     } finally {
       setLoading(false);
     }
@@ -758,6 +780,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     setIsSaving(true);
     setSaveSuccess(false);
     clearContextualError();
+    const versionAtStart = changeVersionRef.current;
 
     try {
       const title = strategyName.trim();
@@ -797,7 +820,9 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
       }
 
       setSaveSuccess(true);
-      setHasUnsavedChanges(false);
+      if (changeVersionRef.current === versionAtStart) {
+        setHasUnsavedChanges(false);
+      }
       setSavedTitle(title);
 
       // A new strategy becomes the selected one, so the next save updates it
@@ -1253,6 +1278,20 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
     selectedStrategyId && canPreview && !hasUnsavedChanges
   );
 
+  // Saves a settings change without the Save button. Title changes are left
+  // to the Save button, because a new title asks whether to rename or copy.
+  autoSaveRef.current = () => {
+    if (!hasUnsavedChanges || isSaving || !canPreview) return;
+    if (!strategyName.trim() || savesAsNew) return;
+    fetchSave("update", "configuration");
+  };
+
+  useEffect(() => {
+    if (!settingsVersion || isSaving) return undefined;
+    const timer = setTimeout(() => autoSaveRef.current?.(), AUTOSAVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [settingsVersion, isSaving]);
+
   const navigateToStep = (id) => {
     document.getElementById(id)?.scrollIntoView({
       behavior: "smooth",
@@ -1537,11 +1576,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         crypto2={crypto2}
                         onCrypto1Change={(v) => {
                           setCrypto1(v);
-                          setHasUnsavedChanges(true);
+                          markSettingsChanged();
                         }}
                         onCrypto2Change={(v) => {
                           setCrypto2(v);
-                          setHasUnsavedChanges(true);
+                          markSettingsChanged();
                         }}
                         isPair={isPairsTrading}
                       />
@@ -1550,20 +1589,27 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         value={timeframe}
                         onChange={(v) => {
                           setTimeframe(v);
-                          setHasUnsavedChanges(true);
+                          markSettingsChanged();
                         }}
                       />
+
+                      {DIRECTION_PRINCIPLES.includes(principle) && (
+                        <TradeDirectionSelector
+                          value={parameterValues.trade_direction}
+                          onChange={(v) => handleParameterChange("trade_direction", v)}
+                        />
+                      )}
 
                       <TimeRangeSelector
                         trainSplit={trainSplit}
                         onSplitChange={(v) => {
                           setTrainSplit(v);
-                          setHasUnsavedChanges(true);
+                          markSettingsChanged();
                         }}
                         datasetStartDate={datasetStartDate}
                         onDatasetStartDateChange={(v) => {
                           setDatasetStartDate(v);
-                          setHasUnsavedChanges(true);
+                          markSettingsChanged();
                         }}
                       />
 
@@ -1805,7 +1851,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                     value={positionSizing}
                     onChange={(e) => {
                       setPositionSizing(e.target.value);
-                      setHasUnsavedChanges(true);
+                      markSettingsChanged();
                     }}
                   >
                     <option value="fixed">Fixed</option>
@@ -1832,7 +1878,7 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                     value={positionAllocation}
                     onChange={(e) => {
                       setPositionAllocation(e.target.value);
-                      setHasUnsavedChanges(true);
+                      markSettingsChanged();
                     }}
                   />
                   <small>
@@ -1884,7 +1930,11 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                 <div className="backtest-information-item">
                   <span>Direction <InfoTip label="About direction" text={STRATEGY_TIPS.direction} /></span>
                   <strong>
-                    {isPairsTrading ? "Hedged pairs" : "Single-entry"}
+                    {isPairsTrading
+                      ? "Hedged pairs"
+                      : DIRECTION_PRINCIPLES.includes(principle)
+                        ? DIRECTION_LABELS[parameterValues.trade_direction || "both"]
+                        : "Long only"}
                   </strong>
                 </div>
 
@@ -2154,13 +2204,13 @@ export default function StrategyPage({ BASE_URL, builderMode, currencies, princi
                         </div>
 
                         <div className="sf-metric-card">
-                          <span>Max drawdown <InfoTip label="About max drawdown" text={STRATEGY_TIPS.maxDrawdown} /></span>
-                          <strong className="sf-value--negative">
-                            -{Number(
-                              combinedResult.metrics?.max_drawdown_percentage || 0
-                            ).toFixed(2)}%
+                          <span>Win rate <InfoTip label="About win rate" text={STRATEGY_TIPS.winRate} /></span>
+                          <strong>
+                            {combinedResult.metrics?.win_rate != null
+                              ? `${Number(combinedResult.metrics.win_rate).toFixed(1)}%`
+                              : "N/A"}
                           </strong>
-                          <small>Maximum capital decline</small>
+                          <small>Profitable closed trades</small>
                         </div>
 
                         <div className="sf-metric-card">

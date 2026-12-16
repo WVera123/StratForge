@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { apiFetch } from "./helpers/auth";
 import ScrollStory from "./components/ScrollStory";
+import HeroMarketCard from "./components/HeroMarketCard";
 import "./css/home.css";
 
 function ArrowRightIcon() {
@@ -555,18 +556,18 @@ function HomePage({
       {/* HERO */}
       <section className="sf-card home-hero">
         <div className="home-hero-copy">
+          <span className="sf-label home-hero-eyebrow">
+            <i aria-hidden="true" /> Crypto trading strategies · on Kraken
+          </span>
+
           <h1>
-            Build, test, and refine.
-            <br />
-            With precision.
+            Build, backtest and trade crypto strategies.
           </h1>
 
           <p className="home-hero-description">
-            StratForge is your workspace to build cryptocurrency trading
-            strategies, test them on historical data, refine the logic behind
-            every decision, paper trade them on live market data with virtual
-            money, and finally let them trade automatically on your own Kraken
-            account.
+            StratForge is a crypto trading workspace: build strategies, test
+            them on historical data, paper trade with virtual money, then let
+            them trade automatically on your own Kraken account.
           </p>
 
           <div className="home-hero-actions">
@@ -586,6 +587,8 @@ function HomePage({
             Backtests use historical data; paper trading uses live prices with
             virtual money; automated trading uses real money.
           </p>
+
+          <HeroMarketCard />
         </div>
 
         <aside className="workflow-overview">

@@ -24,10 +24,13 @@ COMPARISON_ORDER_LIMIT = 10_000
 STOPPABLE_STATUSES = ("running", "paused", "stopping")
 
 
-def uses_margin(principle) -> bool:
+def uses_margin(principle, parameters: dict | None = None) -> bool:
     # Every principle except rule-based may go short; a short goes through
-    # Kraken spot margin (research document 6.2.2, AT-12).
-    return StrategyPrinciple(principle) != StrategyPrinciple.RULE_BASED
+    # Kraken spot margin (research document 6.2.2, AT-12). A long-only
+    # strategy only trades on the spot market, so it needs no margin.
+    if StrategyPrinciple(principle) == StrategyPrinciple.RULE_BASED:
+        return False
+    return str((parameters or {}).get("trade_direction") or "both").lower() != "long"
 
 
 class LiveSessionRefused(Exception):
@@ -81,7 +84,7 @@ class LiveTradingService(TradingSessionService):
         principle = StrategyPrinciple(data["principle"])
         # Every principle runs live, as in Paper Trading. Longs go through the
         # spot market, shorts through spot margin (6.2.2, AT-12).
-        margin = uses_margin(principle)
+        margin = uses_margin(principle, data.get("parameters"))
         if margin and not confirm_margin:
             raise LiveSessionRefused(
                 "This strategy can go short. A short uses Kraken spot margin, which is not regulated in the "
@@ -210,7 +213,7 @@ class LiveTradingService(TradingSessionService):
 
     def _margin_preview(self, data: dict) -> dict:
         # What a short costs and risks, shown before the user confirms (6.2.2).
-        if not uses_margin(data["principle"]):
+        if not uses_margin(data["principle"], data.get("parameters")):
             return {"used": False}
         instruments = [int(data["crypto1"])] + ([int(data["crypto2"])] if data.get("crypto2") else [])
         currencies_fn = getattr(self.market_data_repository, "get_currencies", None)

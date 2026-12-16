@@ -226,6 +226,14 @@ export function calculateBacktestMetrics(
                     : `-${money(Math.abs(avgLoss))}`,
         },
         {
+            label: "Risk to Reward",
+            tip: "Realised risk-to-reward of the closed trades: how much an average win earns for every unit an average loss costs. Calculated as average win ÷ average loss and shown as 1 : x. Unlike profit factor it ignores how often you win, so read it together with the win rate.",
+            value:
+                avgWin === null || avgLoss === null || Math.abs(avgLoss) === 0
+                    ? "—"
+                    : `1 : ${(avgWin / Math.abs(avgLoss)).toFixed(2)}`,
+        },
+        {
             label: "Time in Market",
             tip: "Share of the test period in which a position was open. Calculated as candles with an open position ÷ total candles × 100.",
             value: formatPercentage(

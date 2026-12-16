@@ -5,7 +5,7 @@ from modules.execution.fill_model import make_fill
 from modules.execution.signals import signal_to_target
 from modules.execution.venue import OrderRequest
 from modules.trading.services.execution_service import SessionExecutionService
-from modules.trading.services.session_state import is_spot_session
+from modules.trading.services.session_state import margin_allowed
 
 from modules.live_trading import config
 from modules.live_trading.live import status as order_status
@@ -176,7 +176,7 @@ class LiveExecutionService(SessionExecutionService):
         rebalance(portfolio, venue)
         self._log_skipped_orders(session_id, portfolio, tx)
 
-        spot = is_spot_session(locked)
+        spot = not margin_allowed(locked)
         orders = []
         for request in venue.requests:
             leverage, reduce_only = margin_flags(
@@ -253,7 +253,7 @@ class LiveExecutionService(SessionExecutionService):
         # quantity is a long that is sold; a negative one a short that is
         # bought back through spot margin with reduce_only (6.2.2).
         side = "sell" if quantity > 0 else "buy"
-        leverage, reduce_only = margin_flags(side, float(quantity), is_spot_session(session))
+        leverage, reduce_only = margin_flags(side, float(quantity), not margin_allowed(session))
         request = OrderRequest(
             instrument_id=int(instrument_id), side=side, quantity=abs(float(quantity)),
             reference_price=float(reference_price), quote=quote,
