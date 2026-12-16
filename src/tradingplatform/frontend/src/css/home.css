@@ -220,11 +220,8 @@
 
 .hero-candle--down line,
 .hero-candle--down rect {
-  stroke: var(--sf-loss);
-}
-
-.hero-candle--down rect {
   fill: var(--sf-loss);
+  stroke: var(--sf-loss);
 }
 
 .hero-market-ma {
@@ -240,14 +237,17 @@
   font-weight: var(--sf-weight-semibold);
 }
 
-.hero-signal--buy path,
+.hero-signal--buy path {
+  fill: var(--sf-gain);
+}
+
 .hero-signal--buy text {
   fill: var(--sf-gain-text);
 }
 
 .hero-signal--sell path,
 .hero-signal--sell text {
-  fill: var(--sf-loss-text);
+  fill: var(--sf-loss);
 }
 
 .hero-market-caption {

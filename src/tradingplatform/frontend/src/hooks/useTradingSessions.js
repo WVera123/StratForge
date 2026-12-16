@@ -10,6 +10,7 @@ import {
   quoteCurrency,
 } from "../components/sessions/sessionUtils";
 import { apiFetch } from "../helpers/auth";
+import { gainTextColor, lossColor } from "../helpers/pnlColors";
 
 // Shared page logic of Paper Trading and Automated Trading: sessions, the
 // selected session with its details and chart, polling and session actions.
@@ -184,7 +185,7 @@ function buildChartMarkers(trades, positions) {
     markers.push({
       time,
       position: isLong ? "belowBar" : "aboveBar",
-      color: isLong ? "#16a34a" : "#dc2626",
+      color: isLong ? gainTextColor() : lossColor(),
       shape: isLong ? "arrowUp" : "arrowDown",
       text: isLong ? "Long" : "Short",
     });

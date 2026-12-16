@@ -13,6 +13,7 @@ import {
 import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
 import ChartFocusBar from "./ChartFocusBar";
 import "../../css/charts.css";
+import { candleColors, gainTextColor } from "../../helpers/pnlColors";
 
 
 function resizeChart(
@@ -273,21 +274,7 @@ export default function RuleBasedChart({
             priceChart.addSeries(
                 CandlestickSeries,
                 {
-                    upColor: "#16a34a",
-
-                    downColor: "#dc2626",
-
-                    borderUpColor:
-                        "#16a34a",
-
-                    borderDownColor:
-                        "#dc2626",
-
-                    wickUpColor:
-                        "#16a34a",
-
-                    wickDownColor:
-                        "#dc2626"
+                    ...candleColors()
                 }
             );
 
@@ -491,7 +478,7 @@ export default function RuleBasedChart({
                             "belowBar",
 
                         color:
-                            "#16a34a",
+                            gainTextColor(),
 
                         shape:
                             "arrowUp",

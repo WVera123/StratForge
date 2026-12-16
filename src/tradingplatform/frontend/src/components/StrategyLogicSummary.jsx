@@ -1,6 +1,7 @@
 import React from "react";
 import { DIRECTION_PRINCIPLES } from "./tradeDirection";
 import "../css/strategy-logic.css";
+import { gainColor, gainTextColor, lossColor } from "../helpers/pnlColors";
 
 const formatMonthYear = (dateStr) => {
     if (!dateStr) return "";
@@ -81,8 +82,8 @@ export const formatRuleSentences = (tokens) => {
 export function getChartLegends(principle, values = {}) {
     const legends = [];
 
-    legends.push({ label: "Price (Up)", color: "#16a34a" });
-    legends.push({ label: "Price (Down)", color: "#dc2626" });
+    legends.push({ label: "Price (Up)", color: gainColor() });
+    legends.push({ label: "Price (Down)", color: lossColor() });
 
     if (values.use_bollinger || values.use_bollinger_breakout) {
         legends.push({
@@ -141,12 +142,12 @@ export function getChartLegends(principle, values = {}) {
         legends.push({ label: "RSI Line", color: "#000000" });
         legends.push({
             label: "RSI Overbought",
-            color: "#dc2626",
+            color: lossColor(),
             dashed: true
         });
         legends.push({
             label: "RSI Oversold",
-            color: "#16a34a",
+            color: gainTextColor(),
             dashed: true
         });
     }
@@ -157,7 +158,7 @@ export function getChartLegends(principle, values = {}) {
         if (values.zscore_long_entry !== undefined) {
             legends.push({
                 label: "Z-Score Long",
-                color: "#16a34a",
+                color: gainTextColor(),
                 dashed: true
             });
         }
@@ -165,7 +166,7 @@ export function getChartLegends(principle, values = {}) {
         if (values.zscore_short_entry !== undefined) {
             legends.push({
                 label: "Z-Score Short",
-                color: "#dc2626",
+                color: lossColor(),
                 dashed: true
             });
         }
@@ -181,23 +182,23 @@ export function getChartLegends(principle, values = {}) {
 
     if (values.use_macd) {
         legends.push({ label: "MACD Line", color: "#000000" });
-        legends.push({ label: "MACD Signal", color: "#dc2626" });
+        legends.push({ label: "MACD Signal", color: lossColor() });
         legends.push({
             label: "MACD Hist (+)",
-            color: "#16a34a",
+            color: gainTextColor(),
             isArea: true
         });
         legends.push({
             label: "MACD Hist (-)",
-            color: "#dc2626",
+            color: lossColor(),
             isArea: true
         });
     }
 
     if (values.use_adx) {
         legends.push({ label: "ADX", color: "#000000" });
-        legends.push({ label: "+DI", color: "#16a34a" });
-        legends.push({ label: "-DI", color: "#dc2626" });
+        legends.push({ label: "+DI", color: gainTextColor() });
+        legends.push({ label: "-DI", color: lossColor() });
         legends.push({
             label: "ADX Threshold",
             color: "#6b7280",

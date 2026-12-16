@@ -3,6 +3,7 @@ import { createChart, LineSeries, createSeriesMarkers } from "lightweight-charts
 import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
 import ChartFocusBar from "./ChartFocusBar";
 import "../../css/charts.css";
+import { gainTextColor, lossColor } from "../../helpers/pnlColors";
 
 function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFocus }) {
   const normalizedChartRef = useRef(null);
@@ -111,11 +112,11 @@ function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFoc
       zscoreSeries.createPriceLine({ price: exitLevel, color: "#6b7280", lineWidth: 1, lineStyle: 0, axisLabelVisible: true, title: 'Exit' });
 
       if (result.parameters?.zscore_short_entry !== undefined) {
-        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_short_entry), color: "#dc2626", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Short Entry' });
+        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_short_entry), color: lossColor(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Short Entry' });
       }
 
       if (result.parameters?.zscore_long_entry !== undefined) {
-        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_long_entry), color: "#16a34a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Long Entry' });
+        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_long_entry), color: gainTextColor(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: 'Long Entry' });
       }
 
       if (result.parameters?.use_stop_loss && result.parameters?.zscore_stop_loss !== undefined) {
@@ -174,7 +175,7 @@ function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFoc
       );
 
       pvalueSeries.createPriceLine({
-        price: Number(cointegrationThreshold), color: "#dc2626", lineWidth: 1, lineStyle: 2,
+        price: Number(cointegrationThreshold), color: lossColor(), lineWidth: 1, lineStyle: 2,
         axisLabelVisible: true, title: "Max p-value"
       });
 
@@ -247,8 +248,8 @@ function PairsTradingChart({ result, currencies, focusedTrade = null, onClearFoc
         const time = Math.floor(new Date(item.timestamp).getTime() / 1000);
         if (!time || !item.signal || item.signal === "hold") return null;
 
-        if (item.signal === "long") return { time, position: "belowBar", color: "#16a34a", shape: "arrowUp", text: "Long" };
-        if (item.signal === "short") return { time, position: "aboveBar", color: "#dc2626", shape: "arrowDown", text: "Short" };
+        if (item.signal === "long") return { time, position: "belowBar", color: gainTextColor(), shape: "arrowUp", text: "Long" };
+        if (item.signal === "short") return { time, position: "aboveBar", color: lossColor(), shape: "arrowDown", text: "Short" };
         if (item.signal.startsWith("exit")) {
           return { time, position: "aboveBar", color: "#6b7280", shape: "circle", text: "Exit" };
         }

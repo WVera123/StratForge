@@ -9,6 +9,7 @@ import {
 import { candleTimesFromData, useFocusZoom, withFocusMarker } from "./chartFocus";
 import ChartFocusBar from "./ChartFocusBar";
 import "../../css/charts.css";
+import { candleColors, gainTextColor, lossColor } from "../../helpers/pnlColors";
 
 function resizeChart(chart, container) {
   if (!chart || !container) return;
@@ -182,7 +183,7 @@ function MeanReversionChart({ result, currencies, startDate, endDate, focusedTra
     const priceChart = createChart(priceChartRef.current, { ...commonOptions, width: priceChartRef.current.clientWidth, height: priceChartRef.current.clientHeight });
 
     const candleSeries = priceChart.addSeries(CandlestickSeries, {
-      upColor: "#16a34a", downColor: "#dc2626", borderUpColor: "#16a34a", borderDownColor: "#dc2626", wickUpColor: "#16a34a", wickDownColor: "#dc2626"
+      ...candleColors()
     });
 
     const candleData = uniqueData
@@ -254,11 +255,11 @@ function MeanReversionChart({ result, currencies, startDate, endDate, focusedTra
       rsiSeries.setData(getLineData("rsi"));
 
       if (isValidNumber(result.parameters?.rsi_overbought)) {
-        rsiSeries.createPriceLine({ price: result.parameters?.rsi_overbought, color: "#dc2626", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Overbought" });
+        rsiSeries.createPriceLine({ price: result.parameters?.rsi_overbought, color: lossColor(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Overbought" });
       }
       rsiSeries.createPriceLine({ price: 50, color: "#9ca3af", lineWidth: 1, lineStyle: 2, axisLabelVisible: false, title: "" });
       if (isValidNumber(result.parameters?.rsi_oversold)) {
-        rsiSeries.createPriceLine({ price: result.parameters?.rsi_oversold, color: "#16a34a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Oversold" });
+        rsiSeries.createPriceLine({ price: result.parameters?.rsi_oversold, color: gainTextColor(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Oversold" });
       }
     }
 
@@ -268,10 +269,10 @@ function MeanReversionChart({ result, currencies, startDate, endDate, focusedTra
       const zscoreSeries = zscoreChart.addSeries(LineSeries, { color: "#000000", lineWidth: 2 });
       zscoreSeries.setData(getLineData("z_score"));
       if (isValidNumber(result.parameters?.zscore_long_entry)) {
-        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_long_entry), color: "#16a34a", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Long entry" });
+        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_long_entry), color: gainTextColor(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Long entry" });
       }
       if (isValidNumber(result.parameters?.zscore_short_entry)) {
-        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_short_entry), color: "#dc2626", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Short entry" });
+        zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_short_entry), color: lossColor(), lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Short entry" });
       }
       if (isValidNumber(result.parameters?.zscore_exit)) {
         zscoreSeries.createPriceLine({ price: Number(result.parameters.zscore_exit), color: "#6b7280", lineWidth: 1, lineStyle: 2, axisLabelVisible: true, title: "Exit" });
@@ -283,11 +284,11 @@ function MeanReversionChart({ result, currencies, startDate, endDate, focusedTra
       macdChart = createChart(macdChartRef.current, { ...commonOptions, width: macdChartRef.current.clientWidth, height: 150 });
       const histogram = macdChart.addSeries(HistogramSeries, { priceFormat: { type: "price", precision: 4, minMove: 0.0001 } });
       const macdSeries = macdChart.addSeries(LineSeries, { color: "#000000", lineWidth: 2, title: "MACD" });
-      const signalSeries = macdChart.addSeries(LineSeries, { color: "#dc2626", lineWidth: 1, title: "Signal" });
+      const signalSeries = macdChart.addSeries(LineSeries, { color: lossColor(), lineWidth: 1, title: "Signal" });
 
       histogram.setData(uniqueData
         .filter((item) => isValidNumber(item.macd_histogram))
-        .map((item) => ({ time: item.time, value: Number(item.macd_histogram), color: Number(item.macd_histogram) >= 0 ? "#16a34a" : "#dc2626" }))
+        .map((item) => ({ time: item.time, value: Number(item.macd_histogram), color: Number(item.macd_histogram) >= 0 ? gainTextColor() : lossColor() }))
       );
       macdSeries.setData(getLineData("macd"));
       signalSeries.setData(getLineData("macd_signal"));
@@ -298,8 +299,8 @@ function MeanReversionChart({ result, currencies, startDate, endDate, focusedTra
     if (hasADX && adxChartRef.current) {
       adxChart = createChart(adxChartRef.current, { ...commonOptions, width: adxChartRef.current.clientWidth, height: 150 });
       const adxSeries = adxChart.addSeries(LineSeries, { color: "#000000", lineWidth: 2, title: "ADX" });
-      const plusDiSeries = adxChart.addSeries(LineSeries, { color: "#16a34a", lineWidth: 1, title: "+DI" });
-      const minusDiSeries = adxChart.addSeries(LineSeries, { color: "#dc2626", lineWidth: 1, title: "-DI" });
+      const plusDiSeries = adxChart.addSeries(LineSeries, { color: gainTextColor(), lineWidth: 1, title: "+DI" });
+      const minusDiSeries = adxChart.addSeries(LineSeries, { color: lossColor(), lineWidth: 1, title: "-DI" });
 
       adxSeries.setData(getLineData("adx"));
       plusDiSeries.setData(getLineData("plus_di"));
@@ -402,10 +403,10 @@ function MeanReversionChart({ result, currencies, startDate, endDate, focusedTra
         if (time === null || !item.signal || item.signal === "hold") return null;
 
         if (item.signal === "long") {
-          return { time, position: "belowBar", color: "#16a34a", shape: "arrowUp", text: "Long" };
+          return { time, position: "belowBar", color: gainTextColor(), shape: "arrowUp", text: "Long" };
         }
         if (item.signal === "short") {
-          return { time, position: "aboveBar", color: "#dc2626", shape: "arrowDown", text: "Short" };
+          return { time, position: "aboveBar", color: lossColor(), shape: "arrowDown", text: "Short" };
         }
         if (item.signal.startsWith("exit")) {
           return { time, position: "aboveBar", color: "#6b7280", shape: "circle", text: "Exit" };

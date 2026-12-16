@@ -9,6 +9,7 @@ import {
 } from "lightweight-charts";
 import ChartFocusBar from "./ChartFocusBar";
 import "../../css/charts.css";
+import { candleColors, gainTextColor, lossColor } from "../../helpers/pnlColors";
 
 function normalizeTimestamp(value) {
   if (typeof value === "number") {
@@ -92,7 +93,7 @@ function getMarkers(data) {
         return {
           time,
           position: "belowBar",
-          color: "#16a34a",
+          color: gainTextColor(),
           shape: "arrowUp",
           text: "Long",
         };
@@ -102,7 +103,7 @@ function getMarkers(data) {
         return {
           time,
           position: "aboveBar",
-          color: "#dc2626",
+          color: lossColor(),
           shape: "arrowDown",
           text: "Short",
         };
@@ -432,12 +433,7 @@ export default function SessionChart({
       });
 
       const candleSeries = chart.addSeries(CandlestickSeries, {
-        upColor: "#16a34a",
-        downColor: "#dc2626",
-        borderUpColor: "#16a34a",
-        borderDownColor: "#dc2626",
-        wickUpColor: "#16a34a",
-        wickDownColor: "#dc2626",
+        ...candleColors(),
       });
 
       signalMarkersRef.current = createSeriesMarkers(candleSeries, []);
@@ -564,7 +560,7 @@ export default function SessionChart({
           if (isValidNumber(parameters.rsi_overbought)) {
             series.rsi.createPriceLine({
               price: Number(parameters.rsi_overbought),
-              color: "#dc2626",
+              color: lossColor(),
               lineWidth: 1,
               lineStyle: 2,
               title: "Overbought",
@@ -574,7 +570,7 @@ export default function SessionChart({
           if (isValidNumber(parameters.rsi_oversold)) {
             series.rsi.createPriceLine({
               price: Number(parameters.rsi_oversold),
-              color: "#16a34a",
+              color: gainTextColor(),
               lineWidth: 1,
               lineStyle: 2,
               title: "Oversold",
@@ -593,7 +589,7 @@ export default function SessionChart({
           if (isValidNumber(parameters.zscore_long_entry)) {
             series.zscore.createPriceLine({
               price: Number(parameters.zscore_long_entry),
-              color: "#16a34a",
+              color: gainTextColor(),
               lineWidth: 1,
               lineStyle: 2,
               title: "Long entry",
@@ -603,7 +599,7 @@ export default function SessionChart({
           if (isValidNumber(parameters.zscore_short_entry)) {
             series.zscore.createPriceLine({
               price: Number(parameters.zscore_short_entry),
-              color: "#dc2626",
+              color: lossColor(),
               lineWidth: 1,
               lineStyle: 2,
               title: "Short entry",
@@ -661,7 +657,7 @@ export default function SessionChart({
           });
 
           addLine(chart, "macdSignal", {
-            color: "#dc2626",
+            color: lossColor(),
             lineWidth: 1,
             title: "Signal",
           });
@@ -684,13 +680,13 @@ export default function SessionChart({
           });
 
           addLine(chart, "plusDi", {
-            color: "#16a34a",
+            color: gainTextColor(),
             lineWidth: 1,
             title: "+DI",
           });
 
           addLine(chart, "minusDi", {
-            color: "#dc2626",
+            color: lossColor(),
             lineWidth: 1,
             title: "-DI",
           });
@@ -1151,8 +1147,8 @@ export default function SessionChart({
             value: Number(item.macd_histogram),
             color:
               Number(item.macd_histogram) >= 0
-                ? "#16a34a"
-                : "#dc2626",
+                ? gainTextColor()
+                : lossColor(),
           }))
       );
     }
